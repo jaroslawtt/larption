@@ -142,8 +142,12 @@ describe("DeleteAccountSection", () => {
     expect(summary.getByText("Documents: 5, 2 of them shared")).toBeTruthy();
     expect(summary.getByText("People who lose access: 3")).toBeTruthy();
     expect(summary.getByText("Spaces: 1")).toBeTruthy();
+    // The count is read from IndexedDB apart from the server's summary and may
+    // come after it: "Checking this browser for unsent changes…" until then.
     expect(
-      summary.getByText("Documents with unsent changes in this browser: 2"),
+      await summary.findByText(
+        "Documents with unsent changes in this browser: 2",
+      ),
     ).toBeTruthy();
   });
 

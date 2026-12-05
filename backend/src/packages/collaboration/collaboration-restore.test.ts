@@ -67,6 +67,39 @@ const settle = async (): Promise<void> => {
   await Bun.sleep(40);
 };
 
+// Holds the restore's commit at DocumentVersionRepository.replaceState until
+// `release()`. `reached` settles once the restore has called it: by then the
+// room is held (`isFrozen`, set before the commit starts), however long the
+// restore took to get there. A fixed sleep is not enough on a loaded runner:
+// an edit sent before the room is held is accepted by the live room, and the
+// restore then refuses as stale. `failWith` makes the commit throw instead
+// of writing.
+const holdReplaceState = ({ failWith }: { failWith?: Error } = {}) => {
+  let release: () => void = () => {};
+  let reach: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const reached = new Promise<void>((resolve) => {
+    reach = resolve;
+  });
+  const original = DocumentVersionRepository.prototype.replaceState;
+  spyOn(DocumentVersionRepository.prototype, "replaceState").mockImplementation(
+    async function (this: DocumentVersionRepository, ...args) {
+      reach();
+      await gate;
+      if (failWith !== undefined) throw failWith;
+      return await original.apply(this, args);
+    },
+  );
+  // A restore that ends before the commit (a refusal) rejects here instead
+  // of leaving the test waiting for `reached`.
+  const until = async (attempt: Promise<unknown>): Promise<void> => {
+    await Promise.race([reached, attempt]);
+  };
+  return { release, until };
+};
+
 const signUp = async (): Promise<Actor> => {
   const response = await serverApp.app.request("/auth/sign-up", {
     method: "POST",
@@ -653,16 +686,8 @@ describe("restore of a version under a live room", () => {
     await settle();
     const preparation = await prepare();
     const before = await readRow(documentId);
-    let release: () => void = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    spyOn(
-      DocumentVersionRepository.prototype,
-      "replaceState",
-    ).mockImplementation(async () => {
-      await gate;
-      throw new Error("connection reset");
+    const { release, until } = holdReplaceState({
+      failWith: new Error("connection reset"),
     });
 
     // Event order: the commit starts and waits in the database; an edit
@@ -673,7 +698,7 @@ describe("restore of a version under a live room", () => {
       () => null,
       (error: unknown) => error,
     );
-    await settle();
+    await until(attempt);
     const acksBefore = first.acks;
     first.edit("typed during the commit");
     await settle();
@@ -915,26 +940,12 @@ describe("restore of a version under a live room", () => {
     first.edit("one");
     await settle();
     const preparation = await prepare();
-    let release: () => void = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const original = DocumentVersionRepository.prototype.replaceState;
-    spyOn(
-      DocumentVersionRepository.prototype,
-      "replaceState",
-    ).mockImplementation(async function (
-      this: DocumentVersionRepository,
-      ...args
-    ) {
-      await gate;
-      return await original.apply(this, args);
-    });
+    const { release, until } = holdReplaceState();
 
     // Event order: the commit waits; a large edit is held past the limit;
     // the commit finishes and replaces the document.
     const attempt = restore(v1, preparation.token);
-    await settle();
+    await until(attempt);
     const acks = first.acks;
     first.edit("an edit longer than sixteen bytes of held messages");
     await settle();
@@ -959,24 +970,10 @@ describe("restore of a version under a live room", () => {
     first.edit("one");
     await settle();
     const preparation = await prepare();
-    let release: () => void = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const original = DocumentVersionRepository.prototype.replaceState;
-    spyOn(
-      DocumentVersionRepository.prototype,
-      "replaceState",
-    ).mockImplementation(async function (
-      this: DocumentVersionRepository,
-      ...args
-    ) {
-      await gate;
-      return await original.apply(this, args);
-    });
+    const { release, until } = holdReplaceState();
 
     const attempt = restore(v1, preparation.token);
-    await settle();
+    await until(attempt);
     const joiner = new Client(registry, documentId, owner.id);
     registry.join(joiner, { documentId, protocol: "yjs" });
     // Retryable: the client reconnects with a new ticket.
