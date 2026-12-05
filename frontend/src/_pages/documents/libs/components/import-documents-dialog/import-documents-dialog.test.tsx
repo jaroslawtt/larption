@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { zipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -125,13 +126,44 @@ const renderDialog = (
   };
 };
 
-const pick = (files: File[]): void => {
-  fireEvent.change(screen.getByLabelText(/^Files/), { target: { files } });
+// The hidden <input type="file"> the zone opens: what the picker hands over.
+const fileInput = (): HTMLInputElement => {
+  const input = document.querySelector<HTMLInputElement>(
+    "input[type=file][data-slot=import-file-input]",
+  );
+
+  if (input === null) {
+    throw new Error("no file input");
+  }
+
+  return input;
 };
+
+const pick = (files: File[]): void => {
+  fireEvent.change(fileInput(), { target: { files } });
+};
+
+const zone = (): HTMLElement => {
+  const element = document.querySelector<HTMLElement>(
+    "[data-slot=import-drop-zone]",
+  );
+
+  if (element === null) {
+    throw new Error("no drop zone");
+  }
+
+  return element;
+};
+
+const drop = (files: File[], types: string[] = ["Files"]): void => {
+  fireEvent.drop(zone(), { dataTransfer: { files, types } });
+};
+
+const IMPORT_BUTTON = /^Import \d+ (?:documents?|files?)$/;
 
 const start = async (): Promise<void> => {
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: /^Import \d+ file/ }));
+    fireEvent.click(screen.getByRole("button", { name: IMPORT_BUTTON }));
     await Promise.resolve();
   });
 };
@@ -203,25 +235,30 @@ afterEach(async () => {
 });
 
 describe("ImportDocumentsDialog", () => {
-  it("imports 20 files one by one, each with its own draft id; a 21st is refused before reading", async () => {
+  it("takes the first 20 files, leaves the 21st out unread, and imports them one by one with draft ids of their own", async () => {
     renderDialog();
 
-    const tooMany = Array.from({ length: 21 }, (_, index) =>
-      makeFile(`n${String(index)}.md`, "# T"),
+    const files = Array.from({ length: 21 }, (_, index) =>
+      makeFile(`n${String(index)}.md`, `# Title ${String(index)}`),
     );
     const text = vi.fn();
 
-    Object.defineProperty(tooMany[0], "text", { value: text });
-    pick(tooMany);
-
-    expect(screen.getByRole("alert")).toHaveTextContent(/at most 20/);
-    expect(text).not.toHaveBeenCalled();
-
-    const files = Array.from({ length: 20 }, (_, index) =>
-      makeFile(`n${String(index)}.md`, `# Title ${String(index)}`),
-    );
-
+    Object.defineProperty(files[20], "text", { value: text });
     pick(files);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Only 20 files at a time — 1 not added.",
+    );
+    expect(
+      within(
+        screen.getByRole("list", { name: "Files to import" }),
+      ).getAllByRole("listitem"),
+    ).toHaveLength(20);
+    expect(screen.queryByText("n20.md")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Drop more files/ }),
+    ).toBeNull();
+
     await start();
 
     await waitFor(
@@ -234,50 +271,82 @@ describe("ImportDocumentsDialog", () => {
     const draftIds = sentPayloads().map((payload) => payload.draftId);
 
     expect(new Set(draftIds).size).toBe(20);
+    expect(text).not.toHaveBeenCalled();
     await waitFor(() => {
       expect(refresh).toHaveBeenCalledTimes(1);
     });
   }, 30_000);
 
-  it("refuses a file over 5 MiB without reading it and goes on", async () => {
+  it("marks a file over 5 MiB and one of another type as it adds them, never reads them, and counts them as not created", async () => {
     renderDialog();
 
-    const big = makeFile("big.md", "# Big", 5 * 1024 * 1024 + 1);
+    const big = makeFile("big.md", "# Big", Math.round(9.6 * 1024 * 1024));
     const text = vi.fn();
 
     Object.defineProperty(big, "text", { value: text });
-    pick([big, makeFile("ok.md", "# Ok")]);
+    pick([big, makeFile("photo.png", "x"), makeFile("ok.md", "# Ok")]);
+
+    expect(
+      screen.getByText("Too large — 9.6 MB, limit 5 MB"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Not supported — use Markdown, HTML, Word or .zip"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("?")).toBeInTheDocument();
+    expect(screen.getByText("2 files will be skipped")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Import 1 document" }),
+    ).not.toHaveAttribute("aria-disabled");
+
     await start();
 
-    expect(await screen.findByText(/larger than 5 MiB/)).toBeInTheDocument();
-    await waitFor(() => {
-      expect(documentCreateAction).toHaveBeenCalledTimes(1);
-    });
+    expect(
+      await screen.findByText("1 created · 2 not created"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Not created: Too large — 9.6 MB, limit 5 MB"),
+    ).toHaveAttribute("role", "alert");
+    expect(
+      screen.getByText(
+        "Not created: Not supported — use Markdown, HTML, Word or .zip",
+      ),
+    ).toHaveAttribute("role", "alert");
+    expect(documentCreateAction).toHaveBeenCalledTimes(1);
     expect(text).not.toHaveBeenCalled();
   });
 
-  it("does not send the same files again after a run ended", async () => {
+  it("does not send the same files again after a run ended; Import more starts over", async () => {
     renderDialog();
     pick([makeFile("a.md", "# A")]);
     await start();
     await waitFor(() => {
       expect(documentCreateAction).toHaveBeenCalledTimes(1);
     });
-    await screen.findByText(/created/);
+    await screen.findByText("1 created");
 
-    const button = screen.getByRole("button", { name: /^Import 1 file/ });
+    expect(screen.queryByRole("button", { name: IMPORT_BUTTON })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Remove/ })).toBeNull();
+    pick([makeFile("late.md", "# Late")]);
+    expect(screen.queryByText("late.md")).toBeNull();
 
-    expect(button).toHaveAttribute("aria-disabled", "true");
-    await act(async () => {
-      fireEvent.click(button);
-      await Promise.resolve();
-    });
-    expect(documentCreateAction).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Import more" }));
+
+    expect(screen.queryByText("a.md")).toBeNull();
+    expect(screen.getByText("Drag files here")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Import" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
 
     pick([makeFile("b.md", "# B")]);
-    expect(
-      screen.getByRole("button", { name: /^Import 1 file/ }),
-    ).not.toHaveAttribute("aria-disabled");
+    await start();
+    await waitFor(() => {
+      expect(documentCreateAction).toHaveBeenCalledTimes(2);
+    });
+
+    const [first, second] = sentPayloads();
+
+    expect(second?.draftId).not.toBe(first?.draftId);
   });
 
   it("retries a lost answer with the same draft id", async () => {
@@ -318,7 +387,7 @@ describe("ImportDocumentsDialog", () => {
     pick([makeFile("page.html", html)]);
     await start();
 
-    const row = await screen.findByText(/created with changes/);
+    const row = await screen.findByText(/Created with changes/);
 
     expect(row).toHaveTextContent(/1 image not imported.*1 file not imported/i);
     expect(row).toHaveTextContent(/1 web image became a link/i);
@@ -350,7 +419,7 @@ describe("ImportDocumentsDialog", () => {
     ]);
     await start();
 
-    const row = await screen.findByText(/created with changes/);
+    const row = await screen.findByText(/Created with changes/);
 
     expect(row).toHaveTextContent(/2 images uploaded/);
     expect(row).not.toHaveTextContent(/not imported/);
@@ -381,7 +450,7 @@ describe("ImportDocumentsDialog", () => {
     ]);
     await start();
 
-    const row = await screen.findByText(/created with changes/);
+    const row = await screen.findByText(/Created with changes/);
 
     expect(row).toHaveTextContent(/1 image not imported/);
     expect(row).toHaveTextContent(/1 image uploaded/);
@@ -406,7 +475,7 @@ describe("ImportDocumentsDialog", () => {
     ]);
     await start();
 
-    const row = await screen.findByText(/created with changes/);
+    const row = await screen.findByText(/Created with changes/);
 
     expect(row).toHaveTextContent(
       /The pictures were uploaded but couldn't be placed: open the document and add them again \(the document was restored in the meantime/,
@@ -426,7 +495,7 @@ describe("ImportDocumentsDialog", () => {
     pick([makeFile("many.md", `# T\n\n${images}\n`)]);
     await start();
 
-    expect(await screen.findByText(/not created: .*101/)).toBeInTheDocument();
+    expect(await screen.findByText(/Not created: .*101/)).toBeInTheDocument();
     expect(documentCreateAction).not.toHaveBeenCalled();
     expect(uploadAttachment).not.toHaveBeenCalled();
   });
@@ -446,7 +515,7 @@ describe("ImportDocumentsDialog", () => {
     ]);
     await start();
 
-    const row = await screen.findByText(/created with changes/);
+    const row = await screen.findByText(/Created with changes/);
 
     expect(row).toHaveTextContent(/earlier try/);
     expect(uploadAttachment).not.toHaveBeenCalled();
@@ -488,7 +557,7 @@ describe("ImportDocumentsDialog", () => {
     await start();
 
     await waitFor(() => {
-      expect(screen.getAllByText(/not created/)).toHaveLength(3);
+      expect(screen.getAllByText(/^Not created/)).toHaveLength(3);
     });
     expect(documentCreateAction).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
@@ -505,10 +574,13 @@ describe("ImportDocumentsDialog", () => {
       expect(documentCreateAction).toHaveBeenCalled();
     });
 
-    expect(screen.getByRole("button", { name: "Importing…" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    expect(
+      screen.getByRole("button", { name: "Importing 1 of 1…" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.getByRole("status", { name: "Importing a.md" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(onOpenChange).not.toHaveBeenCalled();
@@ -540,7 +612,8 @@ describe("ImportDocumentsDialog", () => {
     expect(
       await screen.findByText(/1 file in the archive was skipped/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/notes.zip › a\/one.md/)).toBeInTheDocument();
+    expect(screen.getByText("a/one.md")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Open" })).toHaveLength(3);
     expect(sentPayloads().map((payload) => payload.draftId)).toHaveLength(3);
   });
 
@@ -609,13 +682,17 @@ describe("ImportDocumentsDialog", () => {
     Object.defineProperty(zip, "size", { value: 200 * 1024 * 1024 + 1 });
     Object.defineProperty(docx, "arrayBuffer", { value: read });
     Object.defineProperty(zip, "arrayBuffer", { value: read });
-    pick([docx, zip]);
+    pick([docx, zip, makeFile("ok.md", "# Ok")]);
     await start();
 
-    expect(await screen.findByText(/larger than 25 MiB/)).toBeInTheDocument();
-    expect(screen.getByText(/larger than 200 MiB/)).toBeInTheDocument();
+    expect(
+      await screen.findByText("Not created: Too large — 25.1 MB, limit 25 MB"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Not created: Too large — 200.1 MB, limit 200 MB"),
+    ).toBeInTheDocument();
     expect(read).not.toHaveBeenCalled();
-    expect(documentCreateAction).not.toHaveBeenCalled();
+    expect(documentCreateAction).toHaveBeenCalledTimes(1);
   });
 
   it("imports a .docx and names what it lost in the line of changes", async () => {
@@ -626,10 +703,204 @@ describe("ImportDocumentsDialog", () => {
     pick([makeBinaryFile("report.docx", buildDocx({ body }))]);
     await start();
 
-    const row = await screen.findByText(/created with changes/);
+    const row = await screen.findByText(/Created with changes/);
 
     expect(row).toHaveTextContent(/fonts and text colors weren't imported/);
     expect(row).toHaveTextContent(/1 image not imported/);
     expect(documentCreateAction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ImportDocumentsDialog: drop zone and file list", () => {
+  it("shows the drop zone with the limits and the place the documents go to", () => {
+    renderDialog({ folderId: null, name: "Team", spaceId: "s1" });
+
+    expect(screen.getByText("Into Team")).toBeInTheDocument();
+    expect(zone()).toHaveTextContent("Drag files here");
+    expect(zone()).toHaveTextContent("or browse your computer");
+    expect(zone()).toHaveTextContent(
+      "Markdown, HTML, Word (.docx) or a .zip · up to 20 files",
+    );
+    expect(zone()).toHaveTextContent("5 MB each");
+    expect(screen.getByRole("button", { name: "Import" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("says All documents when no space is on screen", () => {
+    renderDialog();
+
+    expect(screen.getByText("Into All documents")).toBeInTheDocument();
+  });
+
+  it("opens the picker from the zone", () => {
+    renderDialog();
+
+    const click = vi.spyOn(fileInput(), "click").mockImplementation(() => {});
+
+    fireEvent.click(zone());
+
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it("lights the zone only for a drag of files and lists the files dropped on it", () => {
+    renderDialog();
+
+    fireEvent.dragEnter(zone(), {
+      dataTransfer: { files: [], types: ["text/plain"] },
+    });
+    expect(zone()).not.toHaveAttribute("data-drag-over");
+
+    fireEvent.dragEnter(zone(), {
+      dataTransfer: { files: [], types: ["Files"] },
+    });
+    expect(zone()).toHaveAttribute("data-drag-over", "true");
+
+    drop([makeFile("text.txt", "x")], ["text/plain"]);
+    expect(screen.queryByText("text.txt")).toBeNull();
+
+    drop([
+      makeFile("notes.md", "# Notes", 12 * 1024),
+      makeFile("page.html", "<h1>P</h1>"),
+    ]);
+
+    const list = screen.getByRole("list", { name: "Files to import" });
+
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(list).getByText("notes.md")).toHaveAttribute(
+      "title",
+      "notes.md",
+    );
+    expect(within(list).getByText("MD")).toBeInTheDocument();
+    expect(within(list).getByText("HTML")).toBeInTheDocument();
+    expect(within(list).getByText("12 KB")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Import 2 documents" }),
+    ).toBeInTheDocument();
+  });
+
+  it("appends more files from the compact zone and lists the same file once", () => {
+    renderDialog();
+
+    const file = makeFile("a.md", "# A");
+
+    pick([file]);
+    drop([file, makeFile("b.md", "# B")]);
+    pick([file]);
+
+    const list = screen.getByRole("list", { name: "Files to import" });
+
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    expect(zone()).toHaveTextContent("Drop more files or browse");
+    expect(
+      screen.getByRole("button", { name: "Import 2 documents" }),
+    ).toBeInTheDocument();
+  });
+
+  it("removes a file from the list and comes back to the zone when none is left", () => {
+    renderDialog();
+    pick([makeFile("a.md", "# A"), makeFile("b.md", "# B")]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove a.md" }));
+
+    expect(screen.queryByText("a.md")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Import 1 document" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove b.md" }));
+
+    expect(screen.getByText("Drag files here")).toBeInTheDocument();
+  });
+
+  it("counts documents on the button, files once a zip is chosen, and nothing when none can be imported", () => {
+    renderDialog();
+    pick([makeFile("photo.png", "x")]);
+
+    expect(screen.getByRole("button", { name: "Import" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.getByText("1 file will be skipped")).toBeInTheDocument();
+
+    pick([makeFile("a.md", "# A"), makeFile("b.md", "# B")]);
+    expect(
+      screen.getByRole("button", { name: "Import 2 documents" }),
+    ).toBeInTheDocument();
+
+    pick([makeZip({ "one.md": "# One" })]);
+    expect(
+      screen.getByRole("button", { name: "Import 3 files" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("ZIP")).toBeInTheDocument();
+  });
+
+  it("shows each file's spinner, then its outcome in place with an Open link, and a summary", async () => {
+    const pending = Promise.withResolvers<DocumentCreateActionResult>();
+
+    vi.mocked(documentCreateAction)
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ status: "invalid" });
+    renderDialog();
+    pick([makeFile("a.md", "# A"), makeFile("b.md", "# B")]);
+    await start();
+
+    expect(
+      await screen.findByRole("status", { name: "Importing a.md" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Importing 1 of 2…" }),
+    ).toHaveAttribute("aria-disabled", "true");
+
+    await act(async () => {
+      pending.resolve(success("doc-a"));
+      await pending.promise;
+    });
+
+    expect(
+      await screen.findByText("1 created · 1 not created"),
+    ).toHaveAttribute("role", "status");
+    expect(screen.getByText("Created")).toHaveAttribute("role", "status");
+    expect(
+      screen.getByText(
+        "Not created: This file can't be imported as a document",
+      ),
+    ).toHaveAttribute("role", "alert");
+
+    const open = screen.getAllByRole("link", { name: "Open" });
+
+    expect(open).toHaveLength(1);
+    expect(open[0]).toHaveAttribute("href", "/documents/doc-a");
+    expect(screen.queryByRole("status", { name: /^Importing/ })).toBeNull();
+  });
+
+  it("keeps the browser from opening a file dropped elsewhere while the dialog is open", () => {
+    renderDialog();
+
+    const dragOver = new Event("dragover", { bubbles: true, cancelable: true });
+
+    Object.defineProperty(dragOver, "dataTransfer", {
+      value: { dropEffect: "copy", types: ["Files"] },
+    });
+    document.body.dispatchEvent(dragOver);
+
+    const dropped = new Event("drop", { bubbles: true, cancelable: true });
+
+    Object.defineProperty(dropped, "dataTransfer", {
+      value: { dropEffect: "copy", types: ["Files"] },
+    });
+    document.body.dispatchEvent(dropped);
+
+    const link = new Event("drop", { bubbles: true, cancelable: true });
+
+    Object.defineProperty(link, "dataTransfer", {
+      value: { dropEffect: "copy", types: ["text/uri-list"] },
+    });
+    document.body.dispatchEvent(link);
+
+    expect(dragOver.defaultPrevented).toBe(true);
+    expect(dropped.defaultPrevented).toBe(true);
+    expect(link.defaultPrevented).toBe(false);
   });
 });

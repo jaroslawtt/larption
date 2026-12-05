@@ -25,3 +25,9 @@ export { getPageNumber } from "./get-page-number.helper";
 export { setDocumentsPageSizeCookie } from "./set-documents-page-size-cookie.helper";
 export { setHiddenDocumentColumnsCookie } from "./set-hidden-document-columns-cookie.helper";
 export { isRecentStripShown } from "./is-recent-strip-shown.helper";
+export {
+  getImportFileCheck,
+  IMPORT_FILE_NOT_SUPPORTED,
+  type ImportFileCheck,
+  type ImportFileKind,
+} from "./get-import-file-check.helper";
