@@ -25,7 +25,11 @@ import {
 // timed here is more than `diffDocumentContent`: the click, the "Comparing…"
 // frame, the diff, building the Tiptap JSON and the static render of the
 // whole document, up to the second animation frame after the markup is in the
-// DOM. The numbers are written to results/timing.json and printed.
+// DOM. The numbers are written to results/timing.json and printed. Since
+// ticket version-history-view/02 the view stands in the full-window history
+// mode (a 1280x900 window: the 960 px middle, the 640 px column); ticket
+// version-history-view/05 compares its medians with those of version-diff/05
+// (no more than 10 % slower).
 
 const PARAGRAPH =
   "The quick brown fox jumps over the lazy dog while the editor keeps ";

@@ -126,7 +126,8 @@ with a light OS, System with a dark OS, and "Dark" chosen in "Appearance" on a
 light OS: `/sign-in`, `/sign-up`, Documents (cards with Recent, table), the
 editor (five highlights, both callouts, code, a table, a second participant's
 caret and selection, a comment anchor and a mention in the panel), the Share
-dialog, the history panel and the Changes view, `/settings`, the bell, the
+dialog, the history mode (the list with a chosen version and the bar of tools,
+the Changes view with its sticky bar, "Side by side"), `/settings`, the bell, the
 print page in `print` media (its paper must be light), the offline list and
 the offline document through the service worker (`context.setOffline`), and
 the editor in forced colours on a dark OS. On each it runs the contrast walk

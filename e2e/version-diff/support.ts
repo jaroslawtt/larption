@@ -132,6 +132,20 @@ const boxOf = async (
   return box;
 };
 
+// The history mode's part of a page's address (ticket
+// version-history-view/04): `history` and `compare`, when present.
+const historyParameters = (page: Page): Record<string, string> => {
+  const { searchParams } = new URL(page.url());
+
+  return Object.fromEntries(
+    ["history", "compare"].flatMap((name) => {
+      const value = searchParams.get(name);
+
+      return value === null ? [] : [[name, value]];
+    }),
+  );
+};
+
 const shot = async (page: Page, name: string): Promise<void> => {
   // Let a sheet finish its animation before the picture.
   await page.waitForTimeout(700);
@@ -145,6 +159,7 @@ export {
   createDocument,
   editorOf,
   FRONTEND,
+  historyParameters,
   nameVersion,
   openContext,
   openHistory,
