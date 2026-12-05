@@ -40,11 +40,11 @@ run, users `e2e-export-import-<tag>-`, deleted with the directory at the end by
 "Markdown (.md)" and "HTML (.html)" from "More options" (the archive unpacked
 with `unzip`: `assets/<id>-chart.png` equal to the file, the text), the print
 page in print media, then on the screen of the owner's space "Import…" of a
-`.md` with a level-4 heading ("created with changes: 1 heading became level
+`.md` with a level-4 heading ("Created with changes: 1 heading became level
 3"), a `.docx` with a picture and the Markdown zip just exported (each
 picture a new attachment id, the old id in no new document's content), a file
-over 5 MiB refused with "not created: this file is larger than 5 MiB" while the
-next file is created, the account export from the delete dialog ("Download
+over 5 MiB refused with "Not created: Too large — 5.1 MB, limit 5 MB" while the
+next file is created (with its "Open" link), the account export from the delete dialog ("Download
 your documents first", nothing deleted), and the route `GET
 /api/documents/<id>/export` answering 403 to `Sec-Fetch-Site: cross-site` and
 `same-site`, 204 to `same-origin` and 401 without a session.
@@ -323,14 +323,49 @@ and `import-documents-button/`, no new route, no migration). "Import…" is in
 the header of "All documents" (`tab` `all`) and of the screen of the user's
 **own** space or folder; a member of someone else's space has none, and Archive
 and Trash have none. The offline list draws it `aria-disabled` with `title`
-"Not available offline", as Search and Filter. The dialog takes up to 20 files
-(`.md`, `.markdown`, `.html`, `.htm`; `.docx` and `.zip`, "Importing DOCX and zip" below): more
-than 20 are refused before any is read, a file over 5 MiB or of another
-extension is "not created" without being read, and the rest go on. Files go
-**one at a time, in the order chosen**: `import()` of `parseImportFile` (the
+"Not available offline", as Search and Filter. **The dialog** (ticket import-dialog/01) is titled
+"Import documents" with "Into All documents" or "Into <space or folder>" under
+it. It opens on a drop zone (`import-drop-zone/`): an upload icon, "Drag files
+here", "or browse your computer" and the limits in plain words. The whole zone
+is one button; a click, Enter or Space opens the picker, a hidden
+`<input type="file" multiple>` (`data-slot="import-file-input"`). Only a drag
+whose `dataTransfer.types` names `Files` lights it (`data-drag-over`: solid
+`border-primary`, `bg-primary/10`). While the dialog is open, a file dropped
+anywhere else is refused (`dragover` and `drop` on `window` call
+`preventDefault`, `dropEffect` `none`), so the browser never opens it. There is
+no drop on the whole screen. Chosen or dropped files become a list, one row per
+file: a type badge (MD, HTML, DOCX, ZIP, or "?" for another extension), the
+name (cut with an ellipsis, the full name in `title`), the size ("0 B" and
+"512 B" below a kilobyte, "12 KB" below 1000 KB, then MB with one decimal, so
+a file just under 1 MiB is "1.0 MB") and a "Remove <name>" button. Under the
+list a compact zone, "Drop more files or browse", appends. The same file (same
+name, size and `lastModified`) is listed once. Each file is checked when it is
+added, by name and size only (`getImportFileCheck`,
+`libs/helpers/get-import-file-check.helper.ts`); nothing is read. Another
+extension reads "Not supported — use Markdown, HTML, Word or .zip". A file over
+its kind's limit (`.md`/`.html` 5 MiB, `.docx` 25 MiB, `.zip` 200 MiB) reads
+"Too large — 9.6 MB, limit 5 MB"; the size is rounded up when rounding would
+show the limit itself. Such rows are red (`border-destructive/70`,
+`bg-destructive/15`), are not counted on the button, and the footer says "N
+files will be skipped". At most **20 files** are listed: past that, the first
+ones up to 20 are taken and the rest left out unread, with a `role="alert"`
+banner "Only 20 files at a time — N not added." (until this ticket the whole
+choice was refused; ADR-0025 asks only that nothing over the cap is read). The
+start button reads "Import 3 documents" ("Import 1 document"), "Import 3 files"
+once a zip is listed (a zip makes as many documents as it holds), and
+`aria-disabled` "Import" when nothing can be imported. The dialog keeps its
+list, outcomes and draft ids from one opening to the next, as before this
+ticket, so a lost answer can still be retried with "Try again" and the same
+draft id after a close; it starts at the empty zone again on an opening after
+a finished run that left nothing to retry, and after "Import more". Focus
+never falls to the dialog itself: after "Remove" it goes to the next row's
+remove button (else the previous one's, else the zone), after the first files
+to the short zone (with 20 files, to the first row), after "Import more" to
+the zone. Files go **one at a time, in the order listed**; a skipped file is
+"Not created: <its check>" and is never read: `import()` of `parseImportFile` (the
 only loader: nothing else imports the parser), then `documentCreateAction({
 state, draftId }, userId)` with a `draftId` of its own per file, kept in a map
-by `File` for the dialog's life, so "Try again" after a lost answer (`error` or
+by the row's id until "Import more", so "Try again" after a lost answer (`error` or
 `not-sent`) sends the same one and makes at most one document. The importer
 puts every picture and file the text names, bytes or not, in the document as
 the text "Image not imported: <name>" / "File not imported: <name>", and
@@ -340,19 +375,29 @@ parser's counts plus the attachments with bytes that were not placed). On the
 screen of an own space or
 folder each created document is moved there with `documentsMoveAction`; a
 refused move (409 `document-limit`, …) leaves it in "All documents" and the
-file's line says so. A line per file in the summary: "created", "created with
-changes: 3 headings became level 3; 2 web images became links; 1 image not
-imported" (a count only for an event that happened, singular and plural) or
-"not created: <reason>" (too large for one document, the backend's 422, no
-connection, another user's session); lines are `role="status"`, refusals
-`role="alert"`. A refused file never stops the next; `session-changed` ends
+file's line says so. Each row shows a spinner while it is imported
+("Importing <name>") and then its outcome in place, under its name: "Created",
+"Created with changes: 3 headings became level 3; 2 web images became links; 1
+image not imported" (a count only for an event that happened, singular and
+plural) or "Not created: <reason>" (too large for one document, the backend's
+422, no connection, another user's session); a zip's row holds one such line
+per document, after its path in the archive. Lines are `role="status"`,
+refusals `role="alert"`; once the run is over a created document has an "Open"
+link (`getDocumentPath`; not during the run, which must not be left). The
+footer reads "Importing 2 of 5…" during the run and, at the end, a
+`role="status"` summary "2 created · 1 with changes · 1 not created" (only
+counts above zero) with "Import more" (back to the empty zone, new draft ids)
+and "Done" (closes); "Try again" stays for lost answers. A refused file never stops the next; `session-changed` ends
 the run and the files left are "not created" (the ones made stay, no retry
 button: Reload). While a run is out the dialog does not close (Escape, outside
-click, Cancel and the close button are ignored) and the start button is
-`aria-disabled`; at the end `router.refresh()` shows the new documents. There
+click and Cancel are ignored, the close button is hidden), the rows lose their
+remove buttons and the start button is `aria-disabled`; at the end `router.refresh()` shows the new documents. There
 is no local copy (ADR-0014) for an import: a file that is not created stays
 with the user. Tests: `import-documents-dialog.test.tsx` (real parser, fake
-actions), the header cases of `documents.test.tsx`, `offline-documents.test.tsx`.
+actions; drop, browse, dedupe, remove, the two checks, the 20-file cap, the
+button's counts, the statuses and Open link, Import more),
+`get-import-file-check.helper.test.ts`, the second scenario of
+`pnpm e2e:export-import` (the four states in both themes), the header cases of `documents.test.tsx`, `offline-documents.test.tsx`.
 
 Importing DOCX and zip (ADR-0025, decisions 5, 11, 14 and 15; ticket
 export-import/07; `import-document/parse-docx-file.ts`,
