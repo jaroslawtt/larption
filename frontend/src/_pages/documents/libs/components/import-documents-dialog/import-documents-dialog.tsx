@@ -28,6 +28,8 @@ import {
 import { documentsMoveAction } from "~/packages/spaces/spaces";
 
 const IMPORT_FILES_MAX = 20;
+const ZONE_SELECTOR = "[data-slot=import-drop-zone]";
+const REMOVE_SELECTOR = "[data-remove-for]";
 const ACCEPT = ".md,.markdown,.html,.htm,.docx,.zip";
 const LIMITS = [
   `Markdown, HTML, Word (.docx) or a .zip · up to ${String(IMPORT_FILES_MAX)} files`,
@@ -185,7 +187,49 @@ const ImportDocumentsDialog: FC<Properties> = ({
   const itemsRef = useRef(new Map<string, Item>());
   const running = useRef(false);
   const created = useRef(false);
+  const content = useRef<HTMLDivElement>(null);
+  // Where focus goes after the next render, the first of these selectors that
+  // matches inside the dialog: a remove button or the drop zone, which take
+  // the place of the element that had focus.
+  const pendingFocus = useRef<readonly string[]>([]);
+  const [wasOpen, setWasOpen] = useState(isOpen);
   const isSelecting = !isRunning && !hasRun;
+  const hasRetry = rows.some((row) => row.canRetry);
+
+  // The dialog keeps its list, outcomes and draft ids from one opening to the
+  // next, so a lost answer can still be retried with the same draft id after
+  // a close (a new draft id could make a second document). It starts at the
+  // empty zone again only once a finished run left nothing to retry.
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+
+    if (isOpen && hasRun && !hasRetry) {
+      setEntries([]);
+      setRows([]);
+      setOverflow(0);
+      setHasRun(false);
+    }
+  }
+
+  useEffect(() => {
+    const selectors = pendingFocus.current;
+
+    if (selectors.length === 0) {
+      return;
+    }
+
+    pendingFocus.current = [];
+
+    for (const selector of selectors) {
+      const element = content.current?.querySelector<HTMLElement>(selector);
+
+      if (element) {
+        element.focus();
+
+        return;
+      }
+    }
+  });
 
   // While the dialog is open a file dropped anywhere but on the zone is not
   // opened by the browser (there is no drop on the whole screen): the drag is
@@ -242,6 +286,12 @@ const ImportDocumentsDialog: FC<Properties> = ({
       Math.max(0, IMPORT_FILES_MAX - entries.length),
     );
 
+    // The first files replace the big zone under the focus: it goes to the
+    // short zone below the list (or, with 20 files, to the first row).
+    if (entries.length === 0 && taken.length > 0) {
+      pendingFocus.current = [ZONE_SELECTOR, REMOVE_SELECTOR];
+    }
+
     setOverflow(fresh.length - taken.length);
     setEntries([
       ...entries,
@@ -257,7 +307,16 @@ const ImportDocumentsDialog: FC<Properties> = ({
     ]);
   };
 
+  // Focus moves to the next row's remove button, else the previous one's,
+  // else (the list is empty) to the drop zone.
   const remove = (id: string): void => {
+    const index = entries.findIndex((entry) => entry.id === id);
+    const neighbour = entries[index + 1] ?? entries[index - 1];
+
+    pendingFocus.current =
+      neighbour === undefined
+        ? [ZONE_SELECTOR]
+        : [`[data-remove-for="${neighbour.id}"]`];
     setEntries((previous) => previous.filter((entry) => entry.id !== id));
     setOverflow(0);
   };
@@ -267,6 +326,7 @@ const ImportDocumentsDialog: FC<Properties> = ({
   };
 
   const reset = (): void => {
+    pendingFocus.current = [ZONE_SELECTOR];
     setEntries([]);
     setRows([]);
     setOverflow(0);
@@ -728,7 +788,6 @@ const ImportDocumentsDialog: FC<Properties> = ({
   const hasZip = entries.some(
     (entry) => entry.check.problem === null && entry.check.kind === "zip",
   );
-  const hasRetry = rows.some((row) => row.canRetry);
   const importLabel =
     validCount === 0
       ? "Import"
@@ -780,6 +839,7 @@ const ImportDocumentsDialog: FC<Properties> = ({
       }}
     >
       <DialogContent
+        ref={content}
         className="sm:max-w-lg"
         showCloseButton={!isRunning}
         onEscapeKeyDown={(event) => {
@@ -860,6 +920,7 @@ const ImportDocumentsDialog: FC<Properties> = ({
                           variant="ghost"
                           size="icon-xs"
                           aria-label={`Remove ${entry.file.name}`}
+                          data-remove-for={entry.id}
                           onClick={() => {
                             remove(entry.id);
                           }}

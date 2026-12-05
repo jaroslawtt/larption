@@ -17,7 +17,7 @@ describe("getImportFileCheck", () => {
       badge: "?",
       kind: null,
       problem: "Not supported — use Markdown, HTML, Word or .zip",
-      size: "1 KB",
+      size: "10 B",
     });
   });
 
@@ -43,13 +43,18 @@ describe("getImportFileCheck", () => {
     ).toBe("Too large — 200.1 MB, limit 200 MB");
   });
 
-  it("writes the size in KB below a megabyte and in MB above", () => {
-    expect(getImportFileCheck({ name: "a.md", size: 0 }).size).toBe("1 KB");
-    expect(getImportFileCheck({ name: "a.md", size: 12 * 1024 }).size).toBe(
-      "12 KB",
-    );
-    expect(getImportFileCheck({ name: "a.md", size: 3 * MIB }).size).toBe(
-      "3 MB",
-    );
+  it("writes the size in B below a kilobyte, KB below 1000 KB and MB from there", () => {
+    const sizeOf = (size: number): string =>
+      getImportFileCheck({ name: "a.md", size }).size;
+
+    expect(sizeOf(0)).toBe("0 B");
+    expect(sizeOf(512)).toBe("512 B");
+    expect(sizeOf(1023)).toBe("1023 B");
+    expect(sizeOf(1024)).toBe("1 KB");
+    expect(sizeOf(12 * 1024)).toBe("12 KB");
+    expect(sizeOf(999 * 1024)).toBe("999 KB");
+    expect(sizeOf(MIB - 1)).toBe("1.0 MB");
+    expect(sizeOf(3 * MIB)).toBe("3.0 MB");
+    expect(sizeOf(Math.round(9.6 * MIB))).toBe("9.6 MB");
   });
 });

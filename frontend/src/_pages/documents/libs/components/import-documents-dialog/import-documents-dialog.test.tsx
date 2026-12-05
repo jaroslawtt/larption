@@ -107,6 +107,8 @@ const success = (id: string): DocumentCreateActionResult => ({
 
 // Closes the dialog that renderDialog drew; null when none is mounted.
 let closeDialog: (() => void) | null = null;
+// Opens it again, the same component (its state kept), as the button does.
+let reopenDialog: () => void = () => undefined;
 
 const renderDialog = (
   target: Parameters<typeof ImportDocumentsDialog>[0]["target"] = null,
@@ -124,6 +126,28 @@ const renderDialog = (
   closeDialog = () => {
     rerender(draw(false));
   };
+  reopenDialog = () => {
+    rerender(draw(true));
+  };
+};
+
+// Closes the dialog and waits for Radix to take its content away.
+const closeAndWait = async (): Promise<void> => {
+  closeDialog?.();
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+};
+
+const dispatchFileDrop = (): Event => {
+  const event = new Event("drop", { bubbles: true, cancelable: true });
+
+  Object.defineProperty(event, "dataTransfer", {
+    value: { dropEffect: "copy", types: ["Files"] },
+  });
+  document.body.dispatchEvent(event);
+
+  return event;
 };
 
 // The hidden <input type="file"> the zone opens: what the picker hands over.
@@ -902,5 +926,138 @@ describe("ImportDocumentsDialog: drop zone and file list", () => {
     expect(dragOver.defaultPrevented).toBe(true);
     expect(dropped.defaultPrevented).toBe(true);
     expect(link.defaultPrevented).toBe(false);
+  });
+
+  it("lists two files of the same name and size that differ in lastModified", () => {
+    renderDialog();
+    pick([
+      new File(["# A"], "a.md", { lastModified: 1 }),
+      new File(["# A"], "a.md", { lastModified: 2 }),
+    ]);
+
+    expect(
+      within(
+        screen.getByRole("list", { name: "Files to import" }),
+      ).getAllByRole("listitem"),
+    ).toHaveLength(2);
+  });
+
+  it("stops refusing drops beside the zone once the dialog is closed or gone", async () => {
+    renderDialog();
+    expect(dispatchFileDrop().defaultPrevented).toBe(true);
+
+    await closeAndWait();
+    expect(dispatchFileDrop().defaultPrevented).toBe(false);
+
+    reopenDialog();
+    expect(dispatchFileDrop().defaultPrevented).toBe(true);
+
+    closeDialog = null;
+    cleanup();
+    expect(dispatchFileDrop().defaultPrevented).toBe(false);
+  });
+});
+
+describe("ImportDocumentsDialog: reopening", () => {
+  it("keeps a lost answer and its Try again after a close, and retries with the same draft id", async () => {
+    vi.mocked(documentCreateAction).mockResolvedValueOnce({
+      status: "error",
+      message: "x",
+    });
+    renderDialog();
+    pick([makeFile("a.md", "# A")]);
+    await start();
+    await screen.findByRole("button", { name: "Try again" });
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await closeAndWait();
+
+    reopenDialog();
+
+    expect(
+      await screen.findByText(
+        "Not created: Couldn't reach the server. Try again.",
+      ),
+    ).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(documentCreateAction).toHaveBeenCalledTimes(2);
+    });
+
+    const [first, second] = sentPayloads();
+
+    expect(second?.draftId).toBe(first?.draftId);
+  });
+
+  it("starts at the empty zone after a run that left nothing to retry", async () => {
+    renderDialog();
+    pick([makeFile("a.md", "# A")]);
+    await start();
+    await screen.findByText("1 created");
+    await closeAndWait();
+
+    reopenDialog();
+
+    expect(await screen.findByText("Drag files here")).toBeInTheDocument();
+    expect(screen.queryByText("a.md")).toBeNull();
+  });
+
+  it("keeps files chosen but not imported across a close", async () => {
+    renderDialog();
+    pick([makeFile("a.md", "# A")]);
+    await closeAndWait();
+
+    reopenDialog();
+
+    expect(await screen.findByText("a.md")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Import 1 document" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("ImportDocumentsDialog: focus", () => {
+  it("moves focus to the short zone when the first files replace the big one", () => {
+    renderDialog();
+    pick([makeFile("a.md", "# A")]);
+
+    expect(document.activeElement).toBe(zone());
+    expect(zone()).toHaveTextContent("Drop more files or browse");
+  });
+
+  it("moves focus to the next remove button, then the previous one, then the zone", () => {
+    renderDialog();
+    pick([
+      makeFile("a.md", "# A"),
+      makeFile("b.md", "# B"),
+      makeFile("c.md", "# C"),
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove a.md" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Remove b.md" }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove c.md" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Remove b.md" }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove b.md" }));
+    expect(document.activeElement).toBe(zone());
+    expect(zone()).toHaveTextContent("Drag files here");
+  });
+
+  it("moves focus to the drop zone after Import more", async () => {
+    renderDialog();
+    pick([makeFile("a.md", "# A")]);
+    await start();
+    await screen.findByText("1 created");
+
+    fireEvent.click(screen.getByRole("button", { name: "Import more" }));
+
+    expect(document.activeElement).toBe(zone());
   });
 });

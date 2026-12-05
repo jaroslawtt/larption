@@ -12,15 +12,13 @@ type Properties = {
 
 // "Import…" in the header of "All documents" and of the screen of the user's
 // own space or folder (ADR-0025, decision 11). Focus goes back to the button
-// when the dialog closes. Each opening draws a new dialog (its `key`), so it
-// starts at the empty drop zone, never at the list of an earlier import.
+// when the dialog closes.
 const ImportDocumentsButton: FC<Properties> = ({
   className,
   place,
   userId,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [openings, setOpenings] = useState(0);
   const button = useRef<HTMLButtonElement>(null);
 
   return (
@@ -31,14 +29,12 @@ const ImportDocumentsButton: FC<Properties> = ({
         variant="outline"
         className={className}
         onClick={() => {
-          setOpenings((count) => count + 1);
           setIsOpen(true);
         }}
       >
         Import…
       </Button>
       <ImportDocumentsDialog
-        key={openings}
         isOpen={isOpen}
         onOpenChange={(next) => {
           setIsOpen(next);

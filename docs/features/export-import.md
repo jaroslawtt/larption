@@ -335,8 +335,9 @@ anywhere else is refused (`dragover` and `drop` on `window` call
 `preventDefault`, `dropEffect` `none`), so the browser never opens it. There is
 no drop on the whole screen. Chosen or dropped files become a list, one row per
 file: a type badge (MD, HTML, DOCX, ZIP, or "?" for another extension), the
-name (cut with an ellipsis, the full name in `title`), the size (KB below a
-megabyte, MB with one decimal above) and a "Remove <name>" button. Under the
+name (cut with an ellipsis, the full name in `title`), the size ("0 B" and
+"512 B" below a kilobyte, "12 KB" below 1000 KB, then MB with one decimal, so
+a file just under 1 MiB is "1.0 MB") and a "Remove <name>" button. Under the
 list a compact zone, "Drop more files or browse", appends. The same file (same
 name, size and `lastModified`) is listed once. Each file is checked when it is
 added, by name and size only (`getImportFileCheck`,
@@ -352,9 +353,15 @@ banner "Only 20 files at a time — N not added." (until this ticket the whole
 choice was refused; ADR-0025 asks only that nothing over the cap is read). The
 start button reads "Import 3 documents" ("Import 1 document"), "Import 3 files"
 once a zip is listed (a zip makes as many documents as it holds), and
-`aria-disabled` "Import" when nothing can be imported. Each opening of the
-dialog starts at the empty zone (`ImportDocumentsButton` gives the dialog a new
-`key`). Files go **one at a time, in the order listed**; a skipped file is
+`aria-disabled` "Import" when nothing can be imported. The dialog keeps its
+list, outcomes and draft ids from one opening to the next, as before this
+ticket, so a lost answer can still be retried with "Try again" and the same
+draft id after a close; it starts at the empty zone again on an opening after
+a finished run that left nothing to retry, and after "Import more". Focus
+never falls to the dialog itself: after "Remove" it goes to the next row's
+remove button (else the previous one's, else the zone), after the first files
+to the short zone (with 20 files, to the first row), after "Import more" to
+the zone. Files go **one at a time, in the order listed**; a skipped file is
 "Not created: <its check>" and is never read: `import()` of `parseImportFile` (the
 only loader: nothing else imports the parser), then `documentCreateAction({
 state, draftId }, userId)` with a `draftId` of its own per file, kept in a map

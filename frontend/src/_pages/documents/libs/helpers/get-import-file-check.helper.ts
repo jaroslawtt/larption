@@ -40,16 +40,23 @@ const KINDS = [
   pattern: RegExp;
 }[];
 
-// "12 KB" below a megabyte, "9.6 MB" above (one decimal, rounded; rounded up
-// with `isUp`).
+// "0 B" and "512 B" below a kilobyte, "12 KB" below 1000 KB, "1.0 MB" and
+// "9.6 MB" from there (one decimal; rounded up with `isUp`), so a file just
+// under 1 MiB reads "1.0 MB", never "1024 KB".
 const formatSize = (bytes: number, isUp = false): string => {
-  const round = isUp ? Math.ceil : Math.round;
-
-  if (bytes < MB) {
-    return `${String(Math.max(1, round(bytes / KB)))} KB`;
+  if (bytes < KB) {
+    return `${String(bytes)} B`;
   }
 
-  return `${String(round((bytes / MB) * 10) / 10)} MB`;
+  const kilobytes = Math.round(bytes / KB);
+
+  if (kilobytes < 1000) {
+    return `${String(kilobytes)} KB`;
+  }
+
+  const round = isUp ? Math.ceil : Math.round;
+
+  return `${(round((bytes / MB) * 10) / 10).toFixed(1)} MB`;
 };
 
 // What the import dialog knows of a chosen file before reading one byte of it:
@@ -76,9 +83,12 @@ const getImportFileCheck = (file: {
     return { badge: match.badge, kind: match.kind, problem: null, size };
   }
 
-  // A file a byte over 5 MiB reads "5.1 MB", never "5 MB, limit 5 MB".
-  const limitText = formatSize(limit);
-  const over = size === limitText ? formatSize(file.size, true) : size;
+  // A file a byte over 5 MiB reads "5.1 MB", never "5.0 MB, limit 5 MB".
+  const limitText = `${String(limit / MB)} MB`;
+  const over =
+    Math.round((file.size / MB) * 10) / 10 > limit / MB
+      ? size
+      : formatSize(file.size, true);
 
   return {
     badge: match.badge,
