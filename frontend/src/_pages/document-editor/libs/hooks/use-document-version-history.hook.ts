@@ -78,6 +78,20 @@ type RestorePreparation =
     }
   | { status: "ready"; token: string; title: string };
 
+// One version read: what the side now holds. `stale`: the answer was
+// dropped (another choice, a reset, a lost access); `none`: nothing was
+// asked.
+type VersionRead =
+  | { status: "error" | "none" | "stale" | "unavailable" }
+  | { status: "ready"; detail: DocumentVersionDetailResponseDto };
+
+// What a version named by the page's address came to.
+type AddressedOutcome =
+  | "compare-unavailable"
+  | "shown"
+  | "stale"
+  | "unavailable";
+
 type RestoreOutcome =
   | { status: "already-current" }
   | { status: "error"; reason: DocumentVersionsFailure; message: string }
@@ -417,12 +431,19 @@ const useDocumentVersionHistory = ({ documentId, isOwner }: Properties) => {
     });
   }, [documentId, drop, timeline]);
 
+  // Reads one version into `set`. `isAddressed`: the page's address named
+  // it (ticket version-history-view/04), so a refusal (another document's,
+  // older than the caller's joining, deleted, not an id) means only that
+  // this version is not to be had: it is "unavailable" and the side is
+  // emptied. Anywhere else a 404 or 403 means the access itself is gone; the
+  // list's own read still says so for an addressed one.
   const readVersion = useCallback(
     async (
       versionId: string,
       token: { current: number },
       set: (view: null | VersionView) => void,
-    ): Promise<void> => {
+      isAddressed = false,
+    ): Promise<VersionRead> => {
       const current = epoch.current;
 
       token.current += 1;
@@ -434,22 +455,33 @@ const useDocumentVersionHistory = ({ documentId, isOwner }: Properties) => {
       const result = await documentVersionGetAction(documentId, versionId);
 
       if (current !== epoch.current || mine !== token.current) {
-        return;
+        return { status: "stale" };
       }
 
       if (result.status === "error") {
+        if (
+          isAddressed &&
+          (isAccessLost(result.reason) || result.reason === "invalid")
+        ) {
+          set(null);
+
+          return { status: "unavailable" };
+        }
+
         if (isAccessLost(result.reason)) {
           drop();
 
-          return;
+          return { status: "stale" };
         }
 
         set({ status: "error", versionId, message: result.message });
 
-        return;
+        return { status: "error" };
       }
 
       set({ status: "ready", versionId, detail: result.data });
+
+      return { status: "ready", detail: result.data };
     },
     [documentId, drop],
   );
@@ -569,6 +601,65 @@ const useDocumentVersionHistory = ({ documentId, isOwner }: Properties) => {
     compareToken.current += 1;
     resetCompare();
   }, [resetCompare]);
+
+  // The version and comparison the page's address names (ticket
+  // version-history-view/04): `compare` is "previous" (the version before
+  // it, asked once the version is read) or another version's id; "current"
+  // is the caller's, since it waits for the room's first sync. The second
+  // side is shown in the address at once, so it is not written away while
+  // it loads. A choice made meanwhile wins: the answers are then dropped.
+  const showAddressedVersion = useCallback(
+    async (
+      versionId: string,
+      compare: null | string,
+    ): Promise<AddressedOutcome> => {
+      compareToken.current += 1;
+      resetCompare();
+
+      let compared = Promise.resolve<VersionRead>({ status: "none" });
+
+      if (compare === "previous") {
+        setCompareSource("previous");
+      } else if (compare !== null) {
+        setCompareSource("picked");
+        compared = readVersion(compare, compareToken, setCompare, true);
+      }
+
+      const shown = readVersion(versionId, previewToken, setPreview, true);
+      const previewMine = previewToken.current;
+      const compareMine = compareToken.current;
+      const [version, second] = await Promise.all([shown, compared]);
+
+      if (
+        previewMine !== previewToken.current ||
+        compareMine !== compareToken.current ||
+        version.status === "stale" ||
+        second.status === "stale"
+      ) {
+        return "stale";
+      }
+
+      if (version.status === "unavailable") {
+        compareToken.current += 1;
+        resetCompare();
+
+        return "unavailable";
+      }
+
+      if (second.status === "unavailable") {
+        resetCompare();
+
+        return "compare-unavailable";
+      }
+
+      if (compare === "previous" && version.status === "ready") {
+        await showPrevious(version.detail.version.historySequence);
+      }
+
+      return "shown";
+    },
+    [readVersion, resetCompare, showPrevious],
+  );
 
   const createCheckpoint = useCallback(
     async (name: string): Promise<MutationResult> => {
@@ -755,6 +846,7 @@ const useDocumentVersionHistory = ({ documentId, isOwner }: Properties) => {
     compareWithCurrent,
     showPrevious,
     hidePrevious,
+    showAddressedVersion,
     createCheckpoint,
     deleteVersion,
     prepareRestore,
@@ -763,6 +855,7 @@ const useDocumentVersionHistory = ({ documentId, isOwner }: Properties) => {
 };
 
 export {
+  type AddressedOutcome,
   type CompareSource,
   type CurrentDocumentView,
   type MutationResult,

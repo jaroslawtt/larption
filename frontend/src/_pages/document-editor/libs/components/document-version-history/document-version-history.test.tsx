@@ -54,6 +54,7 @@ vi.mock("~/packages/documents/documents", () => ({
 const DOCUMENT_ID = "0b8f2c1e-5d4a-4f3b-9c2d-1e0f9a8b7c6d";
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_ID = "22222222-2222-4222-8222-222222222222";
+const DOCUMENT_PATH = `/documents/${DOCUMENT_ID}`;
 const GENERATION = "7a1c2b8e-8f3a-4d2e-9b7a-1c2d3e4f5a6b";
 
 type Kind = "automatic" | "baseline" | "before-restore" | "named";
@@ -160,6 +161,7 @@ const mockSave = (
     isArchived: boolean;
     document: null | { id: string; version: number };
     status: string;
+    isSynced: boolean;
     waitForSavedChanges: () => Promise<SavedChangesResult>;
   }> = {},
 ): void => {
@@ -172,7 +174,15 @@ const mockSave = (
     user: { id: USER_ID, name: "Ada" },
     isArchived: extra.isArchived ?? false,
     yDocument,
-    collaboration: extra.status === undefined ? null : { status: extra.status },
+    collaboration:
+      extra.status === undefined
+        ? null
+        : {
+            status: extra.status,
+            ...(extra.isSynced === undefined
+              ? {}
+              : { isSynced: extra.isSynced }),
+          },
     waitForSavedChanges: extra.waitForSavedChanges ?? waitForSavedChanges,
     reloadWithoutPrompt,
     isRestoreConfirming: restore.isConfirming,
@@ -215,6 +225,9 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   restore.isConfirming = false;
+  // The mode writes its state into the address (ticket
+  // version-history-view/04); the next test starts on the document's own.
+  window.history.replaceState(null, "", DOCUMENT_PATH);
 });
 
 type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void };
@@ -2593,6 +2606,45 @@ describe("DocumentVersionHistory", () => {
       expect(within(changes).getByText("Change 2 of 2")).toBeTruthy();
     });
 
+    it("steps through the changes with Alt+Down and Alt+Up (ticket version-history-view/04)", async () => {
+      serve({ [NAMED.id]: LATER, [BASELINE.id]: EARLIER });
+
+      const panel = await compareNamedWithBaseline();
+      const changes = await within(panel).findByRole("region", {
+        name: "Changes between versions",
+      });
+
+      await within(changes).findByText(/2 insertions/);
+
+      const summary = within(changes).getByText(/2 insertions/);
+      const pressed = (key: string, extra: object = {}): boolean => {
+        return fireEvent.keyDown(summary, { key, code: key, ...extra });
+      };
+
+      // A bare arrow, or one with Ctrl, is not the shortcut.
+      expect(pressed("ArrowDown")).toBe(true);
+      expect(pressed("ArrowDown", { altKey: true, ctrlKey: true })).toBe(true);
+      expect(within(changes).getByText("2 changes")).toBeTruthy();
+
+      expect(pressed("ArrowDown", { altKey: true })).toBe(false);
+      expect(within(changes).getByText("Change 1 of 2")).toBeTruthy();
+      expect(document.activeElement?.getAttribute("data-change")).toBe("0");
+
+      pressed("ArrowDown", { altKey: true });
+      expect(within(changes).getByText("Change 2 of 2")).toBeTruthy();
+
+      pressed("ArrowUp", { altKey: true });
+      expect(within(changes).getByText("Change 1 of 2")).toBeTruthy();
+
+      // Inside another layer (here the "Compare with" list's trigger, which
+      // opens on Alt+Down itself) the keys are left alone.
+      fireEvent.keyDown(
+        within(panel).getByRole("combobox", { name: "Compare with" }),
+        { key: "ArrowDown", code: "ArrowDown", altKey: true },
+      );
+      expect(within(changes).getByText("Change 1 of 2")).toBeTruthy();
+    });
+
     it("draws Version B's skeleton at once when its Try again replaces the error", async () => {
       const retry = createDeferred<ReturnType<typeof detail>>();
       let baselineReads = 0;
@@ -3206,6 +3258,291 @@ describe("DocumentVersionHistory", () => {
           }),
         ).toBeNull();
       });
+    });
+  });
+
+  describe("address and keys (ticket version-history-view/04)", () => {
+    const search = (): string => window.location.search;
+
+    const openAt = async (address: string): Promise<HTMLElement> => {
+      window.history.replaceState(null, "", `${DOCUMENT_PATH}${address}`);
+      render(<DocumentVersionHistory title="Q3 plan" />);
+
+      return await screen.findByRole(
+        "dialog",
+        { name: "Version history" },
+        { timeout: 5000 },
+      );
+    };
+
+    beforeEach(() => {
+      window.history.replaceState(null, "", DOCUMENT_PATH);
+    });
+
+    it("opening adds one browser history entry; a version and a comparison replace it", async () => {
+      mockSave("owner");
+      render(<DocumentVersionHistory title="Q3 plan" />);
+
+      const before = window.history.length;
+      const panel = await openPanel();
+
+      expect(search()).toBe("?history");
+      expect(window.history.length).toBe(before + 1);
+
+      await within(panel).findByText("Before review");
+      fireEvent.click(within(panel).getByText("Before review"));
+      await waitFor(() => {
+        expect(search()).toBe(`?history=${NAMED.id}`);
+      });
+
+      fireEvent.click(
+        await within(panel).findByRole("button", {
+          name: "Show changes in this version",
+        }),
+      );
+      await waitFor(() => {
+        expect(search()).toBe(`?history=${NAMED.id}&compare=previous`);
+      });
+
+      fireEvent.click(within(panel).getByText("Automatic version"));
+      await waitFor(() => {
+        expect(search()).toBe(`?history=${AUTO.id}`);
+      });
+      expect(window.history.length).toBe(before + 1);
+      expect(window.location.pathname).toBe(DOCUMENT_PATH);
+    });
+
+    it("the browser's Back closes the mode", async () => {
+      mockSave("owner");
+      render(<DocumentVersionHistory title="Q3 plan" />);
+      await openPanel();
+      expect(search()).toBe("?history");
+
+      act(() => {
+        window.history.back();
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+      });
+      expect(search()).toBe("");
+    });
+
+    it("Close goes back to the entry the mode's open added", async () => {
+      mockSave("owner");
+      render(<DocumentVersionHistory title="Q3 plan" />);
+
+      const panel = await openPanel();
+      const pushed = window.history.length;
+
+      fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
+      await waitFor(() => {
+        expect(search()).toBe("");
+      });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(window.history.length).toBe(pushed);
+    });
+
+    it("a mode opened by the address closes to the document's address, adding no entry", async () => {
+      mockSave("owner");
+
+      const before = window.history.length;
+      const panel = await openAt("?history");
+
+      fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+      });
+      expect(search()).toBe("");
+      expect(window.history.length).toBe(before);
+    });
+
+    it("?history=<id>&compare=previous opens that version and its changes", async () => {
+      mockSave("owner");
+
+      const panel = await openAt(`?history=${NAMED.id}&compare=previous`);
+
+      expect(
+        await within(panel).findByRole("region", {
+          name: "Changes between versions",
+        }),
+      ).toBeTruthy();
+      expect(documentVersionGetAction).toHaveBeenCalledWith(
+        DOCUMENT_ID,
+        NAMED.id,
+      );
+      // The version before it is asked of the server, as the toggle does.
+      expect(documentVersionsListAction).toHaveBeenCalledWith(
+        DOCUMENT_ID,
+        String(NAMED.historySequence),
+        1,
+      );
+      expect(
+        within(panel).getByRole("button", {
+          name: "Show changes in this version",
+        }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(search()).toBe(`?history=${NAMED.id}&compare=previous`);
+    });
+
+    it("?history=<id>&compare=<id> opens the two versions compared", async () => {
+      mockSave("owner");
+
+      const panel = await openAt(`?history=${NAMED.id}&compare=${BASELINE.id}`);
+
+      expect(
+        await within(panel).findByRole("region", {
+          name: "Changes between versions",
+        }),
+      ).toBeTruthy();
+      expect(documentVersionGetAction).toHaveBeenCalledWith(
+        DOCUMENT_ID,
+        BASELINE.id,
+      );
+      expect(
+        within(panel).getByRole("combobox", { name: "Compare with" }),
+      ).toHaveTextContent("Starting version");
+      expect(search()).toBe(`?history=${NAMED.id}&compare=${BASELINE.id}`);
+    });
+
+    it.each(["not-found", "forbidden", "invalid"])(
+      "a version the link names but the server answers %s for (another document's, before the reader joined, deleted) is not available, and the list stays",
+      async (reason) => {
+        vi.mocked(documentVersionGetAction).mockResolvedValue({
+          status: "error",
+          reason,
+          message: "nope",
+        } as unknown as Awaited<ReturnType<typeof documentVersionGetAction>>);
+        mockSave("owner");
+
+        const panel = await openAt(`?history=${NAMED.id}&compare=previous`);
+
+        expect(
+          await within(panel).findByText("This version isn't available."),
+        ).toBeTruthy();
+        expect(
+          await within(panel).findByRole("list", {
+            name: "Versions, newest first",
+          }),
+        ).toBeTruthy();
+        expect(
+          within(panel).getByText("Choose a version to see it"),
+        ).toBeTruthy();
+        expect(within(panel).queryByText(/no longer have access/)).toBeNull();
+        await waitFor(() => {
+          expect(search()).toBe("?history");
+        });
+      },
+    );
+
+    it("compare=current waits for the first sync before reading the document", async () => {
+      const fragment = yDocument.getXmlFragment(COLLABORATION_FRAGMENT_NAME);
+
+      if (fragment.length === 0) {
+        documentContentToYXmlFragment(CONTENT, fragment);
+      }
+
+      mockSave("owner", { status: "connecting", isSynced: false });
+      window.history.replaceState(
+        null,
+        "",
+        `${DOCUMENT_PATH}?history=${NAMED.id}&compare=current`,
+      );
+
+      const view = render(<DocumentVersionHistory title="Q3 plan" />);
+      const panel = await screen.findByRole("dialog", {
+        name: "Version history",
+      });
+
+      await within(panel).findByRole("region", { name: "Selected version" });
+      await flush();
+      expect(within(panel).queryByText(/Current document, as of/)).toBeNull();
+      // Not written away while it waits.
+      expect(search()).toBe(`?history=${NAMED.id}&compare=current`);
+
+      // The provider's render after the first sync.
+      mockSave("owner", { status: "connected", isSynced: true });
+      view.rerender(<DocumentVersionHistory title="Q3 plan" />);
+
+      expect(
+        (await within(panel).findAllByText(/Current document, as of/)).length,
+      ).toBeGreaterThan(0);
+      expect(search()).toBe(`?history=${NAMED.id}&compare=current`);
+    });
+
+    it("Ctrl+Alt+Shift+H opens the mode by the key's code", async () => {
+      mockSave("owner");
+      render(<DocumentVersionHistory title="Q3 plan" />);
+
+      // Another letter, or the letter without Shift, is not the shortcut.
+      fireEvent.keyDown(window, {
+        key: "h",
+        code: "KeyJ",
+        altKey: true,
+        shiftKey: true,
+        ctrlKey: true,
+      });
+      fireEvent.keyDown(window, {
+        key: "h",
+        code: "KeyH",
+        altKey: true,
+        ctrlKey: true,
+      });
+      expect(screen.queryByRole("dialog")).toBeNull();
+
+      // Option+Shift+H types "Ó" on a Mac: the key's code is what counts.
+      const pressed = fireEvent.keyDown(window, {
+        key: "Ó",
+        code: "KeyH",
+        altKey: true,
+        shiftKey: true,
+        metaKey: true,
+      });
+
+      expect(pressed).toBe(false);
+      expect(
+        await screen.findByRole("dialog", { name: "Version history" }),
+      ).toBeTruthy();
+      expect(search()).toBe("?history");
+      expect(
+        screen.getByRole("button", { name: "Version history", hidden: true }),
+      ).toHaveAttribute("title", "Version history (Ctrl/⌘+Alt+Shift+H)");
+    });
+
+    it("Up and Down move focus along the list, which is one Tab stop", async () => {
+      mockSave("owner");
+      render(<DocumentVersionHistory title="Q3 plan" />);
+
+      const panel = await openPanel();
+      const list = await within(panel).findByRole("list", {
+        name: "Versions, newest first",
+      });
+      const rows = (): HTMLElement[] =>
+        within(list)
+          .getAllByRole("button")
+          .filter((button) => button.textContent !== "Delete");
+
+      expect(rows().map((row) => row.tabIndex)).toEqual([0, -1, -1]);
+
+      act(() => {
+        rows()[0]?.focus();
+      });
+      fireEvent.keyDown(rows()[0] as HTMLElement, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(rows()[1]);
+      fireEvent.keyDown(rows()[1] as HTMLElement, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(rows()[2]);
+      fireEvent.keyDown(rows()[2] as HTMLElement, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(rows()[2]);
+      fireEvent.keyDown(rows()[2] as HTMLElement, { key: "ArrowUp" });
+      expect(document.activeElement).toBe(rows()[1]);
+      expect(rows().map((row) => row.tabIndex)).toEqual([-1, 0, -1]);
+
+      // A version chosen by a click is the Tab stop from then on.
+      fireEvent.click(rows()[2] as HTMLElement);
+      await waitFor(() => {
+        expect(rows()[2]).toHaveAttribute("aria-current", "true");
+      });
+      expect(rows().map((row) => row.tabIndex)).toEqual([-1, -1, 0]);
     });
   });
 });
