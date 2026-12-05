@@ -604,10 +604,12 @@ const useDocumentVersionHistory = ({ documentId, isOwner }: Properties) => {
 
   // The version and comparison the page's address names (ticket
   // version-history-view/04): `compare` is "previous" (the version before
-  // it, asked once the version is read) or another version's id; "current"
-  // is the caller's, since it waits for the room's first sync. The second
-  // side is shown in the address at once, so it is not written away while
-  // it loads. A choice made meanwhile wins: the answers are then dropped.
+  // it, asked once the version is read), "current" (the page's document:
+  // the source is set with no document read, and the caller reads it once
+  // the version is on screen and the room has synced) or another version's
+  // id. The second side is in the state at once, so the address keeps it
+  // while it loads. A version that is not to be had empties the comparison
+  // whatever was chosen meanwhile; otherwise a choice made meanwhile wins.
   const showAddressedVersion = useCallback(
     async (
       versionId: string,
@@ -618,8 +620,8 @@ const useDocumentVersionHistory = ({ documentId, isOwner }: Properties) => {
 
       let compared = Promise.resolve<VersionRead>({ status: "none" });
 
-      if (compare === "previous") {
-        setCompareSource("previous");
+      if (compare === "previous" || compare === "current") {
+        setCompareSource(compare);
       } else if (compare !== null) {
         setCompareSource("picked");
         compared = readVersion(compare, compareToken, setCompare, true);
@@ -630,12 +632,7 @@ const useDocumentVersionHistory = ({ documentId, isOwner }: Properties) => {
       const compareMine = compareToken.current;
       const [version, second] = await Promise.all([shown, compared]);
 
-      if (
-        previewMine !== previewToken.current ||
-        compareMine !== compareToken.current ||
-        version.status === "stale" ||
-        second.status === "stale"
-      ) {
+      if (previewMine !== previewToken.current || version.status === "stale") {
         return "stale";
       }
 
@@ -644,6 +641,10 @@ const useDocumentVersionHistory = ({ documentId, isOwner }: Properties) => {
         resetCompare();
 
         return "unavailable";
+      }
+
+      if (compareMine !== compareToken.current || second.status === "stale") {
+        return "stale";
       }
 
       if (second.status === "unavailable") {

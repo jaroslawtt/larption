@@ -3334,13 +3334,22 @@ describe("DocumentVersionHistory", () => {
 
       const panel = await openPanel();
       const pushed = window.history.length;
+      const back = vi.spyOn(window.history, "back");
 
-      fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
-      await waitFor(() => {
-        expect(search()).toBe("");
-      });
-      expect(screen.queryByRole("dialog")).toBeNull();
-      expect(window.history.length).toBe(pushed);
+      try {
+        fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
+        await waitFor(() => {
+          expect(search()).toBe("");
+        });
+        // Back to the entry before, not that entry rewritten: a rewrite
+        // would leave two entries of the document, and the browser's Back
+        // would stay on it.
+        expect(back).toHaveBeenCalledOnce();
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(window.history.length).toBe(pushed);
+      } finally {
+        back.mockRestore();
+      }
     });
 
     it("a mode opened by the address closes to the document's address, adding no entry", async () => {
@@ -3348,13 +3357,21 @@ describe("DocumentVersionHistory", () => {
 
       const before = window.history.length;
       const panel = await openAt("?history");
+      const back = vi.spyOn(window.history, "back");
 
-      fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
-      await waitFor(() => {
-        expect(screen.queryByRole("dialog")).toBeNull();
-      });
-      expect(search()).toBe("");
-      expect(window.history.length).toBe(before);
+      try {
+        fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
+        await waitFor(() => {
+          expect(screen.queryByRole("dialog")).toBeNull();
+        });
+        expect(search()).toBe("");
+        expect(window.history.length).toBe(before);
+        // The entry before a link's is another site's or none: Close must
+        // not go back to it.
+        expect(back).not.toHaveBeenCalled();
+      } finally {
+        back.mockRestore();
+      }
     });
 
     it("?history=<id>&compare=previous opens that version and its changes", async () => {
@@ -3468,6 +3485,78 @@ describe("DocumentVersionHistory", () => {
         (await within(panel).findAllByText(/Current document, as of/)).length,
       ).toBeGreaterThan(0);
       expect(search()).toBe(`?history=${NAMED.id}&compare=current`);
+    });
+
+    it("compare=current on a synced page: a version the server refuses after the first render is not available, and the comparison goes", async () => {
+      const pending =
+        createDeferred<Awaited<ReturnType<typeof documentVersionGetAction>>>();
+
+      vi.mocked(documentVersionGetAction).mockReturnValue(pending.promise);
+      mockSave("owner", { status: "connected", isSynced: true });
+
+      const panel = await openAt(`?history=${NAMED.id}&compare=current`);
+
+      // The list is drawn and the room is synced before the version's answer.
+      await within(panel).findByRole("list", {
+        name: "Versions, newest first",
+      });
+      await flush();
+      await act(async () => {
+        pending.resolve({
+          status: "error",
+          reason: "not-found",
+          message: "gone",
+        } as unknown as Awaited<ReturnType<typeof documentVersionGetAction>>);
+        await pending.promise;
+      });
+
+      expect(
+        await within(panel).findByText("This version isn't available."),
+      ).toBeTruthy();
+      expect(within(panel).queryByText(/Current document, as of/)).toBeNull();
+      expect(
+        within(panel).getByText("Choose a version to see it"),
+      ).toBeTruthy();
+      await waitFor(() => {
+        expect(search()).toBe("?history");
+      });
+    });
+
+    it("compare=current before the sync: another comparison chosen meanwhile reaches the address and stays after the sync", async () => {
+      mockSave("owner", { status: "connecting", isSynced: false });
+      window.history.replaceState(
+        null,
+        "",
+        `${DOCUMENT_PATH}?history=${NAMED.id}&compare=current`,
+      );
+
+      const view = render(<DocumentVersionHistory title="Q3 plan" />);
+      const panel = await screen.findByRole("dialog", {
+        name: "Version history",
+      });
+
+      await within(panel).findByRole("region", { name: "Selected version" });
+      fireEvent.keyDown(
+        within(panel).getByRole("combobox", { name: "Compare with" }),
+        { key: "Enter" },
+      );
+      fireEvent.keyDown(
+        await screen.findByRole("option", { name: /Starting version/ }),
+        { key: "Enter" },
+      );
+      await waitFor(() => {
+        expect(search()).toBe(`?history=${NAMED.id}&compare=${BASELINE.id}`);
+      });
+
+      mockSave("owner", { status: "connected", isSynced: true });
+      view.rerender(<DocumentVersionHistory title="Q3 plan" />);
+      await flush();
+
+      expect(search()).toBe(`?history=${NAMED.id}&compare=${BASELINE.id}`);
+      expect(within(panel).queryByText(/Current document, as of/)).toBeNull();
+      expect(
+        within(panel).getByRole("combobox", { name: "Compare with" }),
+      ).toHaveTextContent("Starting version");
     });
 
     it("Ctrl+Alt+Shift+H opens the mode by the key's code", async () => {

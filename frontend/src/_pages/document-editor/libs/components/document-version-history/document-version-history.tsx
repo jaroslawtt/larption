@@ -229,10 +229,6 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
   const [isListOpen, setIsListOpen] = useState(false);
   // The list's version last focused: its one Tab stop.
   const [focusedVersionId, setFocusedVersionId] = useState<null | string>(null);
-  // The address asked for "current" with this version: the comparison waits
-  // for the room's first sync (the Y.Doc is a blank until then), and the
-  // address is not written meanwhile.
-  const currentWantedFor = useRef<null | string>(null);
   // This mode's open pushed the browser history entry it stands on, so
   // closing it goes back to the entry before (the browser's Back does the
   // same); a mode opened at its address replaces the address instead.
@@ -343,7 +339,6 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
     setNotice("");
     setMode("changes");
     setIsListOpen(false);
-    currentWantedFor.current = null;
     history.close();
     setIsCheckpointOpen(false);
     setDeleting(null);
@@ -401,27 +396,13 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
       return;
     }
 
-    const isCurrent = compare === "current";
-
-    currentWantedFor.current = isCurrent ? versionId : null;
-    void history
-      .showAddressedVersion(versionId, isCurrent ? null : compare)
-      .then((outcome) => {
-        if (outcome === "unavailable") {
-          currentWantedFor.current = null;
-          setNotice(UNAVAILABLE_VERSION_NOTICE);
-          window.history.replaceState(
-            null,
-            "",
-            getHistoryAddress(window.location.href, {
-              versionId: null,
-              compare: null,
-            }),
-          );
-        } else if (outcome === "compare-unavailable") {
-          setNotice("The version to compare with isn't available.");
-        }
-      });
+    void history.showAddressedVersion(versionId, compare).then((outcome) => {
+      if (outcome === "unavailable") {
+        setNotice(UNAVAILABLE_VERSION_NOTICE);
+      } else if (outcome === "compare-unavailable") {
+        setNotice("The version to compare with isn't available.");
+      }
+    });
   };
 
   // The page's address on mount and after the browser's Back or Forward.
@@ -493,29 +474,27 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
     };
   }, []);
 
-  // "current" from the address, once the room has synced: only if the
-  // addressed version is still the one on screen and nothing else was
-  // chosen to compare it with meanwhile.
+  // "current" from the address (compare source set, no document read yet):
+  // the page's document is read once the room has synced (the Y.Doc is a
+  // blank until then) and the version is on screen, so a version that turns
+  // out not to be had is reported as such. Any other comparison chosen
+  // meanwhile changes the source and ends the wait.
+  const isCurrentWaiting =
+    compareSource === "current" && currentDocument === null;
+  const isPreviewReady = preview?.status === "ready";
+
   const compareWithCurrentWhenReady = useEffectEvent((): void => {
-    const wanted = currentWantedFor.current;
-
-    if (wanted === null || !isDocumentReady) {
-      return;
-    }
-
-    currentWantedFor.current = null;
-
-    if (preview?.versionId === wanted && compareSource === "none") {
+    if (isCurrentWaiting && isDocumentReady && isPreviewReady) {
       history.compareWithCurrent(getCurrentDocumentContent(yDocument));
     }
   });
 
   useEffect(() => {
     compareWithCurrentWhenReady();
-  }, [isOpen, isDocumentReady]);
+  }, [isCurrentWaiting, isDocumentReady, isPreviewReady]);
 
   // The version and the comparison on screen, written into the address
-  // without a new entry. Not while "current" waits for the sync.
+  // without a new entry (a "current" still waiting is written as such).
   const addressVersionId = preview?.versionId ?? null;
   const addressCompare =
     addressVersionId === null
@@ -527,7 +506,7 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
           : compareSource;
 
   useEffect(() => {
-    if (!isOpen || currentWantedFor.current !== null) {
+    if (!isOpen) {
       return;
     }
 
@@ -720,7 +699,6 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
                     setMode("changes");
                     setIsListOpen(false);
                     setFocusedVersionId(item.id);
-                    currentWantedFor.current = null;
                     history.showVersion(item.id);
                   }}
                 >

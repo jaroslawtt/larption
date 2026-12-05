@@ -245,7 +245,9 @@ document's version, one older than the reader's joining, a deleted one) shows
 the same answer means for a version picked from the list (the list's own read
 still drops everything when the document's access is gone). A compared version
 that is not available drops the comparison with "The version to compare with
-isn't available."; `current` waits for the room's first sync. An address on
+isn't available."; `current` is read from the page's document only once the
+room has synced and the version is on screen, and any other comparison chosen
+meanwhile replaces it, in the address too. An address on
 another path (a draft before its document exists) and a page without the
 button (the offline shell, Trash) ignore it. `reloadWithoutPrompt` drops
 `history` and `compare` from the address before it reloads, so the reload after
