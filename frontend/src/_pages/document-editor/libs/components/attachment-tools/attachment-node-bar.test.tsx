@@ -12,6 +12,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDocumentExtensions } from "../../extensions/get-document-extensions";
 import { createAttachmentUploader } from "../../helpers/create-attachment-uploader.helper";
 import { getAttachmentUploadStorage } from "../../helpers/get-attachment-upload-storage.helper";
+import { dispatchCut } from "../../test-helpers/dispatch-cut.helper";
 import { AttachmentNodeBar } from "./attachment-node-bar";
 
 // The bar over a selected image or file (ADR-0022, decision 9): the alt
@@ -259,7 +260,7 @@ describe("AttachmentNodeBar", () => {
     // ProseMirror's own cut handler takes the selection out of the text.
     await act(async () => {
       editor.commands.setNodeSelection(first);
-      editor.view.dom.dispatchEvent(new Event("cut", { bubbles: true }));
+      dispatchCut(editor.view);
       await new Promise((resolve) => {
         setTimeout(resolve, 10);
       });

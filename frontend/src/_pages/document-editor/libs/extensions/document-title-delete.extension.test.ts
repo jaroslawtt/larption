@@ -1,6 +1,7 @@
 import { closeHistory } from "@tiptap/pm/history";
 import { Editor, type JSONContent } from "@tiptap/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { dispatchCut } from "../test-helpers/dispatch-cut.helper";
 import { getDocumentExtensions } from "./get-document-extensions";
 
 // Backspace, Delete и вырезание с выделением от начала названия
@@ -48,10 +49,10 @@ const press = (current: Editor, shortcut: string): void => {
   });
 };
 
-// Вырезание: обработчик cut ProseMirror (в jsdom без clipboardData, тогда
-// он копирует через скрытый элемент) и удаление выделения.
+// Вырезание: обработчик cut ProseMirror пишет выделение в clipboardData и
+// удаляет его (событие с clipboardData — без 50-мс таймера фолбэка).
 const cut = (current: Editor): void => {
-  current.view.dom.dispatchEvent(new Event("cut", { bubbles: true }));
+  dispatchCut(current.view);
 };
 
 // Ввод символа поверх выделения через несколько блоков: ProseMirror

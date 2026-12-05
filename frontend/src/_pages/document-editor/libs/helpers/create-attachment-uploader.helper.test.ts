@@ -4,6 +4,7 @@ import { Editor, type JSONContent } from "@tiptap/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { getDocumentExtensions } from "../extensions/get-document-extensions";
+import { dispatchCut } from "../test-helpers/dispatch-cut.helper";
 import {
   createAttachmentUploader,
   type Uploader,
@@ -485,7 +486,7 @@ describe("pasting a node of another document", () => {
 
     // The cut: the capturing listener sees the selection, then the block goes.
     editor.commands.setNodeSelection(editor.state.doc.child(0).nodeSize);
-    editor.view.dom.dispatchEvent(new Event("cut", { bubbles: true }));
+    dispatchCut(editor.view);
     editor.commands.deleteSelection();
 
     expect(JSON.stringify(editor.getJSON())).not.toContain(IMAGE_ID);
@@ -516,7 +517,7 @@ describe("pasting a node of another document", () => {
       message: "x",
     });
     editor.commands.setNodeSelection(editor.state.doc.child(0).nodeSize);
-    editor.view.dom.dispatchEvent(new Event("cut", { bubbles: true }));
+    dispatchCut(editor.view);
     editor.commands.deleteSelection();
     // The file was deleted meanwhile (the node bar tells the uploader).
     getController(editor)?.forgetCutId(IMAGE_ID);
@@ -550,7 +551,7 @@ describe("pasting a node of another document", () => {
     const slice = getSlice(editor, { attachmentId: IMAGE_ID, alt: "" });
 
     editor.commands.setNodeSelection(editor.state.doc.child(0).nodeSize);
-    editor.view.dom.dispatchEvent(new Event("cut", { bubbles: true }));
+    dispatchCut(editor.view);
     editor.commands.deleteSelection();
 
     // First paste: a move (ProseMirror inserts the block itself).
