@@ -42,6 +42,8 @@ import {
 import { deliverDocumentChanges } from "../../helpers/deliver-document-changes.helper";
 import {
   createDraftKey,
+  getCurrentAddress,
+  getHistoryAddress,
   isCollaborationFinal,
   isOfflineReloadAllowed,
   markOfflineReload,
@@ -1974,8 +1976,19 @@ const DocumentSaveProvider: FC<Properties> = ({
     return generationRef.current.current;
   }, []);
 
+  // The page starts over at the document's own address: the history mode's
+  // `?history` and `&compare` (ticket version-history-view/04) are dropped
+  // first, or a reload after a restore (this tab's own, or "Updating…"
+  // after another's) would open the history again.
   const reloadWithoutPrompt = useCallback((): void => {
+    const address = getHistoryAddress(window.location.href, null);
+
     isReloadRequested.current = true;
+
+    if (address !== getCurrentAddress()) {
+      window.history.replaceState(null, "", address);
+    }
+
     reloadPage();
   }, []);
 

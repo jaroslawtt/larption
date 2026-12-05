@@ -675,6 +675,33 @@ describe("DocumentSaveProvider: текст комментария и покол�
     expect(dispatchBeforeUnload()).toBe(true);
   });
 
+  it("Reload без вопроса грузит адрес без ?history и &compare: после restored история не открывается снова", async () => {
+    const before = `${window.location.pathname}${window.location.search}`;
+    const seen: string[] = [];
+
+    vi.mocked(reloadPage).mockImplementation(() => {
+      seen.push(`${window.location.pathname}${window.location.search}`);
+    });
+    window.history.replaceState(
+      null,
+      "",
+      "/documents/doc-1?space=s1&history=v1&compare=previous#top",
+    );
+
+    try {
+      await renderSynced(createRoom());
+      act(() => {
+        getPage().reloadWithoutPrompt();
+      });
+
+      expect(seen).toEqual(["/documents/doc-1?space=s1"]);
+      expect(window.location.hash).toBe("#top");
+    } finally {
+      vi.mocked(reloadPage).mockReset();
+      window.history.replaceState(null, "", before);
+    }
+  });
+
   it("getGeneration отдаёт поколение, названное первым билетом", async () => {
     await renderSynced(createRoom());
 

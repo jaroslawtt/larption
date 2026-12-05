@@ -155,6 +155,40 @@ const openHistory = async (page: Page): Promise<void> => {
   ).toBeVisible();
 };
 
+// The history mode's parameters in the page's address (ticket
+// version-history-view/04).
+const historyParameters = (page: Page): Record<string, string> => {
+  const { searchParams } = new URL(page.url());
+
+  return Object.fromEntries(
+    ["history", "compare"].flatMap((name) => {
+      const value = searchParams.get(name);
+
+      return value === null ? [] : [[name, value]];
+    }),
+  );
+};
+
+// Requests for the page's server components (a navigation or refresh of
+// the App Router: `?_rsc=` or the `RSC: 1` header). Server actions, which
+// read the versions, are POSTs with `Next-Action` and are not counted.
+const watchServerComponentRequests = (page: Page): string[] => {
+  const seen: string[] = [];
+
+  page.on("request", (request) => {
+    const headers = request.headers();
+
+    if (
+      headers["next-action"] === undefined &&
+      (request.url().includes("_rsc=") || headers["rsc"] === "1")
+    ) {
+      seen.push(`${request.method()} ${request.url()}`);
+    }
+  });
+
+  return seen;
+};
+
 const shot = async (page: Page, name: string): Promise<void> => {
   // Let a sheet or dialog finish its animation before the picture.
   await page.waitForTimeout(700);
@@ -236,6 +270,11 @@ test("two clients: versions, preview, restore, and an unsent edit kept only as a
 
   const mode = ownerPage.getByRole("dialog", { name: "Version history" });
 
+  // Ticket version-history-view/04: the open mode is in the address. (The
+  // entry it adds replaces the one step 2's close went back from, so the
+  // history's length does not grow here; Back is checked in step 7.)
+  expect(historyParameters(ownerPage)).toEqual({ history: "" });
+
   await expect(versions).toBeVisible();
   await ownerPage.waitForTimeout(400);
   expect(await mode.boundingBox()).toEqual({
@@ -260,6 +299,7 @@ test("two clients: versions, preview, restore, and an unsent edit kept only as a
   await shot(ownerPage, "00-history-mode");
   await ownerPage.getByRole("button", { name: "Close" }).click();
   await expect(mode).toHaveCount(0);
+  await expect.poll(() => historyParameters(ownerPage)).toEqual({});
   await expect(
     ownerPage.getByRole("button", { name: "Version history" }),
   ).toBeFocused();
@@ -271,9 +311,35 @@ test("two clients: versions, preview, restore, and an unsent edit kept only as a
   await expect(editorOf(ownerPage)).toContainText("late-owner-edit");
   await expect(editorOf(editorPage)).not.toContainText("undo-probe");
 
-  // 4. Preview and compare; the document itself does not change.
-  await openHistory(ownerPage);
-  await versions.getByRole("button", { name: /^Before the rewrite/ }).click();
+  // 4. Preview and compare; the document itself does not change. The mode
+  // opens by Ctrl/⌘+Alt+Shift+H from the editor, Up and Down walk the list
+  // and Enter opens a version (ticket version-history-view/04).
+  await editorOf(ownerPage).click();
+  await ownerPage.keyboard.press("ControlOrMeta+Alt+Shift+KeyH");
+  await expect(mode).toBeVisible();
+  await expect(editorOf(ownerPage)).not.toContainText("Ó");
+
+  const entriesOpen = await ownerPage.evaluate(() => window.history.length);
+  const serverComponentRequests = watchServerComponentRequests(ownerPage);
+
+  // The editor's element is the same one after every change of the address:
+  // the page was not drawn again.
+  await editorOf(ownerPage).evaluate((element) => {
+    element.setAttribute("data-e2e-same-editor", "true");
+  });
+
+  const rows = versions.locator("[data-version-row]");
+
+  await rows.first().focus();
+  await ownerPage.keyboard.press("ArrowDown");
+  await expect(rows.nth(1)).toBeFocused();
+  await ownerPage.keyboard.press("ArrowUp");
+  await expect(rows.first()).toBeFocused();
+
+  const named = versions.getByRole("button", { name: /^Before the rewrite/ });
+
+  await named.focus();
+  await ownerPage.keyboard.press("Enter");
   const article = ownerPage.getByRole("article");
 
   await expect(article.first()).toContainText("owner-edit");
@@ -283,15 +349,42 @@ test("two clients: versions, preview, restore, and an unsent edit kept only as a
   await ownerPage.getByRole("option", { name: /Starting version/ }).click();
   // "Compare with" opens the Changes view (ADR-0027); the two columns are
   // behind "Side by side".
-  await expect(
-    ownerPage.getByRole("region", { name: "Changes between versions" }),
-  ).toBeVisible();
+  const changes = ownerPage.getByRole("region", {
+    name: "Changes between versions",
+  });
+
+  await expect(changes).toBeVisible();
+  // The version and the comparison are in the address, with no new entry,
+  // no request for the page's server components and the same editor.
+  await expect
+    .poll(() => Object.keys(historyParameters(ownerPage)))
+    .toEqual(["history", "compare"]);
+
+  const address = historyParameters(ownerPage);
+
+  expect(address["history"]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(address["compare"]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(address["compare"]).not.toBe(address["history"]);
+  expect(await ownerPage.evaluate(() => window.history.length)).toBe(
+    entriesOpen,
+  );
+  // Alt+Down goes to the next change (Option+Down on a Mac).
+  await changes.getByRole("status").first().click();
+  await ownerPage.keyboard.press("Alt+ArrowDown");
+  await expect(changes.getByText(/^Change 1 of \d+$/)).toBeVisible();
   await ownerPage.getByRole("button", { name: "Side by side" }).click();
   await expect(article).toHaveCount(2);
   await shot(ownerPage, "01-preview-and-compare");
   await ownerPage.getByRole("combobox", { name: "Compare with" }).click();
   await ownerPage.getByRole("option", { name: "No comparison" }).click();
+  await expect
+    .poll(() => Object.keys(historyParameters(ownerPage)))
+    .toEqual(["history"]);
   await expect(editorOf(ownerPage)).toContainText("late-owner-edit");
+  await expect(
+    ownerPage.locator(".ProseMirror[data-e2e-same-editor=true]"),
+  ).toHaveCount(1);
+  expect(serverComponentRequests).toEqual([]);
 
   // 5. The editor loses the network and types text no server ever sees.
   await editorSide.context.setOffline(true);
@@ -302,7 +395,8 @@ test("two clients: versions, preview, restore, and an unsent edit kept only as a
   await expect(editorOf(editorPage)).toContainText("unsent-editor-edit");
 
   // 6. The owner restores the named version.
-  // (the preview of "Before the rewrite" is still open)
+  // (the preview of "Before the rewrite" is still open, and in the address)
+  expect(Object.keys(historyParameters(ownerPage))).toEqual(["history"]);
   await ownerPage.getByRole("button", { name: "Restore this version" }).click();
   const confirmation = ownerPage.getByRole("alertdialog");
 
@@ -316,11 +410,19 @@ test("two clients: versions, preview, restore, and an unsent edit kept only as a
     .click();
 
   // 7. The owner's page reopens on the restored text: the named state is
-  // back, the later edit is gone from the document...
+  // back, the later edit is gone from the document... The reload goes to the
+  // document's own address, so the history mode does not open again by
+  // itself (ticket version-history-view/04).
   await expect(ownerPage.getByRole("alertdialog")).toHaveCount(0, {
     timeout: 60_000,
   });
   await expect(editorOf(ownerPage)).toContainText("editor-edit");
+  await expect(
+    ownerPage.locator(".ProseMirror[data-e2e-same-editor=true]"),
+  ).toHaveCount(0);
+  expect(historyParameters(ownerPage)).toEqual({});
+  await ownerPage.waitForTimeout(500);
+  await expect(mode).toHaveCount(0);
   await expect(editorOf(ownerPage)).toContainText("apples");
   await expect(editorOf(ownerPage)).not.toContainText("late-owner-edit");
   await expect(editorOf(ownerPage)).not.toContainText("unsent-editor-edit");
@@ -337,7 +439,16 @@ test("two clients: versions, preview, restore, and an unsent edit kept only as a
     "late-owner-edit",
   );
   await shot(ownerPage, "03-owner-after-restore");
-  await ownerPage.getByRole("button", { name: "Close" }).click();
+  // The browser's Back closes the mode and leaves the page as it was: no
+  // reload (no new websocket), the same editor.
+  const socketsBeforeBack = sockets;
+
+  await ownerPage.goBack({ waitUntil: "commit" });
+  await expect(mode).toHaveCount(0);
+  expect(historyParameters(ownerPage)).toEqual({});
+  await ownerPage.waitForTimeout(1000);
+  expect(sockets).toBe(socketsBeforeBack);
+  await expect(editorOf(ownerPage)).toContainText("editor-edit");
 
   // 8. The editor comes back: told what happened, offered the copy.
   await editorSide.context.setOffline(false);

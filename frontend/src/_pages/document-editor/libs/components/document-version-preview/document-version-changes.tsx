@@ -1,6 +1,13 @@
 "use client";
 import { type DocumentVersionDetailResponseDto } from "@shared/index";
-import { type FC, useMemo, useRef, useState } from "react";
+import {
+  type FC,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { DIFF_EXTENSIONS } from "../../extensions/extensions";
 import { getDocumentExtensions } from "../../extensions/get-document-extensions";
 import { useDocumentVersionDiff } from "../../hooks/hooks";
@@ -21,6 +28,25 @@ type ComparedVersion = {
   label: string;
   // Tells one pair from another; the view starts over when it changes.
   id: string;
+};
+
+// Alt+Down / Alt+Up: the next / previous change (decision 5 of the epic's
+// spec): not single letters, which a screen reader's quick navigation uses
+// (WCAG 2.1.4). Free in Tiptap's keymap and the browsers; Option+Down
+// would only scroll the middle on a Mac, and Alt+Left / Right (Back and
+// Forward) are left alone.
+const isStepKey = (
+  event: KeyboardEvent,
+): event is KeyboardEvent & {
+  key: "ArrowDown" | "ArrowUp";
+} => {
+  return (
+    (event.key === "ArrowDown" || event.key === "ArrowUp") &&
+    event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey
+  );
 };
 
 type Properties = {
@@ -96,41 +122,7 @@ const DocumentVersionChanges: FC<Properties> = ({ earlier, later }) => {
   const container = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState<null | number>(null);
-
-  if (diff.status === "computing") {
-    // The bar with the two sides already, a row the summary will fill, and
-    // the document's skeleton where the text goes.
-    return (
-      <section aria-label="Changes between versions" className="min-w-0">
-        <div
-          data-slot="version-changes-bar"
-          className="sticky top-0 z-10 border-b bg-background px-5 py-3"
-        >
-          <div className="mx-auto flex max-w-[640px] min-w-0 flex-col gap-2">
-            <ChangesSides earlier={earlier} later={later} />
-            <div className="h-7" />
-          </div>
-        </div>
-        <div className="px-5 pt-8">
-          <div className="mx-auto max-w-[640px] min-w-0">
-            {/* At once: the diff runs on the main thread a frame and a
-                task after this is drawn (ADR-0027, decision 5), and no
-                timer could fire while it blocks. */}
-            <DelayedSkeleton label="Comparing…" isDelayed={false}>
-              <DocumentVersionDocumentSkeleton />
-            </DelayedSkeleton>
-          </div>
-        </div>
-      </section>
-    );
-  }
-
-  const { comparison, isLimited, summary } = diff;
-  const total = comparison.changeCount;
-  const isEmpty =
-    summary.insertions === 0 &&
-    summary.deletions === 0 &&
-    summary.formatting === 0;
+  const total = diff.status === "ready" ? diff.comparison.changeCount : 0;
 
   const goTo = (index: number): void => {
     setCurrent(index);
@@ -177,6 +169,76 @@ const DocumentVersionChanges: FC<Properties> = ({ earlier, later }) => {
 
     goTo((base + delta + total) % total);
   };
+
+  // The keys work from anywhere in the history mode this view is part of,
+  // but not from a layer over it (a list of "Compare with", a dialog) or
+  // a control that took them already.
+  const stepByKey = useEffectEvent((event: KeyboardEvent): void => {
+    if (!isStepKey(event) || event.defaultPrevented || total === 0) {
+      return;
+    }
+
+    const home = container.current?.closest("[role=dialog]") ?? null;
+    const layer =
+      event.target instanceof Element
+        ? event.target.closest(
+            "[role=dialog], [role=alertdialog], [role=listbox]",
+          )
+        : null;
+
+    if (layer !== null && layer !== home) {
+      return;
+    }
+
+    event.preventDefault();
+    step(event.key === "ArrowDown" ? 1 : -1);
+  });
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      stepByKey(event);
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+
+    return (): void => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  if (diff.status === "computing") {
+    // The bar with the two sides already, a row the summary will fill, and
+    // the document's skeleton where the text goes.
+    return (
+      <section aria-label="Changes between versions" className="min-w-0">
+        <div
+          data-slot="version-changes-bar"
+          className="sticky top-0 z-10 border-b bg-background px-5 py-3"
+        >
+          <div className="mx-auto flex max-w-[640px] min-w-0 flex-col gap-2">
+            <ChangesSides earlier={earlier} later={later} />
+            <div className="h-7" />
+          </div>
+        </div>
+        <div className="px-5 pt-8">
+          <div className="mx-auto max-w-[640px] min-w-0">
+            {/* At once: the diff runs on the main thread a frame and a
+                task after this is drawn (ADR-0027, decision 5), and no
+                timer could fire while it blocks. */}
+            <DelayedSkeleton label="Comparing…" isDelayed={false}>
+              <DocumentVersionDocumentSkeleton />
+            </DelayedSkeleton>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const { isLimited, summary } = diff;
+  const isEmpty =
+    summary.insertions === 0 &&
+    summary.deletions === 0 &&
+    summary.formatting === 0;
 
   return (
     <section aria-label="Changes between versions" className="min-w-0">

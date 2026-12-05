@@ -223,7 +223,47 @@ than they are. A phone layout is not made. With nothing
 chosen the middle says "Choose a version to see it" and has the focus on
 open; closing returns it to the "Version history" button. `Escape` closes the
 topmost layer first (a `Select`, the restore, delete and name dialogs), and
-nothing closes the mode while a restore is being confirmed. While the mode
+nothing closes the mode while a restore is being confirmed.
+
+**Address and keys** (ticket version-history-view/04). The mode is in the
+page's address: `?history` is the mode open on its list, `?history=<versionId>`
+a version open in it, and `&compare=<versionId>|current|previous` what that
+version is compared with; the Changes / Side by side view is not in it
+(`document-history-address.helper.ts`). Opening by the button or the keys adds
+one browser history entry (`window.history.pushState`), and a version or a
+comparison chosen later rewrites that entry (`replaceState`), so the browser's
+Back closes the mode without reloading the page, and Close or `Escape` go back
+to the entry before. Next 16 takes the native calls in (null state: its router
+copies its own) with no request for the page's server components and without
+drawing the page again: `pnpm e2e:history` counts `_rsc` requests and keeps the
+editor's element, and the same check with Next's `router.replace` saw one
+request per change. A page loaded at such an address opens the mode there
+without a new entry, and closing it rewrites the address. The version is read
+by the usual `GET …/versions/:versionId`; a 404, a 403 or a malformed id (another
+document's version, one older than the reader's joining, a deleted one) shows
+"This version isn't available." beside the list, not the loss of access that
+the same answer means for a version picked from the list (the list's own read
+still drops everything when the document's access is gone). A compared version
+that is not available drops the comparison with "The version to compare with
+isn't available."; `current` is read from the page's document only once the
+room has synced and the version is on screen, and any other comparison chosen
+meanwhile replaces it, in the address too. An address on
+another path (a draft before its document exists) and a page without the
+button (the offline shell, Trash) ignore it. `reloadWithoutPrompt` drops
+`history` and `compare` from the address before it reloads, so the reload after
+a restore (this tab's own, or "Updating…" after another's) opens the document
+without the mode. A role change, which remounts the mode, opens it again from
+the address. Keys: `Ctrl/⌘+Alt+Shift+H` opens the mode from anywhere on the
+page except another dialog or sheet (the hint is the button's `title`; matched
+by `event.code`, since Option+Shift+H types "Ó" on a Mac). `Alt+↓` / `Alt+↑`
+(Option on a Mac) go to the next / previous change of the Changes view and
+focus it, as "Next change" does, unless focus is in another layer or a control
+already took the key (the "Compare with" trigger opens on it). In the list `↑` /
+`↓` move focus between versions, which are one Tab stop (the one last focused or
+chosen), and `Enter` opens one. The combinations were checked free in Tiptap's
+keymap, macOS, Chrome, Safari and Firefox (the ticket's result section).
+
+While the mode
 is open the first page of the list is read again when the window gets focus
 back (`focus` / `visibilitychange`, `refresh` of the hook): new versions are
 merged on top, versions gone from that page's range are dropped, the
@@ -325,7 +365,13 @@ not part of `pnpm test`, the gate or CI) runs the browser scenario with an owner
 and an editor on its own ports (3100 frontend with `next dev`, 3101 backend in
 strict mode; `E2E_FRONTEND_PORT` / `E2E_BACKEND_PORT`), migrates `driftless_test`
 first and deletes only its own throwaway users (`backend/src/scripts/e2e-history-database.ts`);
-the screenshots go to `e2e/history/results/` (git-ignored).
+the screenshots go to `e2e/history/results/` (git-ignored). It also checks the
+address (ticket version-history-view/04): `?history` on open, the version and
+`&compare` written with no new entry, no `_rsc` request and the same editor
+element meanwhile, the keys (`Ctrl/⌘+Alt+Shift+H` from the editor, `↑` / `↓` /
+`Enter` in the list, `Alt+↓`), the reload after the restore at an address
+without `history` with the mode closed, and Back closing the mode with no new
+websocket.
 `pnpm e2e:full-text-search` (ticket full-text-search/05, `e2e/full-text-search/`,
 the same ports, not part of `pnpm test`, the gate or CI) has an owner and a
 viewer search a word deep in a document in the sidebar, read the highlighted

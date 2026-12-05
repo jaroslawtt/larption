@@ -27,6 +27,12 @@ export {
   getDocumentVersionTitle,
   isDocumentVersionProtected,
 } from "./get-document-version-labels.helper";
+export {
+  getCurrentAddress,
+  getHistoryAddress,
+  type HistoryAddress,
+  readHistoryAddress,
+} from "./document-history-address.helper";
 export { getPresenceUsers } from "./get-presence-users.helper";
 export { canInsertItem, getInsertItems } from "./get-insert-items.helper";
 export { isAttachmentId } from "./is-attachment-id.helper";

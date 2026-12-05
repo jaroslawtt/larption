@@ -9,9 +9,11 @@ import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import {
   type FC,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   useSyncExternalStore,
@@ -21,10 +23,14 @@ import { getCurrentDocumentContent } from "../../helpers/get-current-document-co
 import {
   formatDocumentVersionBytes,
   formatDocumentVersionDate,
+  getCurrentAddress,
   getDocumentVersionAuthor,
   getDocumentVersionTitle,
+  getHistoryAddress,
+  type HistoryAddress,
   isCollaborationFinal,
   isDocumentVersionProtected,
+  readHistoryAddress,
 } from "../../helpers/helpers";
 import {
   type RestorePreparation,
@@ -68,6 +74,7 @@ import {
   SheetTrigger,
   Spinner,
 } from "~/libs/components/ui/ui";
+import { getDocumentPath } from "~/libs/helpers/helpers";
 
 // A connection that ended for good: the document is gone, trashed, the
 // session is another's or access was taken away. The history panel goes
@@ -138,6 +145,57 @@ const getIsWide = (): boolean => {
 
 const getIsWideOnServer = (): boolean => true;
 
+// Opens the mode from anywhere on the page (decision 5 of the epic's spec;
+// Google Docs' own). Matched by `code`: Option+Shift+H types "Ó" on a Mac.
+// Checked free in Tiptap's keymap, macOS, Chrome, Safari and Firefox
+// (ticket version-history-view/04, its result section).
+const OPEN_SHORTCUT = "Ctrl/⌘+Alt+Shift+H";
+
+const isOpenShortcut = (event: KeyboardEvent): boolean => {
+  return (
+    event.code === "KeyH" &&
+    event.altKey &&
+    event.shiftKey &&
+    (event.metaKey || event.ctrlKey)
+  );
+};
+
+// Another layer has the keyboard: a dialog or sheet (the comments panel,
+// Share), whose own keys come first.
+const isInLayer = (target: EventTarget | null): boolean => {
+  return (
+    target instanceof Element &&
+    target.closest("[role=dialog], [role=alertdialog]") !== null
+  );
+};
+
+const UNAVAILABLE_VERSION_NOTICE = "This version isn't available.";
+
+// Up and Down move along the list's versions (one Tab stop: the focused or
+// chosen one); Enter opens one, as a button does.
+const moveAlongList = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
+  if (
+    (event.key !== "ArrowDown" && event.key !== "ArrowUp") ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  ) {
+    return;
+  }
+
+  event.preventDefault();
+
+  const rows = [
+    ...(event.currentTarget
+      .closest("ul")
+      ?.querySelectorAll<HTMLElement>("[data-version-row]") ?? []),
+  ];
+  const index = rows.indexOf(event.currentTarget);
+
+  rows[index + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
+};
+
 const KIND_CLASS =
   "rounded-sm border px-1.5 py-px text-[11px] text-foreground-600";
 
@@ -169,6 +227,12 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
   const [mode, setMode] = useState<CompareMode>("changes");
   // The list's sheet of a narrow window.
   const [isListOpen, setIsListOpen] = useState(false);
+  // The list's version last focused: its one Tab stop.
+  const [focusedVersionId, setFocusedVersionId] = useState<null | string>(null);
+  // This mode's open pushed the browser history entry it stands on, so
+  // closing it goes back to the entry before (the browser's Back does the
+  // same); a mode opened at its address replaces the address instead.
+  const isAddressPushed = useRef(false);
   const isWide = useSyncExternalStore(
     subscribeToWidth,
     getIsWide,
@@ -207,6 +271,10 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
     timeline.status === "ready" &&
     timeline.restoreEnabled;
   const items = timeline.status === "ready" ? timeline.items : [];
+  const listTabStop =
+    [focusedVersionId, preview?.versionId].find(
+      (id) => id !== undefined && items.some((item) => item.id === id),
+    ) ?? items[0]?.id;
 
   const { refresh } = history;
 
@@ -258,25 +326,199 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
       }
     : null;
 
+  const showMode = (): void => {
+    setIsOpen(true);
+    setNotice("");
+    setMode("changes");
+    setIsListOpen(false);
+    history.open();
+  };
+
+  const hideMode = (): void => {
+    setIsOpen(false);
+    setNotice("");
+    setMode("changes");
+    setIsListOpen(false);
+    history.close();
+    setIsCheckpointOpen(false);
+    setDeleting(null);
+    setRestoring(null);
+  };
+
+  // The address loses `?history` and `&compare`: back to the entry this
+  // mode's open pushed, or the entry itself rewritten.
+  const leaveAddress = (): void => {
+    if (isAddressPushed.current) {
+      isAddressPushed.current = false;
+      window.history.back();
+
+      return;
+    }
+
+    const address = getHistoryAddress(window.location.href, null);
+
+    if (address !== getCurrentAddress()) {
+      window.history.replaceState(null, "", address);
+    }
+  };
+
+  // Next's router takes the native pushState and replaceState in (null
+  // state: it copies its own) without asking the server for anything.
   const handleOpenChange = (next: boolean): void => {
     if (!next && isRestoreLocked) {
       return;
     }
 
-    setIsOpen(next);
-    setNotice("");
-    setMode("changes");
-    setIsListOpen(false);
-
     if (next) {
-      history.open();
+      window.history.pushState(
+        null,
+        "",
+        getHistoryAddress(window.location.href, {
+          versionId: null,
+          compare: null,
+        }),
+      );
+      isAddressPushed.current = true;
+      showMode();
     } else {
-      history.close();
-      setIsCheckpointOpen(false);
-      setDeleting(null);
-      setRestoring(null);
+      hideMode();
+      leaveAddress();
     }
   };
+
+  // The mode as the address asks for it, opened when the page loads at it
+  // or the browser's Forward comes back to it: no entry is added.
+  const openFromAddress = ({ versionId, compare }: HistoryAddress): void => {
+    isAddressPushed.current = false;
+    showMode();
+
+    if (versionId === null) {
+      return;
+    }
+
+    void history.showAddressedVersion(versionId, compare).then((outcome) => {
+      if (outcome === "unavailable") {
+        setNotice(UNAVAILABLE_VERSION_NOTICE);
+      } else if (outcome === "compare-unavailable") {
+        setNotice("The version to compare with isn't available.");
+      }
+    });
+  };
+
+  // The page's address on mount and after the browser's Back or Forward.
+  // Without `?history` the mode closes, unless a restore is being
+  // confirmed (it stays, and nothing is left to go back to).
+  const followAddress = useEffectEvent((): void => {
+    // The address of another page (the draft's, before its document
+    // exists) asks nothing of this document's mode.
+    const address =
+      window.location.pathname === getDocumentPath(documentId)
+        ? readHistoryAddress(window.location.href)
+        : null;
+
+    if (address === null) {
+      isAddressPushed.current = false;
+
+      if (isOpen && !isRestoreLocked) {
+        hideMode();
+      }
+    } else if (!isOpen) {
+      openFromAddress(address);
+    }
+  });
+
+  useEffect(() => {
+    let isMounted = true;
+    const onPopState = (): void => {
+      followAddress();
+    };
+
+    // After the first render: the server drew the mode closed.
+    queueMicrotask(() => {
+      if (isMounted) {
+        followAddress();
+      }
+    });
+    window.addEventListener("popstate", onPopState);
+
+    return (): void => {
+      isMounted = false;
+      window.removeEventListener("popstate", onPopState);
+    };
+  }, []);
+
+  const openByShortcut = useEffectEvent((): void => {
+    if (!isOpen) {
+      handleOpenChange(true);
+    }
+  });
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (
+        !isOpenShortcut(event) ||
+        event.defaultPrevented ||
+        isInLayer(event.target)
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      openByShortcut();
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+
+    return (): void => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  // "current" from the address (compare source set, no document read yet):
+  // the page's document is read once the room has synced (the Y.Doc is a
+  // blank until then) and the version is on screen, so a version that turns
+  // out not to be had is reported as such. Any other comparison chosen
+  // meanwhile changes the source and ends the wait.
+  const isCurrentWaiting =
+    compareSource === "current" && currentDocument === null;
+  const isPreviewReady = preview?.status === "ready";
+
+  const compareWithCurrentWhenReady = useEffectEvent((): void => {
+    if (isCurrentWaiting && isDocumentReady && isPreviewReady) {
+      history.compareWithCurrent(getCurrentDocumentContent(yDocument));
+    }
+  });
+
+  useEffect(() => {
+    compareWithCurrentWhenReady();
+  }, [isCurrentWaiting, isDocumentReady, isPreviewReady]);
+
+  // The version and the comparison on screen, written into the address
+  // without a new entry (a "current" still waiting is written as such).
+  const addressVersionId = preview?.versionId ?? null;
+  const addressCompare =
+    addressVersionId === null
+      ? null
+      : compareSource === "picked"
+        ? (compare?.versionId ?? null)
+        : compareSource === "none"
+          ? null
+          : compareSource;
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    const address = getHistoryAddress(window.location.href, {
+      versionId: addressVersionId,
+      compare: addressCompare,
+    });
+
+    if (address !== getCurrentAddress()) {
+      window.history.replaceState(null, "", address);
+    }
+  }, [isOpen, addressVersionId, addressCompare]);
 
   // Step 1 of a restore: this tab's own changes must be on the server
   // first, since the replacement closes the room and a change still on its
@@ -432,6 +674,7 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
         >
           {items.map((item) => {
             const isSelected = preview?.versionId === item.id;
+            const isTabStop = item.id === listTabStop;
 
             return (
               <li
@@ -444,11 +687,18 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
               >
                 <button
                   type="button"
+                  data-version-row
+                  tabIndex={isTabStop ? 0 : -1}
                   aria-current={isSelected ? "true" : undefined}
                   className="flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-md p-2 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+                  onFocus={() => {
+                    setFocusedVersionId(item.id);
+                  }}
+                  onKeyDown={moveAlongList}
                   onClick={() => {
                     setMode("changes");
                     setIsListOpen(false);
+                    setFocusedVersionId(item.id);
                     history.showVersion(item.id);
                   }}
                 >
@@ -541,6 +791,7 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
           variant="outline"
           size="icon"
           aria-label="Version history"
+          title={`Version history (${OPEN_SHORTCUT})`}
           className="size-[30px] text-foreground-600"
         >
           <Icon name="clock" className="size-[15px]" />
