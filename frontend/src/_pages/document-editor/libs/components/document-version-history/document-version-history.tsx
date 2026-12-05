@@ -40,6 +40,10 @@ import {
   DocumentVersionTools,
 } from "../document-version-preview/document-version-preview";
 import { DocumentVersionRestoreDialog } from "../document-version-restore-dialog/document-version-restore-dialog";
+import {
+  DelayedSkeleton,
+  DocumentVersionListSkeleton,
+} from "../document-version-skeleton/document-version-skeleton";
 import { DocumentVersionCheckpointDialog } from "./document-version-checkpoint-dialog";
 import { DocumentVersionDeleteDialog } from "./document-version-delete-dialog";
 import { Icon } from "~/libs/components/components";
@@ -397,12 +401,9 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
       )}
       {isWide && noticeRegion}
       {timeline.status === "loading" && (
-        <p
-          role="status"
-          className="flex items-center gap-2 text-[13px] text-foreground-600"
-        >
-          <Spinner className="size-4" /> Loading history…
-        </p>
+        <DelayedSkeleton label="Loading history…">
+          <DocumentVersionListSkeleton />
+        </DelayedSkeleton>
       )}
       {timeline.status === "error" && (
         <div role="alert" className="flex flex-col items-start gap-2">
@@ -495,17 +496,38 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
             type="button"
             variant="outline"
             size="sm"
+            className="relative"
+            aria-busy={timeline.more.status === "loading"}
             aria-disabled={timeline.more.status === "loading"}
             onClick={() => {
               void history.loadMore();
             }}
           >
-            {timeline.more.status === "loading"
-              ? "Loading…"
-              : timeline.more.status === "error"
+            {/* While the page loads the label stays the button's name and
+                width, drawn transparent under the spinner. */}
+            <span
+              className={
+                timeline.more.status === "loading"
+                  ? "text-transparent"
+                  : undefined
+              }
+            >
+              {timeline.more.status === "error"
                 ? "Try again"
                 : "Load older versions"}
+            </span>
+            {timeline.more.status === "loading" && (
+              <Spinner
+                aria-hidden="true"
+                className="absolute inset-0 m-auto size-3.5 motion-reduce:animate-none"
+              />
+            )}
           </Button>
+          {timeline.more.status === "loading" && (
+            <p role="status" className="sr-only">
+              Loading older versions…
+            </p>
+          )}
         </div>
       )}
     </>
@@ -681,18 +703,27 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
               )}
               {!isGone && preview === null && (
                 <div className="mx-auto flex max-w-[680px] flex-col gap-1.5 px-5 pt-8">
+                  {/* The hint is drawn once there is a list to pick from;
+                      until then the heading stays only for screen readers,
+                      as the place focus goes when the mode opens. */}
                   <h2
                     ref={startReference}
                     tabIndex={-1}
-                    className="text-[15px] font-medium outline-none"
+                    className={
+                      timeline.status === "ready"
+                        ? "text-[15px] font-medium outline-none"
+                        : "sr-only"
+                    }
                   >
                     Choose a version to see it
                   </h2>
-                  <p className="text-[13px] text-foreground-600">
-                    {canCheckpoint
-                      ? `Pick one ${isWide ? "in the list" : "under Versions"}, or keep the document as it is now with Name this version.`
-                      : `Pick one ${isWide ? "in the list" : "under Versions"}. Looking at a version never changes the document.`}
-                  </p>
+                  {timeline.status === "ready" && (
+                    <p className="text-[13px] text-foreground-600">
+                      {canCheckpoint
+                        ? `Pick one ${isWide ? "in the list" : "under Versions"}, or keep the document as it is now with Name this version.`
+                        : `Pick one ${isWide ? "in the list" : "under Versions"}. Looking at a version never changes the document.`}
+                    </p>
+                  )}
                 </div>
               )}
               {!isGone && preview !== null && (

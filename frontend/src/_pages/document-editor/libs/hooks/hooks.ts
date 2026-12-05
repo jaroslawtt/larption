@@ -8,3 +8,4 @@ export {
   type RunOneChange,
   useOneChangeAtATime,
 } from "./use-one-change-at-a-time.hook";
+export { SKELETON_DELAY_MS, useDelayedFlag } from "./use-delayed-flag.hook";

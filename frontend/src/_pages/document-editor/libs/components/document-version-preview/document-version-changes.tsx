@@ -4,8 +4,12 @@ import { type FC, useMemo, useRef, useState } from "react";
 import { DIFF_EXTENSIONS } from "../../extensions/extensions";
 import { getDocumentExtensions } from "../../extensions/get-document-extensions";
 import { useDocumentVersionDiff } from "../../hooks/hooks";
+import {
+  DelayedSkeleton,
+  DocumentVersionDocumentSkeleton,
+} from "../document-version-skeleton/document-version-skeleton";
 import { StaticDocumentContent } from "../static-document-content/static-document-content";
-import { Button, Spinner } from "~/libs/components/ui/ui";
+import { Button } from "~/libs/components/ui/ui";
 
 type ComparedVersion = {
   content: Extract<
@@ -43,6 +47,22 @@ const getSummaryText = (summary: {
   ].join(", ");
 };
 
+// "Earlier:" and "Later:", the first lines of the bar.
+const ChangesSides: FC<Properties> = ({ earlier, later }) => {
+  return (
+    <header className="flex min-w-0 flex-col gap-0.5">
+      <p className="text-[12.5px] text-foreground-600">
+        <span className="font-medium text-foreground">Earlier:</span>{" "}
+        {earlier.label}
+      </p>
+      <p className="text-[12.5px] text-foreground-600">
+        <span className="font-medium text-foreground">Later:</span>{" "}
+        {later.label}
+      </p>
+    </header>
+  );
+};
+
 // One document with what changed between two versions marked: inserted
 // text and blocks, deleted ones where they were, and blocks whose
 // formatting changed (ADR-0027, decisions 3 and 6). A summary, then
@@ -78,17 +98,29 @@ const DocumentVersionChanges: FC<Properties> = ({ earlier, later }) => {
   const [current, setCurrent] = useState<null | number>(null);
 
   if (diff.status === "computing") {
+    // The bar with the two sides already, a row the summary will fill, and
+    // the document's skeleton where the text goes.
     return (
-      <section
-        aria-label="Changes between versions"
-        className="mx-auto flex w-full max-w-[680px] min-w-0 flex-col px-5 pt-8"
-      >
-        <p
-          role="status"
-          className="flex items-center gap-2 text-[13px] text-foreground-600"
+      <section aria-label="Changes between versions" className="min-w-0">
+        <div
+          data-slot="version-changes-bar"
+          className="sticky top-0 z-10 border-b bg-background px-5 py-3"
         >
-          <Spinner className="size-4" /> Comparing…
-        </p>
+          <div className="mx-auto flex max-w-[640px] min-w-0 flex-col gap-2">
+            <ChangesSides earlier={earlier} later={later} />
+            <div className="h-7" />
+          </div>
+        </div>
+        <div className="px-5 pt-8">
+          <div className="mx-auto max-w-[640px] min-w-0">
+            {/* At once: the diff runs on the main thread a frame and a
+                task after this is drawn (ADR-0027, decision 5), and no
+                timer could fire while it blocks. */}
+            <DelayedSkeleton label="Comparing…" isDelayed={false}>
+              <DocumentVersionDocumentSkeleton />
+            </DelayedSkeleton>
+          </div>
+        </div>
       </section>
     );
   }
@@ -154,17 +186,8 @@ const DocumentVersionChanges: FC<Properties> = ({ earlier, later }) => {
         className="sticky top-0 z-10 border-b bg-background px-5 py-3"
       >
         <div className="mx-auto flex max-w-[640px] min-w-0 flex-col gap-2">
-          <header className="flex min-w-0 flex-col gap-0.5">
-            <p className="text-[12.5px] text-foreground-600">
-              <span className="font-medium text-foreground">Earlier:</span>{" "}
-              {earlier.label}
-            </p>
-            <p className="text-[12.5px] text-foreground-600">
-              <span className="font-medium text-foreground">Later:</span>{" "}
-              {later.label}
-            </p>
-          </header>
-          <div className="flex flex-wrap items-center gap-2">
+          <ChangesSides earlier={earlier} later={later} />
+          <div className="flex min-h-7 flex-wrap items-center gap-2">
             <p role="status" className="text-[13px] text-foreground">
               {isEmpty
                 ? "No changes between these versions"

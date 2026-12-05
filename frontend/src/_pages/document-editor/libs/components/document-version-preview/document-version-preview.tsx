@@ -1,7 +1,7 @@
 "use client";
 import { type DocumentVersionMetadataDto } from "@shared/index";
 import { type JSONContent } from "@tiptap/react";
-import { type FC, useMemo } from "react";
+import { type FC, useMemo, useState } from "react";
 import { getDocumentExtensions } from "../../extensions/get-document-extensions";
 import {
   formatDocumentVersionDate,
@@ -14,6 +14,10 @@ import {
   type PreviousLookup,
   type VersionView,
 } from "../../hooks/use-document-version-history.hook";
+import {
+  DelayedSkeleton,
+  DocumentVersionDocumentSkeleton,
+} from "../document-version-skeleton/document-version-skeleton";
 import { StaticDocumentContent } from "../static-document-content/static-document-content";
 import {
   type ComparedVersion,
@@ -26,7 +30,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Spinner,
 } from "~/libs/components/ui/ui";
 
 type PaneProperties = {
@@ -55,6 +58,16 @@ const VersionPane: FC<PaneProperties> = ({
     return getDocumentExtensions("", { isEditable: false });
   }, []);
   const meta = view.status === "ready" ? view.detail.version : version;
+  // Whether the pane has shown an answer (a version, a note or an error)
+  // since it mounted: a load after that replaces something on screen, so
+  // its skeleton comes at once rather than after a blank wait.
+  const [hasShownAnswer, setHasShownAnswer] = useState(
+    view.status !== "loading",
+  );
+
+  if (view.status !== "loading" && !hasShownAnswer) {
+    setHasShownAnswer(true);
+  }
 
   return (
     <section aria-label={heading} className="flex min-w-0 flex-col gap-6">
@@ -73,12 +86,12 @@ const VersionPane: FC<PaneProperties> = ({
         )}
       </header>
       {view.status === "loading" && (
-        <p
-          role="status"
-          className="flex items-center gap-2 text-[13px] text-foreground-600"
+        <DelayedSkeleton
+          label="Loading this version…"
+          isDelayed={!hasShownAnswer}
         >
-          <Spinner className="size-4" /> Loading this version…
-        </p>
+          <DocumentVersionDocumentSkeleton />
+        </DelayedSkeleton>
       )}
       {view.status === "error" && (
         <div role="alert" className="flex flex-col items-start gap-2">
@@ -218,6 +231,36 @@ const getPreviewed = (
   return view.status === "ready" && view.detail.compatible
     ? view.detail.version
     : undefined;
+};
+
+// What the middle waits for before it can show the changes the user asked
+// for ("Changes", the default view): the version before this one, or the
+// second side being read. Null when nothing is on its way, or when the
+// selected version itself is not shown yet (its own pane says so).
+const getPendingChanges = ({
+  view,
+  compare,
+  previous,
+  isChangesWanted,
+}: {
+  view: VersionView;
+  compare: null | VersionView;
+  previous: PreviousLookup;
+  isChangesWanted: boolean;
+}): null | string => {
+  if (!isChangesWanted || getPreviewed(view) === undefined) {
+    return null;
+  }
+
+  if (previous.status === "asking") {
+    return "Looking for the earlier version…";
+  }
+
+  if (compare?.status === "loading") {
+    return "Loading this version…";
+  }
+
+  return null;
 };
 
 type ToolsProperties = {
@@ -456,6 +499,12 @@ const DocumentVersionPreview: FC<Properties> = ({
   const isChangesView =
     comparison !== null && (isCurrent || mode === "changes");
   const previewed = getPreviewed(view);
+  const pending = getPendingChanges({
+    view,
+    compare,
+    previous,
+    isChangesWanted: isCurrent || mode === "changes",
+  });
 
   return (
     <div className="flex flex-col pb-10">
@@ -477,14 +526,6 @@ const DocumentVersionPreview: FC<Properties> = ({
               Refresh
             </Button>
           </div>
-        )}
-        {previous.status === "asking" && (
-          <p
-            role="status"
-            className="flex items-center gap-2 text-[13px] text-foreground-600"
-          >
-            <Spinner className="size-4" /> Looking for the earlier version…
-          </p>
         )}
         {previous.status === "none" && (
           <p role="status" className="text-[13px] text-foreground-700">
@@ -512,7 +553,20 @@ const DocumentVersionPreview: FC<Properties> = ({
           </p>
         )}
       </div>
-      {isChangesView ? (
+      {pending !== null ? (
+        // The changes are on their way: the middle draws the document they
+        // will be shown in, not the selected version alone or a pane that
+        // loads beside it for a moment.
+        <div className="px-5 pt-8">
+          <div className="mx-auto max-w-[640px]">
+            {/* At once: the selected version was on screen until now. The
+                comparing skeleton replaces this one in the same render. */}
+            <DelayedSkeleton label={pending} isDelayed={false}>
+              <DocumentVersionDocumentSkeleton />
+            </DelayedSkeleton>
+          </div>
+        </div>
+      ) : isChangesView ? (
         <DocumentVersionChanges
           key={`${comparison.earlier.id}:${comparison.later.id}`}
           earlier={comparison.earlier}
