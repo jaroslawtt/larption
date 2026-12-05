@@ -257,12 +257,11 @@ const runImport = async (
 
   const dialog = page.getByRole("dialog", { name: "Import documents" });
 
+  // The drop zone opens a hidden <input type="file">; Playwright hands it the
+  // files directly (ticket import-dialog/01).
   await dialog.locator("input[type=file]").setInputFiles(files);
   await dialog
-    .getByRole("button", {
-      name:
-        files.length === 1 ? "Import 1 file" : `Import ${files.length} files`,
-    })
+    .getByRole("button", { name: /^Import \d+ (?:documents?|files?)$/ })
     .click();
   await expect(dialog.getByRole("button", { name: "Done" })).toBeVisible({
     timeout: 90_000,
@@ -397,9 +396,9 @@ test("export one document, print, import into a space, export the account, refus
   const dialog = page.getByRole("dialog", { name: "Import documents" });
 
   await expect(dialog).toContainText(
-    "created with changes: 1 heading became level 3",
+    "Created with changes: 1 heading became level 3",
   );
-  await expect(dialog).not.toContainText("not created");
+  await expect(dialog).not.toContainText(/not created/i);
   await shot(page, "03-import-summary");
   await dialog.getByRole("button", { name: "Done" }).click();
 
@@ -481,10 +480,15 @@ test("export one document, print, import into a space, export the account, refus
       buffer: Buffer.from(`# ${small}\n\nfine\n`),
     },
   ]);
-  await expect(dialog).toContainText(
-    "huge.md: not created: this file is larger than 5 MiB",
+  const huge = dialog.getByRole("listitem").filter({ hasText: "huge.md" });
+  const smallRow = dialog.getByRole("listitem").filter({ hasText: "small.md" });
+
+  await expect(huge).toContainText(
+    "Not created: Too large — 5.1 MB, limit 5 MB",
   );
-  await expect(dialog).toContainText("small.md: created");
+  await expect(smallRow).toContainText("Created");
+  await expect(smallRow.getByRole("link", { name: "Open" })).toBeVisible();
+  await expect(dialog).toContainText("1 created · 1 not created");
   await shot(page, "05-import-refused-file");
   await dialog.getByRole("button", { name: "Done" }).click();
   expect(
@@ -546,4 +550,97 @@ test("export one document, print, import into a space, export the account, refus
   ).toBe(401);
 
   mkdirSync(SCREENSHOTS, { recursive: true });
+});
+
+// Ticket import-dialog/01: the "Import documents" dialog's four states — the
+// empty drop zone, a list with a file that will be skipped, a run under way
+// and the finished summary — in the light and in the dark theme (System
+// with a light and with a dark OS). The server action that makes a document
+// is held back for a moment so the run can be seen.
+test("the import dialog's drop zone, list, run and summary in both themes", async ({
+  browser,
+}) => {
+  mkdirSync(SCREENSHOTS, { recursive: true });
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    const user = await signUp(`Ivy Importer ${colorScheme}`);
+    const context = await browser.newContext({
+      colorScheme,
+      viewport: { width: 1280, height: 800 },
+    });
+
+    await context.addCookies([
+      { name: "session", value: user.token, url: FRONTEND },
+    ]);
+
+    const page = await context.newPage();
+    let isSlow = false;
+
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+
+      if (
+        isSlow &&
+        request.method() === "POST" &&
+        request.headers()["next-action"] !== undefined
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+      }
+
+      await route.fallback();
+    });
+    await page.goto(`${FRONTEND}/`);
+    await expect(page.locator("html")).toHaveClass(
+      colorScheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/,
+    );
+    await page.getByRole("button", { name: "Import…" }).click();
+
+    const dialog = page.getByRole("dialog", { name: "Import documents" });
+
+    await expect(dialog).toContainText("Into All documents");
+    await expect(dialog).toContainText("Drag files here");
+    await shot(page, `07-import-empty-${colorScheme}`);
+
+    await dialog.locator("input[type=file]").setInputFiles([
+      {
+        name: "meeting-notes.md",
+        mimeType: "text/markdown",
+        buffer: Buffer.from(`# Meeting ${TAG}\n\nagenda\n`),
+      },
+      {
+        name: "roadmap.html",
+        mimeType: "text/html",
+        buffer: Buffer.from(`<h1>Roadmap ${TAG}</h1><p>next</p>`),
+      },
+      {
+        name: "photo.png",
+        mimeType: "image/png",
+        buffer: PIXEL,
+      },
+    ]);
+    await expect(dialog).toContainText(
+      "Not supported — use Markdown, HTML, Word or .zip",
+    );
+    await expect(dialog).toContainText("1 file will be skipped");
+    await shot(page, `08-import-list-${colorScheme}`);
+
+    isSlow = true;
+    await dialog.getByRole("button", { name: "Import 2 documents" }).click();
+    await expect(
+      dialog.getByRole("button", { name: /^Importing \d of 2…$/ }),
+    ).toBeVisible();
+    await shot(page, `09-import-running-${colorScheme}`);
+
+    await expect(dialog.getByRole("button", { name: "Done" })).toBeVisible({
+      timeout: 60_000,
+    });
+    isSlow = false;
+    await expect(dialog).toContainText("2 created · 1 not created");
+    await expect(dialog.getByRole("link", { name: "Open" })).toHaveCount(2);
+    await shot(page, `10-import-finished-${colorScheme}`);
+
+    await dialog.getByRole("button", { name: "Import more" }).click();
+    await expect(dialog).toContainText("Drag files here");
+    await context.close();
+  }
 });
