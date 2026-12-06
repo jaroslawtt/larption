@@ -165,8 +165,8 @@ the dialog and the bar, no new websocket and Undo intact after closing, the
 keys, the address with no request for the page's server components, Back, the
 reload after a restore without the mode, a 400 px window), `pnpm
 e2e:version-diff` (the 640 px column, the sticky bar, "Side by side" at 1280
-and 900 px, the "Versions" sheet, the top bar with no sideways overflow at 14
-widths from 1280 to 400 px and "Delete this version" from "More actions" at
+and 900 px, the "Versions" sheet, the top bar with no sideways overflow at 17
+widths from 1280 to 320 px and "Delete this version" from "More actions" at
 900 and 400 px, Back with no new websocket, a reload of a
 version compared with the previous one, the owner's link opened by a viewer and
 the refusal of a link to a version older than the viewer's joining, forced
@@ -276,9 +276,12 @@ menu's "Delete this version" is red as the button is, and its confirmation
 opens once the menu has closed and given the focus back to "More actions",
 where Cancel returns it (the delete dialog gives the focus back to whatever
 opened it while that is still on the page). `Escape` closes the menu before
-the mode, and `Alt+↓` / `Alt+↑` leave the menu alone. "Version history"
-does not shrink; only "· <title>" gives way, down to nothing. A phone
-layout is not made. With nothing
+the mode, and `Alt+↓` / `Alt+↑` leave the menu alone; picking the compared
+entry of "Compare with" again changes nothing. "· <title>" (its full text in
+`title`) gives way first, down to nothing; from 768 px "Version history"
+never shrinks, below it it is cut last, "Versions" is an icon button with the
+same name and the gaps are 8 px, so Restore and More actions stay in the
+window down to 320 px. A phone layout of the rest is not made. With nothing
 chosen the middle says "Choose a version to see it" and has the focus on
 open; closing returns it to the "Version history" button. `Escape` closes the
 topmost layer first (a `Select`, the restore, delete and name dialogs), and
