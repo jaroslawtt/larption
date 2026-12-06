@@ -2,7 +2,7 @@
 
 Type: task
 Status: open
-PR: —
+PR: #342
 Branch: small-fixes/01
 Blocked by: none
 Source: тикет history-narrow-bar/01 (PR #341): на 320 px полоса вида «Changes» шире окна, «Next

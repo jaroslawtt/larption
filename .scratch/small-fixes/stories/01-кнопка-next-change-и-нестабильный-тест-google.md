@@ -1,6 +1,6 @@
 # Code story — small-fixes 01: «Next change» за краем узкого окна и нестабильный тест строки Google (frontend, e2e)
 
-Kind: pr · Epic: small-fixes · Ticket: 01 · PR: - · Language: en
+Kind: pr · Epic: small-fixes · Ticket: 01 · PR: #342 · Language: en
 
 ## 1. What was wrong
 
