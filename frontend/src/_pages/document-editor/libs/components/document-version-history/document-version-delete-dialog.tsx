@@ -1,6 +1,6 @@
 "use client";
 import { type DocumentVersionMetadataDto } from "@shared/index";
-import { type FC, useState } from "react";
+import { type FC, useRef, useState } from "react";
 import {
   formatDocumentVersionBytes,
   formatDocumentVersionDate,
@@ -37,6 +37,11 @@ const DocumentVersionDeleteDialog: FC<Properties> = ({
 }) => {
   const [error, setError] = useState<null | string>(null);
   const [isPending, setIsPending] = useState(false);
+  // The control that opened the dialog (a Delete button, or "More actions"
+  // whose item it was): closing gives it the focus back while it is still
+  // on the page. Radix would return it only to a dialog trigger, and this
+  // dialog has none.
+  const opener = useRef<HTMLElement | null>(null);
 
   const handleOpenChange = (next: boolean): void => {
     if (next || isPending) {
@@ -70,7 +75,25 @@ const DocumentVersionDeleteDialog: FC<Properties> = ({
 
   return (
     <AlertDialog open={version !== null} onOpenChange={handleOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent
+        onOpenAutoFocus={() => {
+          opener.current =
+            document.activeElement instanceof HTMLElement &&
+            document.activeElement !== document.body
+              ? document.activeElement
+              : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          const element = opener.current;
+
+          opener.current = null;
+
+          if (element?.isConnected === true) {
+            event.preventDefault();
+            element.focus();
+          }
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>Delete this version forever?</AlertDialogTitle>
           <AlertDialogDescription>

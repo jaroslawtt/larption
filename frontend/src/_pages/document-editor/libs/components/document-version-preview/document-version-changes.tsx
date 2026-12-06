@@ -171,8 +171,8 @@ const DocumentVersionChanges: FC<Properties> = ({ earlier, later }) => {
   };
 
   // The keys work from anywhere in the history mode this view is part of,
-  // but not from a layer over it (a list of "Compare with", a dialog) or
-  // a control that took them already.
+  // but not from a layer over it (a list of "Compare with", the bar's
+  // "More actions" menu, a dialog) or a control that took them already.
   const stepByKey = useEffectEvent((event: KeyboardEvent): void => {
     if (!isStepKey(event) || event.defaultPrevented || total === 0) {
       return;
@@ -182,7 +182,7 @@ const DocumentVersionChanges: FC<Properties> = ({ earlier, later }) => {
     const layer =
       event.target instanceof Element
         ? event.target.closest(
-            "[role=dialog], [role=alertdialog], [role=listbox]",
+            "[role=dialog], [role=alertdialog], [role=listbox], [role=menu]",
           )
         : null;
 

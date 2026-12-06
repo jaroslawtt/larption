@@ -1,7 +1,7 @@
 "use client";
 import { type DocumentVersionMetadataDto } from "@shared/index";
 import { type JSONContent } from "@tiptap/react";
-import { type FC, useMemo, useState } from "react";
+import { type FC, useMemo, useRef, useState } from "react";
 import { getDocumentExtensions } from "../../extensions/get-document-extensions";
 import {
   formatDocumentVersionDate,
@@ -23,8 +23,21 @@ import {
   type ComparedVersion,
   DocumentVersionChanges,
 } from "./document-version-changes";
+import { Icon } from "~/libs/components/components";
 import {
   Button,
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
   Select,
   SelectContent,
   SelectItem,
@@ -263,6 +276,35 @@ const getPendingChanges = ({
   return null;
 };
 
+// The window's width as the history mode's top bar sees it (ticket
+// history-narrow-bar/01): "full" from 1280 px, "wide" from 1024 px (the list
+// stands beside the middle), "narrow" from 768 px (the list is behind
+// "Versions" in the bar), "compact" below that.
+type ToolsWidth = "compact" | "full" | "narrow" | "wide";
+
+// The tools that may go into "More actions", in the menu's order.
+const MENU_TOOL_ORDER = ["compare", "show-changes", "view", "delete"] as const;
+
+type MenuTool = (typeof MENU_TOOL_ORDER)[number];
+
+// The tools that leave the bar for "More actions" at each width, so that
+// every tool is reached with no sideways scroll from 400 to 1280 px. The
+// widths were measured in Chromium with the app's fonts: all the owner's
+// tools, a comparison on, take 951 px; the Close button, the title cut to
+// "Version history", the gaps and the padding about 180 more, and "Versions"
+// another 85 below 1024 px. "Restore this version" always stays in the bar
+// (the one main action); below 768 px it reads "Restore".
+const MENU_TOOLS = {
+  full: [],
+  wide: ["show-changes", "delete"],
+  narrow: ["show-changes", "view", "delete"],
+  compact: ["compare", "show-changes", "view", "delete"],
+} as const satisfies Record<ToolsWidth, readonly MenuTool[]>;
+
+const isCompareMode = (value: string): value is CompareMode => {
+  return COMPARE_MODES.some((item) => item.id === value);
+};
+
 type ToolsProperties = {
   view: VersionView;
   compare: null | VersionView;
@@ -272,6 +314,8 @@ type ToolsProperties = {
   previous: PreviousLookup;
   items: DocumentVersionMetadataDto[];
   mode: CompareMode;
+  // Which tools stand in the bar and which are in "More actions".
+  width: ToolsWidth;
   onModeChange: (mode: CompareMode) => void;
   // The owner's delete of a protected version (the mode asks first), or
   // null where the caller may not delete this one.
@@ -295,7 +339,8 @@ type ToolsProperties = {
 // "Changes" / "Side by side", then the owner's "Restore this version" and
 // "Delete this version" at the end. The same controls and logic the row
 // above the preview had; the list beside the preview replaced its "Back to
-// history".
+// history". On a narrower window the secondary ones are items of "More
+// actions" (⋯) at the end of the bar instead (ticket history-narrow-bar/01).
 const DocumentVersionTools: FC<ToolsProperties> = ({
   view,
   compare,
@@ -303,6 +348,7 @@ const DocumentVersionTools: FC<ToolsProperties> = ({
   previous,
   items,
   mode,
+  width,
   onModeChange,
   onDelete,
   onRestore,
@@ -311,6 +357,11 @@ const DocumentVersionTools: FC<ToolsProperties> = ({
   onShowPrevious,
   onHidePrevious,
 }) => {
+  // "Delete this version" chosen in the menu: its dialog opens once the
+  // menu has closed and handed the focus back to "More actions", so the
+  // dialog's Cancel returns it there and not to the page's body.
+  const isDeleteChosen = useRef(false);
+  const moreReference = useRef<HTMLButtonElement>(null);
   const listed = items.filter((item) => item.id !== view.versionId);
   // A compared version older than the loaded list (a first page read again
   // replaced it) stays a choice, so the field keeps showing it.
@@ -324,10 +375,55 @@ const DocumentVersionTools: FC<ToolsProperties> = ({
   const isCurrent = compareSource === "current";
   const previewed = getPreviewed(view);
   const isPreviousOn = previous.status !== "idle";
+  const hasRestore =
+    onRestore !== null && view.status === "ready" && view.detail.compatible;
+  const has = {
+    compare: candidates.length > 0 || onCompareWithCurrent !== null,
+    "show-changes": previewed !== undefined,
+    view: compare !== null,
+    delete: onDelete !== null,
+  } satisfies Record<MenuTool, boolean>;
+  const menuTools: readonly MenuTool[] = MENU_TOOLS[width];
+  // Without Restore in the bar (anyone but the owner) "Show changes in this
+  // version" fits beside the others from 1024 px.
+  const isInMenu = (tool: MenuTool): boolean => {
+    return (
+      menuTools.includes(tool) &&
+      !(tool === "show-changes" && width === "wide" && !hasRestore)
+    );
+  };
+  const isInBar = (tool: MenuTool): boolean => has[tool] && !isInMenu(tool);
+  const hasMenu = MENU_TOOL_ORDER.some((tool) => has[tool] && isInMenu(tool));
+  const compareValue = isCurrent
+    ? CURRENT_DOCUMENT
+    : compareSource === "picked" && compare !== null
+      ? compare.versionId
+      : NO_COMPARISON;
+  const changeCompare = (value: string): void => {
+    // A radio item of More actions reports a pick of the checked value too
+    // (the Select does not): the same comparison is kept, not read again.
+    if (value === compareValue) {
+      return;
+    }
+
+    if (value === CURRENT_DOCUMENT) {
+      onCompareWithCurrent?.();
+    } else {
+      onCompareWith(value === NO_COMPARISON ? null : value);
+    }
+  };
+  const togglePrevious = (): void => {
+    if (isPreviousOn) {
+      onHidePrevious();
+    } else if (previewed !== undefined) {
+      onShowPrevious(previewed.historySequence);
+    }
+  };
+  const isRestoreShort = width === "compact";
 
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1">
-      {(candidates.length > 0 || onCompareWithCurrent !== null) && (
+    <div className="flex shrink-0 grow items-center gap-2 py-1">
+      {isInBar("compare") && (
         <div className="flex shrink-0 items-center gap-2">
           <span
             id="version-compare-label"
@@ -335,22 +431,7 @@ const DocumentVersionTools: FC<ToolsProperties> = ({
           >
             Compare with
           </span>
-          <Select
-            value={
-              isCurrent
-                ? CURRENT_DOCUMENT
-                : compareSource === "picked" && compare !== null
-                  ? compare.versionId
-                  : NO_COMPARISON
-            }
-            onValueChange={(value) => {
-              if (value === CURRENT_DOCUMENT) {
-                onCompareWithCurrent?.();
-              } else {
-                onCompareWith(value === NO_COMPARISON ? null : value);
-              }
-            }}
-          >
+          <Select value={compareValue} onValueChange={changeCompare}>
             <SelectTrigger
               aria-labelledby="version-compare-label"
               className="h-[30px] w-[200px] text-[12.5px]"
@@ -374,25 +455,19 @@ const DocumentVersionTools: FC<ToolsProperties> = ({
           </Select>
         </div>
       )}
-      {previewed !== undefined && (
+      {isInBar("show-changes") && (
         <Button
           type="button"
           size="sm"
           className="shrink-0"
           variant={isPreviousOn ? "default" : "outline"}
           aria-pressed={isPreviousOn}
-          onClick={() => {
-            if (isPreviousOn) {
-              onHidePrevious();
-            } else {
-              onShowPrevious(previewed.historySequence);
-            }
-          }}
+          onClick={togglePrevious}
         >
           Show changes in this version
         </Button>
       )}
-      {compare !== null && (
+      {isInBar("view") && (
         <div
           role="group"
           aria-label="Comparison view"
@@ -414,37 +489,134 @@ const DocumentVersionTools: FC<ToolsProperties> = ({
           ))}
         </div>
       )}
-      {onRestore !== null &&
-        view.status === "ready" &&
-        view.detail.compatible && (
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        {hasRestore && (
           <Button
             type="button"
             size="sm"
-            className="ml-auto shrink-0"
+            className="shrink-0"
+            // "Restore" alone below 768 px; the name stays whole.
+            aria-label={isRestoreShort ? "Restore this version" : undefined}
             onClick={() => {
-              onRestore(view.versionId);
+              onRestore?.(view.versionId);
             }}
           >
-            Restore this version
+            {isRestoreShort ? "Restore" : "Restore this version"}
           </Button>
         )}
-      {onDelete !== null && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className={
-            onRestore === null
-              ? "ml-auto shrink-0 text-destructive"
-              : "shrink-0 text-destructive"
-          }
-          onClick={() => {
-            onDelete(view.versionId);
-          }}
-        >
-          Delete this version
-        </Button>
-      )}
+        {isInBar("delete") && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="shrink-0 text-destructive"
+            onClick={() => {
+              onDelete?.(view.versionId);
+            }}
+          >
+            Delete this version
+          </Button>
+        )}
+        {hasMenu && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                ref={moreReference}
+                aria-label="More actions"
+                className="size-[30px] shrink-0"
+              >
+                <Icon name="more" className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              className="w-60"
+              onCloseAutoFocus={(event) => {
+                if (isDeleteChosen.current) {
+                  isDeleteChosen.current = false;
+                  event.preventDefault();
+                  moreReference.current?.focus();
+                  onDelete?.(view.versionId);
+                }
+              }}
+            >
+              {isInMenu("compare") && has.compare && (
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>Compare with</DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="max-h-(--radix-dropdown-menu-content-available-height) w-64 overflow-y-auto">
+                    <DropdownMenuRadioGroup
+                      value={compareValue}
+                      onValueChange={changeCompare}
+                    >
+                      <DropdownMenuRadioItem value={NO_COMPARISON}>
+                        No comparison
+                      </DropdownMenuRadioItem>
+                      {onCompareWithCurrent !== null && (
+                        <DropdownMenuRadioItem value={CURRENT_DOCUMENT}>
+                          Current document
+                        </DropdownMenuRadioItem>
+                      )}
+                      {candidates.map((item) => (
+                        <DropdownMenuRadioItem key={item.id} value={item.id}>
+                          {getDocumentVersionTitle(item)} ·{" "}
+                          {formatDocumentVersionDate(item.createdAt)}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              )}
+              {isInMenu("show-changes") && has["show-changes"] && (
+                <DropdownMenuCheckboxItem
+                  checked={isPreviousOn}
+                  onCheckedChange={togglePrevious}
+                >
+                  Show changes in this version
+                </DropdownMenuCheckboxItem>
+              )}
+              {isInMenu("view") && has.view && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel id="version-compare-view-label">
+                    Comparison view
+                  </DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    aria-labelledby="version-compare-view-label"
+                    value={mode}
+                    onValueChange={(value) => {
+                      if (isCompareMode(value)) {
+                        onModeChange(value);
+                      }
+                    }}
+                  >
+                    {COMPARE_MODES.map((item) => (
+                      <DropdownMenuRadioItem key={item.id} value={item.id}>
+                        {item.label}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </>
+              )}
+              {isInMenu("delete") && has.delete && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onSelect={() => {
+                      isDeleteChosen.current = true;
+                    }}
+                  >
+                    Delete this version
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
     </div>
   );
 };
@@ -606,4 +778,9 @@ const DocumentVersionPreview: FC<Properties> = ({
   );
 };
 
-export { type CompareMode, DocumentVersionPreview, DocumentVersionTools };
+export {
+  type CompareMode,
+  DocumentVersionPreview,
+  DocumentVersionTools,
+  type ToolsWidth,
+};

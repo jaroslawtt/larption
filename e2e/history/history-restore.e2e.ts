@@ -542,6 +542,18 @@ test("two clients: versions, preview, restore, and an unsent edit kept only as a
         .boundingBox()
     )?.width,
   ).toBe(400);
+  // Ticket history-narrow-bar/01: the top bar's tools fit a 400 px window,
+  // with no sideways scroll.
+  expect(
+    await narrow.page
+      .getByRole("dialog", { name: "Version history" })
+      .locator("header")
+      .first()
+      .evaluate((bar) => bar.scrollWidth - bar.clientWidth),
+  ).toBe(0);
+  await expect(
+    narrow.page.getByRole("button", { name: "More actions" }),
+  ).toBeInViewport({ ratio: 1 });
   await shot(narrow.page, "07-narrow-version");
 
   await narrow.context.close();
