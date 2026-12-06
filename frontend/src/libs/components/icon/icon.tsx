@@ -115,6 +115,7 @@ const ICON_PATHS = {
     </>
   ),
   chevronDown: <path d="M6 9l6 6 6-6" />,
+  chevronUp: <path d="m18 15-6-6-6 6" />,
   grid: (
     <>
       <rect x="4" y="4" width="7" height="7" rx="1.5" />

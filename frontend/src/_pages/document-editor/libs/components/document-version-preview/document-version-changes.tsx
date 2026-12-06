@@ -16,6 +16,7 @@ import {
   DocumentVersionDocumentSkeleton,
 } from "../document-version-skeleton/document-version-skeleton";
 import { StaticDocumentContent } from "../static-document-content/static-document-content";
+import { Icon } from "~/libs/components/components";
 import { Button } from "~/libs/components/ui/ui";
 
 type ComparedVersion = {
@@ -72,6 +73,15 @@ const getSummaryText = (summary: {
     pluralize(summary.formatting, "formatting change", "formatting changes"),
   ].join(", ");
 };
+
+// Previous / Next change below a 24rem bar: a square button with its icon
+// alone, the label kept for the accessible name (`sr-only`), so the row of
+// both buttons and "Change N of M" fits a 320 px window (ticket
+// small-fixes/01).
+const NAVIGATION_BUTTON_CLASS =
+  "@max-[24rem]/changes-bar:w-7 @max-[24rem]/changes-bar:px-0";
+const NAVIGATION_ICON_CLASS = "hidden size-3.5 @max-[24rem]/changes-bar:block";
+const NAVIGATION_LABEL_CLASS = "@max-[24rem]/changes-bar:sr-only";
 
 // "Earlier:" and "Later:", the first lines of the bar.
 const ChangesSides: FC<Properties> = ({ earlier, later }) => {
@@ -247,7 +257,10 @@ const DocumentVersionChanges: FC<Properties> = ({ earlier, later }) => {
         data-slot="version-changes-bar"
         className="sticky top-0 z-10 border-b bg-background px-5 py-3"
       >
-        <div className="mx-auto flex max-w-[640px] min-w-0 flex-col gap-2">
+        {/* A container: below a 24rem bar (a window of about 420 px and
+            narrower, ticket small-fixes/01) Previous / Next change show
+            their icons alone. */}
+        <div className="@container/changes-bar mx-auto flex max-w-[640px] min-w-0 flex-col gap-2">
           <ChangesSides earlier={earlier} later={later} />
           <div className="flex min-h-7 flex-wrap items-center gap-2">
             <p role="status" className="text-[13px] text-foreground">
@@ -261,11 +274,15 @@ const DocumentVersionChanges: FC<Properties> = ({ earlier, later }) => {
                   type="button"
                   variant="outline"
                   size="sm"
+                  className={NAVIGATION_BUTTON_CLASS}
                   onClick={() => {
                     step(-1);
                   }}
                 >
-                  Previous change
+                  <Icon name="chevronUp" className={NAVIGATION_ICON_CLASS} />
+                  <span className={NAVIGATION_LABEL_CLASS}>
+                    Previous change
+                  </span>
                 </Button>
                 <span
                   aria-live="polite"
@@ -279,11 +296,13 @@ const DocumentVersionChanges: FC<Properties> = ({ earlier, later }) => {
                   type="button"
                   variant="outline"
                   size="sm"
+                  className={NAVIGATION_BUTTON_CLASS}
                   onClick={() => {
                     step(1);
                   }}
                 >
-                  Next change
+                  <Icon name="chevronDown" className={NAVIGATION_ICON_CLASS} />
+                  <span className={NAVIGATION_LABEL_CLASS}>Next change</span>
                 </Button>
               </div>
             )}

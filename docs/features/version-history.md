@@ -214,7 +214,11 @@ tables and code). In the Changes view "Earlier:", "Later:", the summary and
 bottom border) that stays at the top of the middle while it scrolls; "Next
 change" sets the change's `scroll-margin-top` to the bar's height before
 `scrollIntoView({ block: "center" })`, so a change is centred below the bar,
-never under it. Loading draws the shape of what is coming, not a line of
+never under it. The bar's column is a container (`@container/changes-bar`):
+below 24rem (a window of about 420 px and narrower) "Previous change" and
+"Next change" are square buttons with a chevron (up, down) and keep their
+labels as `sr-only` text, so the accessible names stay and both buttons stay
+in the window down to 320 px (ticket small-fixes/01). Loading draws the shape of what is coming, not a line of
 text with a spinner over it (`document-version-skeleton/`, on shadcn
 `Skeleton`, `bg-muted`, no pulse under `prefers-reduced-motion`): the
 list's first page is eight rows with a real row's border, padding and two
