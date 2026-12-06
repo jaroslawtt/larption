@@ -848,9 +848,9 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
             </DialogClose>
             {/* The tools never shrink. The document's title gives way first,
                 down to nothing; from 768 px "Version history" never shrinks,
-                so the tools can't cover it, and below that it is cut only
-                when a window under about 320 px leaves no other room (ticket
-                history-narrow-bar/01). The negative margin keeps 6 px. */}
+                so the tools can't cover it; below that it is cut last, once
+                the window leaves no other room (about 340 px and narrower;
+                ticket history-narrow-bar/01). The negative margin keeps 6 px. */}
             <DialogTitle className="min-w-0 truncate text-[13.5px] font-medium md:shrink-0">
               Version history
             </DialogTitle>
