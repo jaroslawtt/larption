@@ -5,7 +5,7 @@ import {
   DocumentVersionLimit,
   type DocumentVersionMetadataDto,
 } from "@shared/index";
-import { XIcon } from "lucide-react";
+import { ListIcon, XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import {
   type FC,
@@ -834,7 +834,7 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
             }
           }}
         >
-          <header className="flex h-[52px] shrink-0 items-center gap-3 border-b px-3">
+          <header className="flex h-[52px] shrink-0 items-center gap-2 border-b px-3 md:gap-3">
             <DialogClose asChild>
               <Button
                 type="button"
@@ -846,26 +846,46 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
                 <XIcon className="size-4" />
               </Button>
             </DialogClose>
-            {/* "Version history" never shrinks, so the tools can't cover
-                it; the document's title gives way down to nothing (ticket
-                history-narrow-bar/01). -ml-1.5 keeps the old 6 px between. */}
-            <DialogTitle className="shrink-0 text-[13.5px] font-medium whitespace-nowrap">
+            {/* The tools never shrink. The document's title gives way first,
+                down to nothing; from 768 px "Version history" never shrinks,
+                so the tools can't cover it, and below that it is cut only
+                when a window under about 320 px leaves no other room (ticket
+                history-narrow-bar/01). The negative margin keeps 6 px. */}
+            <DialogTitle className="min-w-0 truncate text-[13.5px] font-medium md:shrink-0">
               Version history
             </DialogTitle>
-            <span className="-ml-1.5 max-w-[170px] min-w-0 truncate text-[13.5px] text-foreground-600">
+            <span
+              title={title}
+              className="-ml-0.5 max-w-[170px] min-w-0 shrink-[1000] truncate text-[13.5px] text-foreground-600 md:-ml-1.5"
+            >
               · {title}
             </span>
             {!isWide && (
               <Sheet open={isListOpen} onOpenChange={setIsListOpen}>
                 <SheetTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="shrink-0"
-                  >
-                    Versions
-                  </Button>
+                  {/* An icon below 768 px, where the bar has room only for
+                      Restore and More actions beside it; the name stays. */}
+                  {width === "compact" ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label="Versions"
+                      title="Versions"
+                      className="size-[30px] shrink-0"
+                    >
+                      <ListIcon className="size-4" />
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0"
+                    >
+                      Versions
+                    </Button>
+                  )}
                 </SheetTrigger>
                 <SheetContent
                   side="left"

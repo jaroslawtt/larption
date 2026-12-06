@@ -1829,6 +1829,34 @@ describe("DocumentVersionHistory", () => {
       return await screen.findByRole("alertdialog");
     };
 
+    it("gives the focus back to the list's Delete after Cancel", async () => {
+      mockSave("owner");
+      render(<DocumentVersionHistory title="Q3 plan" />);
+
+      const panel = await openPanel();
+
+      await within(panel).findByText("Before review", {}, { timeout: 5000 });
+
+      const button = within(panel).getByRole("button", {
+        name: /^Delete Before review/,
+      });
+
+      act(() => {
+        button.focus();
+      });
+      fireEvent.click(button);
+
+      const dialog = await screen.findByRole("alertdialog");
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => {
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+      });
+      await waitFor(() => {
+        expect(document.activeElement).toBe(button);
+      });
+    });
+
     it("warns that the version is lost and keeps it on Cancel", async () => {
       const dialog = await openDelete();
 
@@ -3949,6 +3977,48 @@ describe("DocumentVersionHistory", () => {
       expect(document.activeElement).toBe(
         within(panel).getByRole("button", { name: "More actions" }),
       );
+
+      // The next Escape closes the mode itself.
+      fireEvent.keyDown(document.activeElement as HTMLElement, {
+        key: "Escape",
+      });
+      await waitFor(() => {
+        expect(
+          screen.queryByRole("dialog", { name: "Version history" }),
+        ).toBeNull();
+      });
+    });
+
+    it("leaves the comparison alone when its version is picked again from More actions", async () => {
+      const panel = await openCompared(400);
+      const reads = vi.mocked(documentVersionGetAction).mock.calls.length;
+
+      fireEvent.keyDown(
+        within(await openMore(panel)).getByRole("menuitem", {
+          name: "Compare with",
+        }),
+        { key: "ArrowRight" },
+      );
+
+      const menus = await screen.findAllByRole("menu");
+      const submenu = menus[menus.length - 1] as HTMLElement;
+
+      fireEvent.click(
+        within(submenu).getByRole("menuitemradio", {
+          name: /^Starting version/,
+        }),
+      );
+      await waitFor(() => {
+        expect(screen.queryByRole("menu")).toBeNull();
+      });
+      await flush();
+      expect(vi.mocked(documentVersionGetAction).mock.calls.length).toBe(reads);
+      expect(
+        within(panel).getByRole("region", {
+          name: "Changes between versions",
+        }),
+      ).toBeTruthy();
+      expect(within(panel).queryByText("Comparing…")).toBeNull();
     });
 
     it("leaves Alt+Down to More actions while it is open", async () => {

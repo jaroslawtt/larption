@@ -447,11 +447,12 @@ test("owner and a later viewer compare versions in the Changes view", async ({
   await shot(page, "02d-changes-narrow");
 
   // Ticket history-narrow-bar/01: with every tool of the owner there (a
-  // comparison on), the top bar fits the window from 1280 to 400 px with no
+  // comparison on), the top bar fits the window from 1280 to 320 px with no
   // sideways scroll and no tool over the heading, and "Delete this version"
   // is reached at 900 and 400 px.
   for (const width of [
     1280, 1279, 1200, 1100, 1024, 1023, 960, 900, 800, 768, 767, 640, 500, 400,
+    375, 360, 320,
   ]) {
     await page.setViewportSize({ width, height: 800 });
     await expect
@@ -462,14 +463,21 @@ test("owner and a later viewer compare versions in the Changes view", async ({
     await expect(
       page.getByRole("button", { name: "Restore this version" }),
     ).toBeInViewport({ ratio: 1 });
+    if (width < 1280) {
+      await expect(
+        page.getByRole("button", { name: "More actions" }),
+      ).toBeInViewport({ ratio: 1 });
+    }
   }
   for (const [width, theme] of [
     [1280, "light"],
     [900, "light"],
     [400, "light"],
+    [320, "light"],
     [1280, "dark"],
     [900, "dark"],
     [400, "dark"],
+    [320, "dark"],
   ] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await page.setViewportSize({ width, height: 800 });

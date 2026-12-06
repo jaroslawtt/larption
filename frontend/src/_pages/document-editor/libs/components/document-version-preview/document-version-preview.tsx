@@ -400,6 +400,12 @@ const DocumentVersionTools: FC<ToolsProperties> = ({
       ? compare.versionId
       : NO_COMPARISON;
   const changeCompare = (value: string): void => {
+    // A radio item of More actions reports a pick of the checked value too
+    // (the Select does not): the same comparison is kept, not read again.
+    if (value === compareValue) {
+      return;
+    }
+
     if (value === CURRENT_DOCUMENT) {
       onCompareWithCurrent?.();
     } else {
