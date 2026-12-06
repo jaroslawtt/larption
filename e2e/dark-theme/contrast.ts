@@ -13,8 +13,10 @@ type ContrastNode = {
 };
 
 // A measured text node, for the test's own checks of what the walk reached:
-// the text and the `data-slot` of its nearest marked ancestor.
+// the text, the `data-slot` of its nearest marked ancestor, and whether it
+// stands inside an element marked `aria-current="true"` (a chosen list row).
 type MeasuredText = {
+  isCurrent: boolean;
   slot: string | null;
   text: string;
 };
@@ -401,6 +403,7 @@ const measureContrast = (): ContrastReport => {
 
     report.checked += 1;
     report.measured.push({
+      isCurrent: element.closest("[aria-current=true]") !== null,
       slot: element.closest("[data-slot]")?.getAttribute("data-slot") ?? null,
       text: content,
     });
@@ -413,9 +416,20 @@ const measureContrast = (): ContrastReport => {
   return report;
 };
 
+// Forgets which text nodes were measured on this page, so the next walk
+// measures them again: a node that only changed colour (a list row once it
+// is chosen) keeps its Text node and would otherwise be skipped. Runs inside
+// the page.
+const forgetMeasuredText = (): void => {
+  const scope = window as unknown as { __contrastSeen?: WeakSet<Text> };
+
+  delete scope.__contrastSeen;
+};
+
 export {
   type ContrastNode,
   type ContrastReport,
+  forgetMeasuredText,
   measureContrast,
   type MeasuredText,
 };

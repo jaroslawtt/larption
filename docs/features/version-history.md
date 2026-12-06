@@ -143,6 +143,43 @@ acceptance, not durability (a crash before the preparation's flush loses
 unwritten changes as before); a restore waits for a room whose final write is
 failing (it is refused until that write succeeds).
 
+**The history mode in short, and what checks it** (epic version-history-view,
+tickets 01 to 05). Layout: a full-window dialog over the sidebar, a 52 px top
+bar (Close, the title, the selected version's tools, which scroll sideways when
+the window is narrower than they are), a 320 px list on the left from 1024 px
+of window and a "Versions" sheet of the same list below it, and a middle that
+scrolls on its own with the text in the editor's 640 px column, the Changes bar
+sticky at its top and "Side by side" two columns from 920 px of middle. Address:
+`?history`, `?history=<versionId>`, `&compare=<versionId>|current|previous`
+("Show changes in this version" is `previous`); a link opens the same version
+and comparison for anyone who may read them, and "This version isn't
+available." beside their own list for one who may not (a version older than
+their joining). Keys: `Ctrl/⌘+Alt+Shift+H` opens the mode, `Alt+↓` / `Alt+↑` walk
+the changes, `↑` / `↓` and `Enter` the list, `Escape` closes the topmost layer
+and then the mode (not while a restore is being confirmed), and the browser's
+Back closes it without reloading. Under the mode the editor, the save state and
+the room stay mounted, so closing it leaves the text, the caret and Undo as they
+were; a final connection status (signed out, session changed, access revoked,
+deleted, trashed, a new generation) unmounts the mode. Checks: `pnpm e2e:history` (the size of
+the dialog and the bar, no new websocket and Undo intact after closing, the
+keys, the address with no request for the page's server components, Back, the
+reload after a restore without the mode, a 400 px window), `pnpm
+e2e:version-diff` (the 640 px column, the sticky bar, "Side by side" at 1280
+and 900 px, the "Versions" sheet, Back with no new websocket, a reload of a
+version compared with the previous one, the owner's link opened by a viewer and
+the refusal of a link to a version older than the viewer's joining, forced
+colours, screenshots at 1280x800 of nothing chosen, a chosen version, Changes
+and Side by side, at 900x800 of the same four and the "Versions" sheet, the
+sticky bar at 1280x420, a viewer's link and its refusal, forced colours, and
+the 955 KB timing), `pnpm e2e:comments` (the 420 px comments panel at a 900 px window) and
+`pnpm e2e:dark-theme` (the contrast of the list with a chosen version, the bar
+of tools, the sticky Changes bar and "Side by side" in both themes). Known
+leftovers: Back from the page reloaded after a restore loads the document again
+instead of closing the mode (the restore's reload leaves two entries of the
+same document); `?history` stays in the address when a final connection status
+removes the mode (an unmount cannot tell that from leaving the page); the keys
+were tried only in Chromium on macOS.
+
 Version history panel (ADR-0017; ticket version-history/05;
 `frontend/src/_pages/document-editor/libs/components/document-version-history/`,
 `document-version-preview/`, `frontend/src/packages/document-versions/`). The
@@ -527,6 +564,13 @@ ADR's budget (an ordinary edit median 18.1 against 50; the work limit reached,
 median 87.5 / p95 101.6 against 200 / 300), while the whole choice-to-markup
 time is dominated by drawing the static document (about 260 ms for a one-word
 edit, about 3.5 s when every block is rewritten and 14 600 blocks are drawn).
+Repeated in the full-window mode (ticket version-history-view/05, the result
+of ticket 05): choice-to-markup medians of 180, 337 and 3661 ms against 264,
+359 and 3514 before, each within 10 %. The first test also checks the mode's
+address: Back closes it with no new websocket, a reload keeps the version and
+`compare=previous`, a viewer opens the owner's link to a version after their
+joining and sees the same comparison, and a link to "Draft two", older than
+their joining, gives "This version isn't available." beside their own list.
 
 Migration `0011_cool_warstar` adds history and reservation tables, a durable UUID
 `documents.generation`, a separate monotonic history counter, and membership

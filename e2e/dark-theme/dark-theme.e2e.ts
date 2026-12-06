@@ -4,6 +4,7 @@ import {
   documentContentValidationSchema,
   sanitizeDocumentContent,
 } from "@shared/index";
+import { forgetMeasuredText } from "./contrast";
 import {
   api,
   createDocument,
@@ -385,7 +386,9 @@ const editorScreens = async (
   await ownerPage.keyboard.press("Escape");
   await expect(share).toHaveCount(0);
 
-  // The history panel and the comparison of two versions.
+  // The history mode (ticket version-history-view/05): the list, then the
+  // list with a chosen version and the bar of tools, the Changes view with
+  // its sticky bar, and Side by side.
   await ownerPage.getByRole("button", { name: "Version history" }).click();
   const history = ownerPage.getByRole("dialog", { name: "Version history" });
   const versions = ownerPage.getByRole("list", {
@@ -398,23 +401,66 @@ const editorScreens = async (
     .getByRole("button", { name: /^Draft two/ })
     .first()
     .click();
+  await expect(
+    ownerPage
+      .getByRole("region", { name: "Selected version" })
+      .locator(".document-content"),
+  ).toBeVisible();
+  // The chosen row only changes colour, so its text is measured again.
+  await ownerPage.evaluate(forgetMeasuredText);
+  const { measured: chosen } = await measure(
+    ownerPage,
+    mode,
+    "history chosen version",
+  );
+
+  expect(
+    // The row, not the middle's title of the same name.
+    chosen.some((node) => node.isCurrent && /^Draft two/u.test(node.text)),
+    "the chosen version's row was not measured",
+  ).toBe(true);
+  expect(
+    chosen.some((node) => /Restore this version/u.test(node.text)),
+    "the bar's tools were not measured",
+  ).toBe(true);
+  await shot(ownerPage, `${mode}-history-chosen-version`);
   await ownerPage.getByRole("combobox", { name: "Compare with" }).click();
   await ownerPage.getByRole("option", { name: /^Draft one/ }).click();
   const changes = ownerPage.getByRole("region", {
     name: "Changes between versions",
   });
+  const summary = /^\d+ insertions?, \d+ deletions?, \d+ formatting changes?$/u;
 
-  await expect(changes.getByRole("status").first()).toHaveText(
-    /^\d+ insertions?, \d+ deletions?, \d+ formatting changes?$/u,
-  );
+  await expect(changes.getByRole("status").first()).toHaveText(summary);
   await expect(changes.locator("ins[data-diff=insert]").first()).toBeVisible();
-  await measureScrolling(
+  const compared = await measureScrolling(
     ownerPage,
     mode,
     "version comparison",
     "ins[data-diff=insert]",
   );
+
+  expect(
+    compared.some(
+      (node) => node.slot === "version-changes-bar" && summary.test(node.text),
+    ),
+    "the summary in the sticky bar was not measured",
+  ).toBe(true);
+  expect(
+    compared.some(
+      (node) =>
+        node.slot === "version-changes-bar" && /^Earlier:/u.test(node.text),
+    ),
+    "the sides in the sticky bar were not measured",
+  ).toBe(true);
   await shot(ownerPage, `${mode}-version-comparison`);
+  await ownerPage.getByRole("button", { name: "Side by side" }).click();
+  // The comments panel beside the editor holds articles of its own.
+  const sides = "article[aria-label^='Version ']";
+
+  await expect(history.locator(sides)).toHaveCount(2);
+  await measureScrolling(ownerPage, mode, "version side by side", sides);
+  await shot(ownerPage, `${mode}-version-side-by-side`);
   await history.getByRole("button", { name: "Close" }).click();
   await expect(history).toHaveCount(0);
 };

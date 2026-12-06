@@ -1,4 +1,4 @@
-# Передача контекста — снимок на 2026-11-22, main @ cc48dec, prod отсутствует, эпик offline-first сделан 7/7, эпик account сделан 9/9, эпик export-import сделан 9/9, эпик google-sign-in сделан 7/7, эпик web-publishing сделан 6/6
+# Передача контекста — снимок на 2026-12-06, main @ 4905efe0, prod отсутствует, эпик offline-first сделан 7/7, эпик account сделан 9/9, эпик export-import сделан 9/9, эпик google-sign-in сделан 7/7, эпик web-publishing сделан 6/6, эпик version-history-view 4/5 (05 — проверка эпика, PR ждёт мержа)
 
 Файл переписывается целиком, а не дополняется снизу (ADR-0002). Форму проверяет
 `node scripts/check-handoff.mjs`.
@@ -107,9 +107,9 @@
 ## Production
 
 - Деплоя нет: проект не публикуется, окружение только локальное.
-- CI нет: `.github/workflows` не существует, на PR работает только GitGuardian.
-  Проверки запускает gate `~/.claude/hooks/gate.sh` и ручные `pnpm test`, `pnpm lint`,
-  `pnpm typecheck`.
+- CI — GitHub Actions `.github/workflows/ci.yml` на каждом PR и push в main: lint, typecheck,
+  `pnpm test`, мерж ждёт проверку `ci-ok`; три нестабильных теста починены (ci-flakes/01, PR #339).
+  Playwright-прогоны `pnpm e2e:*` остаются локальными, в CI их нет.
 
 ## Ждёт владельца
 
@@ -119,6 +119,9 @@
 - `CLAUDE.md` в корне начинается с `TODO — describe what Driftless is`: продуктового
   описания нет, пуст и раздел «Предметная область» в `CONTEXT.md`.
 - vitest закреплён на 4, vite на 7: пятому vitest нужен vite@8, а тому `lightningcss ^1.33.0`, которого нет в реестре. Снимать, когда lightningcss догонит. `@vitejs/plugin-react` при vite 7 не ставится: JSX в тестах идёт через esbuild.
+- Режим истории на всё окно (эпик `version-history-view`, PR #332–#334, #338) и побочные import-dialog/01 (PR #337),
+  history-loading/01 (PR #336): пройти один список ручных проверок «Сделать → Ожидать» в «Результат» тикета
+  `.scratch/version-history-view/issues/05-проверка-эпика.md` на localhost:3000; затем закрыть 05 и эпик.
 - В `.claude/worktrees/` остался `review-documents-02-design` (detached HEAD) — удалить, если владелец не против.
 
 ## Риски и долги
@@ -164,6 +167,9 @@
   кэш back/forward Next (Columns после Back) — всё нашёл Chrome; ревью мутантами в каждом
   тикете находило тесты, которые ничего не ловили; дважды ревьюер ошибался — его вывод
   перепроверять в коде или браузере, прежде чем отдавать агенту.
+- Режим истории (version-history-view): «Назад» после перезагрузки по восстановлению снова грузит документ, а не
+  закрывает режим; `?history` остаётся в адресе, когда окончательный статус соединения снимает режим; сочетания
+  `Ctrl/⌘+Alt+Shift+H` и `Alt+↑/↓` проверены только в Chromium на macOS; отрисовка «Changes» на 955 KB — 0,2–3,7 с.
 - Страница ошибки `error.tsx` (повтор и выход при недоступном backend) покрыта unit-тестом,
   но в живом браузере после hydration не проверена — вход требует ввода пароля.
 - Корневой `pnpm lint` запускает `eslint --fix` (проверка правит файлы), затем frontend

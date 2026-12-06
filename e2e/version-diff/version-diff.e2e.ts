@@ -11,6 +11,7 @@ import {
   createDocument,
   editorOf,
   FRONTEND,
+  historyParameters,
   nameVersion,
   openContext,
   openHistory,
@@ -232,10 +233,28 @@ test("owner and a later viewer compare versions in the Changes view", async ({
   // measured on a 1280x800 window: the list takes 320 px, the middle 960.
   await page.setViewportSize({ width: 1280, height: 800 });
   await openHistory(page);
+  // Screenshots of the mode (ticket version-history-view/05): nothing chosen
+  // at 1280x800 and 900x800, a version chosen from the "Versions" sheet at
+  // 900x800, then the same version at 1280x800.
+  await expect(versionsOf(page)).toContainText("Draft two");
+  await shot(page, "00-empty-selection");
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect(versionsOf(page)).toHaveCount(0);
+  await expect(page.getByText(/^Pick one under Versions/)).toBeVisible();
+  await shot(page, "00b-empty-selection-narrow");
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
   await openVersion(page, /^Draft two/);
+  await expect(
+    page.getByRole("dialog", { name: "Versions", exact: true }),
+  ).toHaveCount(0);
   const selected = page.getByRole("region", { name: "Selected version" });
 
   await expect(selected.locator(".document-content")).toBeVisible();
+  await shot(page, "00c-selected-version-narrow");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(versionsOf(page)).toBeVisible();
+  await expect(selected.locator(".document-content")).toBeVisible();
+  await shot(page, "00d-selected-version");
   expect((await boxOf(selected.locator(".document-content"))).width).toBe(640);
   expect(await borderOf(selected)).toBe("0px");
   await compareWith(page, /^Draft one/);
@@ -390,10 +409,11 @@ test("owner and a later viewer compare versions in the Changes view", async ({
   await expect(
     page.getByRole("dialog", { name: "Version history" }),
   ).toBeVisible();
-  await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole("button", { name: "Changes", exact: true }).click();
   await expect(changesOf(page)).toBeVisible();
   expect(await summaryOf(changesOf(page))).toEqual(summary);
+  await shot(page, "02d-changes-narrow");
+  await page.setViewportSize({ width: 1280, height: 900 });
   await closeHistory(page);
 
   // 3. "Current document" after one more edit, then "Refresh".
@@ -425,19 +445,65 @@ test("owner and a later viewer compare versions in the Changes view", async ({
   await closeHistory(page);
   await waitForSaved(page);
 
-  // 4. "Show changes in this version" is a toggle.
-  await openHistory(page);
-  await openVersion(page, /^Draft two/);
+  // 4. "Show changes in this version" is a toggle, and in the address as
+  // `compare=previous` (ticket version-history-view/05). The browser's Back
+  // closes the mode with the page as it was: the same editor element and no
+  // new websocket.
+  let sockets = 0;
+
+  page.on("websocket", () => {
+    sockets += 1;
+  });
+  await editorOf(page).evaluate((element) => {
+    element.setAttribute("data-e2e-same-editor", "true");
+  });
+  const mode = page.getByRole("dialog", { name: "Version history" });
   const toggle = page.getByRole("button", {
     name: "Show changes in this version",
   });
 
+  await openHistory(page);
+  await openVersion(page, /^Draft two/);
   await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    changesOf(page).locator("p", { hasText: /^Later:/ }),
+  ).toContainText("Draft two");
+  await expect.poll(() => historyParameters(page)["compare"]).toBe("previous");
+  const draftTwoLink = page.url();
+
+  await page.goBack({ waitUntil: "commit" });
+  await expect(mode).toHaveCount(0);
+  expect(historyParameters(page)).toEqual({});
+  await page.waitForTimeout(1000);
+  expect(sockets).toBe(0);
+  await expect(
+    page.locator(".ProseMirror[data-e2e-same-editor=true]"),
+  ).toHaveCount(1);
+  await expect(editorOf(page)).toContainText("tail-one");
+
+  // Opened again and reloaded: the same version and the same comparison.
+  await openHistory(page);
+  await openVersion(page, /^Draft two/);
+  await toggle.click();
+  await expect.poll(() => historyParameters(page)["compare"]).toBe("previous");
+  expect(page.url()).toBe(draftTwoLink);
+  const earlier = await changesOf(page)
+    .locator("p", { hasText: /^Earlier:/ })
+    .innerText();
+
+  await page.reload();
+  await expect(mode).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(changesOf(page)).toBeVisible();
   await expect(
     changesOf(page).locator("p", { hasText: /^Later:/ }),
   ).toContainText("Draft two");
+  await expect(
+    changesOf(page).locator("p", { hasText: /^Earlier:/ }),
+  ).toHaveText(earlier);
+  expect(page.url()).toBe(draftTwoLink);
+  await expect(editorOf(page)).toContainText("tail-one");
   await shot(page, "04-show-changes-in-this-version");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
@@ -499,6 +565,62 @@ test("owner and a later viewer compare versions in the Changes view", async ({
   ).toBeVisible();
   await shot(viewerPage, "06-viewer-earliest-version");
   await closeHistory(viewerPage);
+
+  // 5b. Links (ticket version-history-view/05). The owner names one more
+  // version and sends the link to it, compared with the one before: the
+  // viewer sees the same version and the same comparison...
+  await edit(page, { kind: "append", word: "link-word" });
+  await expect(editorOf(viewerPage)).toContainText("link-word");
+  await waitForSaved(page);
+  await nameVersion(page, "Shared link");
+  await openHistory(page);
+  await openVersion(page, /^Shared link/);
+  await toggle.click();
+  await expect(
+    changesOf(page).locator("p", { hasText: /^Later:/ }),
+  ).toContainText("Shared link");
+  await expect.poll(() => historyParameters(page)["compare"]).toBe("previous");
+  const sharedLink = page.url();
+  const sharedEarlier = await changesOf(page)
+    .locator("p", { hasText: /^Earlier:/ })
+    .innerText();
+  const sharedSummary = await summaryOf(changesOf(page));
+
+  await closeHistory(page);
+  await viewerPage.goto(sharedLink);
+  const viewerMode = viewerPage.getByRole("dialog", {
+    name: "Version history",
+  });
+
+  await expect(viewerMode).toBeVisible();
+  await expect(
+    viewerPage.getByRole("button", { name: "Show changes in this version" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    changesOf(viewerPage).locator("p", { hasText: /^Later:/ }),
+  ).toContainText("Shared link");
+  await expect(
+    changesOf(viewerPage).locator("p", { hasText: /^Earlier:/ }),
+  ).toHaveText(sharedEarlier);
+  expect(await summaryOf(changesOf(viewerPage))).toEqual(sharedSummary);
+  expect(viewerPage.url()).toBe(sharedLink);
+  await shot(viewerPage, "06b-viewer-opens-a-link");
+
+  // ...while a link to a version older than their joining is refused, and
+  // they keep their own list.
+  await viewerPage.goto(draftTwoLink);
+  await expect(viewerMode).toBeVisible();
+  await expect(
+    viewerPage.getByText("This version isn't available."),
+  ).toBeVisible();
+  await expect(versionsOf(viewerPage)).toContainText("Shared link");
+  await expect(versionsOf(viewerPage)).toContainText("After join");
+  await expect(versionsOf(viewerPage)).not.toContainText("Draft two");
+  await expect(changesOf(viewerPage)).toHaveCount(0);
+  await expect
+    .poll(() => historyParameters(viewerPage))
+    .toEqual({ history: "" });
+  await shot(viewerPage, "06c-viewer-version-not-available");
   await viewerSide.context.close();
 
   // 6. Forced colours: the frame of an insertion and a deletion is drawn.
