@@ -855,7 +855,8 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
               Version history
             </DialogTitle>
             <span
-              title={title}
+              // The full title on hover, where it is plain text.
+              title={typeof title === "string" ? title : undefined}
               className="-ml-0.5 max-w-[170px] min-w-0 shrink-[1000] truncate text-[13.5px] text-foreground-600 md:-ml-1.5"
             >
               · {title}

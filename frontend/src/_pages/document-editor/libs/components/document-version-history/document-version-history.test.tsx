@@ -3797,6 +3797,11 @@ describe("DocumentVersionHistory", () => {
         "restore",
         "delete",
       ]);
+      // The document's title may be cut; its full text is on hover.
+      expect(within(panel).getByText("· Q3 plan")).toHaveAttribute(
+        "title",
+        "Q3 plan",
+      );
     });
 
     it("moves Show changes and Delete into More actions from 1024 px", async () => {
