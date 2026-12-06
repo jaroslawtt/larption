@@ -415,7 +415,8 @@ const editorScreens = async (
   );
 
   expect(
-    chosen.some((node) => /^Draft two/u.test(node.text)),
+    // The row, not the middle's title of the same name.
+    chosen.some((node) => node.isCurrent && /^Draft two/u.test(node.text)),
     "the chosen version's row was not measured",
   ).toBe(true);
   expect(

@@ -13,8 +13,10 @@ type ContrastNode = {
 };
 
 // A measured text node, for the test's own checks of what the walk reached:
-// the text and the `data-slot` of its nearest marked ancestor.
+// the text, the `data-slot` of its nearest marked ancestor, and whether it
+// stands inside an element marked `aria-current="true"` (a chosen list row).
 type MeasuredText = {
+  isCurrent: boolean;
   slot: string | null;
   text: string;
 };
@@ -401,6 +403,7 @@ const measureContrast = (): ContrastReport => {
 
     report.checked += 1;
     report.measured.push({
+      isCurrent: element.closest("[aria-current=true]") !== null,
       slot: element.closest("[data-slot]")?.getAttribute("data-slot") ?? null,
       text: content,
     });

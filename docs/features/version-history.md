@@ -143,6 +143,43 @@ acceptance, not durability (a crash before the preparation's flush loses
 unwritten changes as before); a restore waits for a room whose final write is
 failing (it is refused until that write succeeds).
 
+**The history mode in short, and what checks it** (epic version-history-view,
+tickets 01 to 05). Layout: a full-window dialog over the sidebar, a 52 px top
+bar (Close, the title, the selected version's tools, which scroll sideways when
+the window is narrower than they are), a 320 px list on the left from 1024 px
+of window and a "Versions" sheet of the same list below it, and a middle that
+scrolls on its own with the text in the editor's 640 px column, the Changes bar
+sticky at its top and "Side by side" two columns from 920 px of middle. Address:
+`?history`, `?history=<versionId>`, `&compare=<versionId>|current|previous`
+("Show changes in this version" is `previous`); a link opens the same version
+and comparison for anyone who may read them, and "This version isn't
+available." beside their own list for one who may not (a version older than
+their joining). Keys: `Ctrl/⌘+Alt+Shift+H` opens the mode, `Alt+↓` / `Alt+↑` walk
+the changes, `↑` / `↓` and `Enter` the list, `Escape` closes the topmost layer
+and then the mode (not while a restore is being confirmed), and the browser's
+Back closes it without reloading. Under the mode the editor, the save state and
+the room stay mounted, so closing it leaves the text, the caret and Undo as they
+were; a final connection status (signed out, session changed, access revoked,
+deleted, trashed, a new generation) unmounts the mode. Checks: `pnpm e2e:history` (the size of
+the dialog and the bar, no new websocket and Undo intact after closing, the
+keys, the address with no request for the page's server components, Back, the
+reload after a restore without the mode, a 400 px window), `pnpm
+e2e:version-diff` (the 640 px column, the sticky bar, "Side by side" at 1280
+and 900 px, the "Versions" sheet, Back with no new websocket, a reload of a
+version compared with the previous one, the owner's link opened by a viewer and
+the refusal of a link to a version older than the viewer's joining, forced
+colours, screenshots at 1280x800 of nothing chosen, a chosen version, Changes
+and Side by side, at 900x800 of the same four and the "Versions" sheet, the
+sticky bar at 1280x420, a viewer's link and its refusal, forced colours, and
+the 955 KB timing), `pnpm e2e:comments` (the 420 px comments panel at a 900 px window) and
+`pnpm e2e:dark-theme` (the contrast of the list with a chosen version, the bar
+of tools, the sticky Changes bar and "Side by side" in both themes). Known
+leftovers: Back from the page reloaded after a restore loads the document again
+instead of closing the mode (the restore's reload leaves two entries of the
+same document); `?history` stays in the address when a final connection status
+removes the mode (an unmount cannot tell that from leaving the page); the keys
+were tried only in Chromium on macOS.
+
 Version history panel (ADR-0017; ticket version-history/05;
 `frontend/src/_pages/document-editor/libs/components/document-version-history/`,
 `document-version-preview/`, `frontend/src/packages/document-versions/`). The
@@ -262,41 +299,6 @@ already took the key (the "Compare with" trigger opens on it). In the list `↑`
 `↓` move focus between versions, which are one Tab stop (the one last focused or
 chosen), and `Enter` opens one. The combinations were checked free in Tiptap's
 keymap, macOS, Chrome, Safari and Firefox (the ticket's result section).
-
-**The history mode in short, and what checks it** (epic version-history-view,
-tickets 01 to 05). Layout: a full-window dialog over the sidebar, a 52 px top
-bar (Close, the title, the selected version's tools, which scroll sideways when
-the window is narrower than they are), a 320 px list on the left from 1024 px
-of window and a "Versions" sheet of the same list below it, and a middle that
-scrolls on its own with the text in the editor's 640 px column, the Changes bar
-sticky at its top and "Side by side" two columns from 920 px of middle. Address:
-`?history`, `?history=<versionId>`, `&compare=<versionId>|current|previous`
-("Show changes in this version" is `previous`); a link opens the same version
-and comparison for anyone who may read them, and "This version isn't
-available." beside their own list for one who may not (a version older than
-their joining). Keys: `Ctrl/⌘+Alt+Shift+H` opens the mode, `Alt+↓` / `Alt+↑` walk
-the changes, `↑` / `↓` and `Enter` the list, `Escape` closes the topmost layer
-and then the mode (not while a restore is being confirmed), and the browser's
-Back closes it without reloading. Under the mode the editor, the save state and
-the room stay mounted, so closing it leaves the text, the caret and Undo as they
-were; a final connection status (signed out, access revoked, deleted, trashed,
-a new generation) unmounts the mode. Checks: `pnpm e2e:history` (the size of
-the dialog and the bar, no new websocket and Undo intact after closing, the
-keys, the address with no request for the page's server components, Back, the
-reload after a restore without the mode, a 400 px window), `pnpm
-e2e:version-diff` (the 640 px column, the sticky bar, "Side by side" at 1280
-and 900 px, the "Versions" sheet, Back with no new websocket, a reload of a
-version compared with the previous one, the owner's link opened by a viewer and
-the refusal of a link to a version older than the viewer's joining, forced
-colours, screenshots of every state at 1280x800 and 900x800, and the 955 KB
-timing), `pnpm e2e:comments` (the 420 px comments panel at a 900 px window) and
-`pnpm e2e:dark-theme` (the contrast of the list with a chosen version, the bar
-of tools, the sticky Changes bar and "Side by side" in both themes). Known
-leftovers: Back from the page reloaded after a restore loads the document again
-instead of closing the mode (the restore's reload leaves two entries of the
-same document); `?history` stays in the address when a final connection status
-removes the mode (an unmount cannot tell that from leaving the page); the keys
-were tried only in Chromium on macOS.
 
 While the mode
 is open the first page of the list is read again when the window gets focus

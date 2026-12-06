@@ -1,4 +1,4 @@
-# Передача контекста — снимок на 2026-11-22, main @ cc48dec, prod отсутствует, эпик offline-first сделан 7/7, эпик account сделан 9/9, эпик export-import сделан 9/9, эпик google-sign-in сделан 7/7, эпик web-publishing сделан 6/6, эпик version-history-view 4/5 (05 — проверка эпика, PR ждёт мержа)
+# Передача контекста — снимок на 2026-12-06, main @ 4905efe0, prod отсутствует, эпик offline-first сделан 7/7, эпик account сделан 9/9, эпик export-import сделан 9/9, эпик google-sign-in сделан 7/7, эпик web-publishing сделан 6/6, эпик version-history-view 4/5 (05 — проверка эпика, PR ждёт мержа)
 
 Файл переписывается целиком, а не дополняется снизу (ADR-0002). Форму проверяет
 `node scripts/check-handoff.mjs`.
