@@ -423,11 +423,16 @@ describe("An account with no password", () => {
     window.history.replaceState(null, "", "#password-section");
     renderSettings({ google: noPassword });
 
-    expect(
-      await within(section("Password")).findByRole("button", {
-        name: "Email me a link",
-      }),
-    ).toHaveFocus();
+    // The row opens from a requestAnimationFrame, outside act(): React may
+    // commit the button before it runs the effect that focuses it, so the
+    // focus is awaited, not read once the button is found.
+    const send = await within(section("Password")).findByRole("button", {
+      name: "Email me a link",
+    });
+
+    await waitFor(() => {
+      expect(send).toHaveFocus();
+    });
 
     fireEvent.click(
       within(section("Password")).getByRole("button", { name: "Cancel" }),
@@ -444,11 +449,13 @@ describe("An account with no password", () => {
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
 
-    expect(
-      await within(section("Password")).findByRole("button", {
-        name: "Email me a link",
-      }),
-    ).toHaveFocus();
+    const sendAgain = await within(section("Password")).findByRole("button", {
+      name: "Email me a link",
+    });
+
+    await waitFor(() => {
+      expect(sendAgain).toHaveFocus();
+    });
   });
 
   it("Password offers Set a password and Email me a link", async () => {

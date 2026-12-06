@@ -141,3 +141,59 @@ describe("DocumentVersionChanges on the main thread", () => {
     expect(summary.parentElement?.className).toContain("min-h-7");
   });
 });
+
+describe("DocumentVersionChanges in a narrow bar", () => {
+  // jsdom lays nothing out, so the container query is read from the
+  // classes; `pnpm e2e:version-diff` measures the bar from 900 to 320 px.
+  it("turns Previous / Next change into icons with the same names below a 24rem bar", async () => {
+    const hooks =
+      await vi.importActual<typeof import("../../hooks/hooks")>(
+        "../../hooks/hooks",
+      );
+
+    vi.mocked(useDocumentVersionDiff).mockImplementation(
+      hooks.useDocumentVersionDiff,
+    );
+    render(
+      <DocumentVersionChanges
+        earlier={{ id: "a", label: "Draft one · 1 Nov", content: CONTENT }}
+        later={{
+          id: "b",
+          label: "Draft two · 2 Nov",
+          content: {
+            type: "doc",
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "new" }] },
+            ],
+          },
+        }}
+      />,
+    );
+
+    const bar = screen
+      .getByRole("region", { name: "Changes between versions" })
+      .querySelector("[data-slot=version-changes-bar]");
+    const next = await screen.findByRole("button", { name: "Next change" });
+    const previous = screen.getByRole("button", { name: "Previous change" });
+
+    expect(bar?.firstElementChild?.className).toContain(
+      "@container/changes-bar",
+    );
+
+    for (const button of [previous, next]) {
+      const icon = button.querySelector("svg");
+      const label = within(button).getByText(/change$/);
+
+      expect(icon?.getAttribute("aria-hidden")).toBe("true");
+      expect(icon?.getAttribute("class")).toContain(
+        "@max-[24rem]/changes-bar:block",
+      );
+      // Hidden beside its label on a wide bar, shown alone on a narrow one.
+      expect(icon?.getAttribute("class")?.split(" ")).toContain("hidden");
+      // The icon-only button keeps a label on hover.
+      expect(button.getAttribute("title")).toBe(label.textContent);
+      expect(label.className).toContain("@max-[24rem]/changes-bar:sr-only");
+      expect(button.className).toContain("@max-[24rem]/changes-bar:px-0");
+    }
+  });
+});

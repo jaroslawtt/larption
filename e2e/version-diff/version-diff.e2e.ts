@@ -224,6 +224,34 @@ const barOverflowOf = async (
       };
     });
 
+// How far the Changes view's sticky bar (the two sides, the summary,
+// Previous / Next change) runs past its own width, and how far "Next change"
+// reaches past the bar's right edge (0 when they fit).
+const changesBarOverflowOf = async (
+  page: Page,
+): Promise<{ bar: number; next: number }> =>
+  await changesOf(page)
+    .locator("[data-slot=version-changes-bar]")
+    .evaluate((bar) => {
+      const next = Array.from(bar.querySelectorAll("button")).find(
+        (button) => button.textContent?.trim() === "Next change",
+      );
+
+      return {
+        bar: bar.scrollWidth - bar.clientWidth,
+        next:
+          next === undefined
+            ? -1
+            : Math.max(
+                0,
+                Math.ceil(
+                  next.getBoundingClientRect().right -
+                    bar.getBoundingClientRect().right,
+                ),
+              ),
+      };
+    });
+
 const openVersion = async (page: Page, name: RegExp): Promise<void> => {
   await versionsOf(page).getByRole("button", { name }).first().click();
 };
@@ -466,6 +494,21 @@ test("owner and a later viewer compare versions in the Changes view", async ({
     if (width < 1280) {
       await expect(
         page.getByRole("button", { name: "More actions" }),
+      ).toBeInViewport({ ratio: 1 });
+    }
+  }
+  // Ticket small-fixes/01: the Changes view's own bar fits too, down to
+  // 320 px; below a 24rem bar its buttons are icons with the same names.
+  for (const width of [900, 640, 500, 430, 400, 375, 360, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect
+      .poll(async () => await changesBarOverflowOf(page), {
+        message: `Changes bar at ${String(width)} px`,
+      })
+      .toEqual({ bar: 0, next: 0 });
+    for (const name of ["Previous change", "Next change"]) {
+      await expect(
+        changesOf(page).getByRole("button", { name, exact: true }),
       ).toBeInViewport({ ratio: 1 });
     }
   }
