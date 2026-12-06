@@ -188,6 +188,10 @@ describe("DocumentVersionChanges in a narrow bar", () => {
       expect(icon?.getAttribute("class")).toContain(
         "@max-[24rem]/changes-bar:block",
       );
+      // Hidden beside its label on a wide bar, shown alone on a narrow one.
+      expect(icon?.getAttribute("class")?.split(" ")).toContain("hidden");
+      // The icon-only button keeps a label on hover.
+      expect(button.getAttribute("title")).toBe(label.textContent);
       expect(label.className).toContain("@max-[24rem]/changes-bar:sr-only");
       expect(button.className).toContain("@max-[24rem]/changes-bar:px-0");
     }

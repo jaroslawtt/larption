@@ -275,6 +275,7 @@ const DocumentVersionChanges: FC<Properties> = ({ earlier, later }) => {
                   variant="outline"
                   size="sm"
                   className={NAVIGATION_BUTTON_CLASS}
+                  title="Previous change"
                   onClick={() => {
                     step(-1);
                   }}
@@ -297,6 +298,7 @@ const DocumentVersionChanges: FC<Properties> = ({ earlier, later }) => {
                   variant="outline"
                   size="sm"
                   className={NAVIGATION_BUTTON_CLASS}
+                  title="Next change"
                   onClick={() => {
                     step(1);
                   }}
