@@ -145,8 +145,8 @@ failing (it is refused until that write succeeds).
 
 **The history mode in short, and what checks it** (epic version-history-view,
 tickets 01 to 05). Layout: a full-window dialog over the sidebar, a 52 px top
-bar (Close, the title, the selected version's tools, which scroll sideways when
-the window is narrower than they are), a 320 px list on the left from 1024 px
+bar (Close, the title, the selected version's tools, the secondary ones in a
+"More actions" menu on a narrower window, ticket history-narrow-bar/01), a 320 px list on the left from 1024 px
 of window and a "Versions" sheet of the same list below it, and a middle that
 scrolls on its own with the text in the editor's 640 px column, the Changes bar
 sticky at its top and "Side by side" two columns from 920 px of middle. Address:
@@ -165,7 +165,9 @@ the dialog and the bar, no new websocket and Undo intact after closing, the
 keys, the address with no request for the page's server components, Back, the
 reload after a restore without the mode, a 400 px window), `pnpm
 e2e:version-diff` (the 640 px column, the sticky bar, "Side by side" at 1280
-and 900 px, the "Versions" sheet, Back with no new websocket, a reload of a
+and 900 px, the "Versions" sheet, the top bar with no sideways overflow at 14
+widths from 1280 to 400 px and "Delete this version" from "More actions" at
+900 and 400 px, Back with no new websocket, a reload of a
 version compared with the previous one, the owner's link opened by a viewer and
 the refusal of a link to a version older than the viewer's joining, forced
 colours, screenshots at 1280x800 of nothing chosen, a chosen version, Changes
@@ -255,8 +257,28 @@ visible. A name or a delete done from the sheet closes it once it succeeds
 (focus back on "Versions"), since under the open sheet the mode is hidden
 from assistive technology and the notice would be neither read nor seen;
 a window that grows past 1024 px drops the sheet, so it does not reopen by
-itself when the window narrows again. The tools of the bar scroll sideways when the window is narrower
-than they are. A phone layout is not made. With nothing
+itself when the window narrows again.
+
+**The bar on a narrow window** (ticket history-narrow-bar/01). The tools never
+scroll sideways and never cover the title: from 400 to 1280 px of window
+every action is in the bar or in "More actions" (⋯, a `DropdownMenu` at the
+bar's end). All of the owner's tools with a comparison on take 951 px, so by
+the window's width (`matchMedia`: 1280, 1024 and 768 px) the secondary ones
+leave the bar: from 1280 px all are in it and there is no menu; from 1024 px
+"Show changes in this version" (a checkbox item) and "Delete this version"
+are in the menu; from 768 px also "Changes" / "Side by side" (the
+"Comparison view" radio group); below 768 px also "Compare with" (a submenu
+of radio items: "No comparison", "Current document", the versions).
+"Restore this version", the main action, always stays in the bar; below
+768 px it reads "Restore" and keeps its name. Without Restore (a viewer, an
+editor) "Show changes in this version" stays in the bar from 1024 px. The
+menu's "Delete this version" is red as the button is, and its confirmation
+opens once the menu has closed and given the focus back to "More actions",
+where Cancel returns it (the delete dialog gives the focus back to whatever
+opened it while that is still on the page). `Escape` closes the menu before
+the mode, and `Alt+↓` / `Alt+↑` leave the menu alone. "Version history"
+does not shrink; only "· <title>" gives way, down to nothing. A phone
+layout is not made. With nothing
 chosen the middle says "Choose a version to see it" and has the focus on
 open; closing returns it to the "Version history" button. `Escape` closes the
 topmost layer first (a `Select`, the restore, delete and name dialogs), and

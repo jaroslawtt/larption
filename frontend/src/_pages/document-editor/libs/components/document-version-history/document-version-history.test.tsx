@@ -1173,8 +1173,19 @@ describe("DocumentVersionHistory", () => {
           await screen.findByRole("dialog", { name: "Versions" }),
         ).findByRole("button", { name: /^Before review/ }),
       );
+
+      // Below 768 px "Delete this version" is an item of "More actions"
+      // (ticket history-narrow-bar/01).
+      const more = await within(panel).findByRole("button", {
+        name: "More actions",
+      });
+
+      act(() => {
+        more.focus();
+      });
+      fireEvent.keyDown(more, { key: "Enter" });
       fireEvent.click(
-        await within(panel).findByRole("button", {
+        within(await screen.findByRole("menu")).getByRole("menuitem", {
           name: "Delete this version",
         }),
       );
@@ -3632,6 +3643,393 @@ describe("DocumentVersionHistory", () => {
         expect(rows()[2]).toHaveAttribute("aria-current", "true");
       });
       expect(rows().map((row) => row.tabIndex)).toEqual([-1, -1, 0]);
+    });
+  });
+
+  // Ticket history-narrow-bar/01: the tools of the top bar fit the window
+  // from 400 to 1280 px with no sideways scroll. By the window's width the
+  // secondary ones move into "More actions"; Restore stays in the bar.
+  describe("tools of the bar at each window width (ticket history-narrow-bar/01)", () => {
+    // A window of a fixed width: every `(min-width: Npx)` query answers by it.
+    const stubWindow = (width: number): void => {
+      vi.stubGlobal("matchMedia", (query: string) => {
+        const min = /min-width:\s*(\d+)px/.exec(query);
+
+        return {
+          matches: min !== null && width >= Number(min[1]),
+          media: query,
+          addEventListener: (): void => undefined,
+          removeEventListener: (): void => undefined,
+        };
+      });
+    };
+
+    beforeEach(() => {
+      vi.mocked(documentVersionsListAction).mockResolvedValue(
+        listOf([AUTO, NAMED, BASELINE], null, true),
+      );
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    // "Before review" open and compared with "Starting version" by address,
+    // so every tool of the bar is there for the owner.
+    const openCompared = async (width: number): Promise<HTMLElement> => {
+      stubWindow(width);
+      mockSave("owner");
+      window.history.replaceState(
+        null,
+        "",
+        `${DOCUMENT_PATH}?history=${NAMED.id}&compare=${BASELINE.id}`,
+      );
+      render(<DocumentVersionHistory title="Q3 plan" />);
+
+      const panel = await screen.findByRole(
+        "dialog",
+        { name: "Version history" },
+        { timeout: 5000 },
+      );
+
+      await within(panel).findByRole("button", {
+        name: "Restore this version",
+      });
+      await within(panel).findByRole("region", {
+        name: "Changes between versions",
+      });
+
+      return panel;
+    };
+
+    // Which tools stand in the bar itself.
+    const inlineTools = (panel: HTMLElement): string[] => {
+      // The top bar is the mode's first header (the Changes view has one).
+      const bar = panel.querySelector("header");
+
+      if (bar === null) {
+        throw new Error("The mode has no top bar");
+      }
+
+      const tools = [
+        [
+          "compare",
+          within(bar).queryByRole("combobox", { name: "Compare with" }),
+        ],
+        [
+          "show-changes",
+          within(bar).queryByRole("button", {
+            name: "Show changes in this version",
+          }),
+        ],
+        ["view", within(bar).queryByRole("group", { name: "Comparison view" })],
+        [
+          "restore",
+          within(bar).queryByRole("button", { name: "Restore this version" }),
+        ],
+        [
+          "delete",
+          within(bar).queryByRole("button", { name: "Delete this version" }),
+        ],
+        ["more", within(bar).queryByRole("button", { name: "More actions" })],
+      ] as const;
+
+      return tools.flatMap(([name, element]) =>
+        element === null ? [] : [name],
+      );
+    };
+
+    // The names of a menu's items, of every kind, in order.
+    const menuItemsOf = (menu: HTMLElement): (null | string)[] => {
+      return [...menu.querySelectorAll("[role^=menuitem]")].map(
+        (item) => item.textContent,
+      );
+    };
+
+    const openMore = async (panel: HTMLElement): Promise<HTMLElement> => {
+      const trigger = within(panel).getByRole("button", {
+        name: "More actions",
+      });
+
+      act(() => {
+        trigger.focus();
+      });
+      fireEvent.keyDown(trigger, { key: "Enter" });
+
+      return await screen.findByRole("menu");
+    };
+
+    it("keeps every tool in the bar from 1280 px, with no More actions", async () => {
+      const panel = await openCompared(1280);
+
+      expect(inlineTools(panel)).toEqual([
+        "compare",
+        "show-changes",
+        "view",
+        "restore",
+        "delete",
+      ]);
+    });
+
+    it("moves Show changes and Delete into More actions from 1024 px", async () => {
+      const panel = await openCompared(1100);
+
+      expect(inlineTools(panel)).toEqual([
+        "compare",
+        "view",
+        "restore",
+        "more",
+      ]);
+
+      const menu = await openMore(panel);
+
+      expect(menuItemsOf(menu)).toEqual([
+        "Show changes in this version",
+        "Delete this version",
+      ]);
+    });
+
+    it("keeps Compare with and Restore in the bar at 900 px, the rest in More actions", async () => {
+      const panel = await openCompared(900);
+
+      expect(inlineTools(panel)).toEqual(["compare", "restore", "more"]);
+
+      const menu = await openMore(panel);
+
+      expect(menuItemsOf(menu)).toEqual([
+        "Show changes in this version",
+        "Changes",
+        "Side by side",
+        "Delete this version",
+      ]);
+      expect(
+        within(menu).getByRole("group", { name: "Comparison view" }),
+      ).toBeTruthy();
+      expect(
+        within(menu).getByRole("menuitemradio", { name: "Changes" }),
+      ).toHaveAttribute("aria-checked", "true");
+    });
+
+    it("keeps only Restore, by a short label, and More actions below 768 px", async () => {
+      const panel = await openCompared(400);
+
+      expect(inlineTools(panel)).toEqual(["restore", "more"]);
+      expect(
+        within(panel).getByRole("button", { name: "Restore this version" })
+          .textContent,
+      ).toBe("Restore");
+
+      const menu = await openMore(panel);
+
+      expect(menuItemsOf(menu)).toEqual([
+        "Compare with",
+        "Show changes in this version",
+        "Changes",
+        "Side by side",
+        "Delete this version",
+      ]);
+    });
+
+    it("compares with another version from More actions", async () => {
+      const panel = await openCompared(400);
+
+      fireEvent.keyDown(
+        within(await openMore(panel)).getByRole("menuitem", {
+          name: "Compare with",
+        }),
+        { key: "ArrowRight" },
+      );
+
+      const versions = await screen.findAllByRole("menu");
+      const submenu = versions[versions.length - 1] as HTMLElement;
+
+      expect(
+        within(submenu).getByRole("menuitemradio", {
+          name: /^Starting version/,
+        }),
+      ).toHaveAttribute("aria-checked", "true");
+      fireEvent.click(
+        within(submenu).getByRole("menuitemradio", { name: "No comparison" }),
+      );
+      await waitFor(() => {
+        expect(screen.queryByRole("menu")).toBeNull();
+      });
+      await waitFor(() => {
+        expect(
+          within(panel).queryByRole("region", {
+            name: "Changes between versions",
+          }),
+        ).toBeNull();
+      });
+      expect(window.location.search).toBe(`?history=${NAMED.id}`);
+    });
+
+    it("switches to Side by side and back from More actions", async () => {
+      const panel = await openCompared(900);
+
+      fireEvent.click(
+        within(await openMore(panel)).getByRole("menuitemradio", {
+          name: "Side by side",
+        }),
+      );
+      expect(
+        await within(panel).findByRole("region", { name: "Version B" }),
+      ).toBeTruthy();
+      expect(
+        within(await openMore(panel)).getByRole("menuitemradio", {
+          name: "Side by side",
+        }),
+      ).toHaveAttribute("aria-checked", "true");
+      fireEvent.click(screen.getByRole("menuitemradio", { name: "Changes" }));
+      expect(
+        await within(panel).findByRole("region", {
+          name: "Changes between versions",
+        }),
+      ).toBeTruthy();
+    });
+
+    it("turns Show changes in this version on from More actions", async () => {
+      const panel = await openCompared(1100);
+      const item = within(await openMore(panel)).getByRole("menuitemcheckbox", {
+        name: "Show changes in this version",
+      });
+
+      expect(item).toHaveAttribute("aria-checked", "false");
+      fireEvent.click(item);
+      await waitFor(() => {
+        expect(window.location.search).toBe(
+          `?history=${NAMED.id}&compare=previous`,
+        );
+      });
+      expect(
+        within(await openMore(panel)).getByRole("menuitemcheckbox", {
+          name: "Show changes in this version",
+        }),
+      ).toHaveAttribute("aria-checked", "true");
+    });
+
+    it("opens the delete confirmation from More actions, and Cancel returns focus to More actions", async () => {
+      const panel = await openCompared(400);
+      const item = within(await openMore(panel)).getByRole("menuitem", {
+        name: "Delete this version",
+      });
+
+      expect(item).toHaveAttribute("data-variant", "destructive");
+      fireEvent.click(item);
+
+      const dialog = await screen.findByRole("alertdialog", {
+        name: "Delete this version forever?",
+      });
+
+      expect(dialog.textContent).toMatch(/“Before review”/);
+      expect(screen.queryByRole("menu")).toBeNull();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => {
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+      });
+      await waitFor(() => {
+        expect(document.activeElement).toBe(
+          within(panel).getByRole("button", { name: "More actions" }),
+        );
+      });
+      expect(documentVersionDeleteAction).not.toHaveBeenCalled();
+    });
+
+    it("closes only More actions on Escape, then the mode", async () => {
+      const panel = await openCompared(900);
+      const menu = await openMore(panel);
+
+      fireEvent.keyDown(menu, { key: "Escape" });
+      await waitFor(() => {
+        expect(screen.queryByRole("menu")).toBeNull();
+      });
+      expect(
+        screen.getByRole("dialog", { name: "Version history" }),
+      ).toBeTruthy();
+      expect(document.activeElement).toBe(
+        within(panel).getByRole("button", { name: "More actions" }),
+      );
+    });
+
+    it("leaves Alt+Down to More actions while it is open", async () => {
+      const paragraph = (value: string) => ({
+        type: "doc" as const,
+        content: [
+          {
+            type: "paragraph" as const,
+            content: [{ type: "text" as const, text: value }],
+          },
+        ],
+      });
+
+      vi.mocked(documentVersionGetAction).mockImplementation(
+        (_id, versionId) => {
+          const version =
+            [AUTO, NAMED, BASELINE].find((item) => item.id === versionId) ??
+            AUTO;
+
+          return Promise.resolve({
+            status: "success" as const,
+            data: {
+              version,
+              compatible: true as const,
+              content: paragraph(
+                versionId === NAMED.id ? "one 2 three" : "one two three",
+              ),
+            },
+          });
+        },
+      );
+
+      const panel = await openCompared(900);
+      const changes = within(panel).getByRole("region", {
+        name: "Changes between versions",
+      });
+
+      await within(changes).findByText(/^\d+ changes?$/);
+
+      const menu = await openMore(panel);
+
+      // On an item, as after opening the menu by the keyboard: the menu
+      // itself leaves a key with Alt alone there.
+      fireEvent.keyDown(
+        within(menu).getByRole("menuitemcheckbox", {
+          name: "Show changes in this version",
+        }),
+        { key: "ArrowDown", code: "ArrowDown", altKey: true },
+      );
+      expect(within(changes).queryByText(/^Change 1 of/)).toBeNull();
+
+      fireEvent.keyDown(menu, { key: "Escape" });
+      await waitFor(() => {
+        expect(screen.queryByRole("menu")).toBeNull();
+      });
+      fireEvent.keyDown(changes, {
+        key: "ArrowDown",
+        code: "ArrowDown",
+        altKey: true,
+      });
+      expect(within(changes).getByText(/^Change 1 of/)).toBeTruthy();
+    });
+
+    it("keeps a viewer's Show changes in the bar from 1024 px, with no More actions", async () => {
+      stubWindow(1100);
+      mockSave("viewer");
+      window.history.replaceState(
+        null,
+        "",
+        `${DOCUMENT_PATH}?history=${NAMED.id}`,
+      );
+      render(<DocumentVersionHistory title="Q3 plan" />);
+
+      const panel = await screen.findByRole(
+        "dialog",
+        { name: "Version history" },
+        { timeout: 5000 },
+      );
+
+      await within(panel).findByText("Old title");
+      expect(inlineTools(panel)).toEqual(["compare", "show-changes"]);
     });
   });
 });

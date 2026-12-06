@@ -42,6 +42,7 @@ import {
 } from "../document-save-provider/document-save-provider";
 import {
   type CompareMode,
+  type ToolsWidth,
   DocumentVersionPreview,
   DocumentVersionTools,
 } from "../document-version-preview/document-version-preview";
@@ -115,35 +116,50 @@ type Properties = {
   isRestoreLocked: boolean;
 };
 
-// From this width of window the list stands beside the middle; below it,
-// "Versions" in the bar opens it in a sheet over the middle (ticket
-// version-history-view/03, item 4). The comments panel's threshold, so the
-// two move together.
-const WIDE_QUERY = "(min-width: 1024px)";
+// The widths of window the mode lays itself out by, widest first. From
+// 1024 px the list stands beside the middle; below it, "Versions" in the bar
+// opens it in a sheet over the middle (ticket version-history-view/03, item
+// 4; the comments panel's threshold, so the two move together). 1280 and
+// 768 px only decide which tools of the bar go into "More actions" (ticket
+// history-narrow-bar/01).
+const WIDTH_QUERIES = [
+  { width: "full", query: "(min-width: 1280px)" },
+  { width: "wide", query: "(min-width: 1024px)" },
+  { width: "narrow", query: "(min-width: 768px)" },
+] as const satisfies { width: ToolsWidth; query: string }[];
 
 const subscribeToWidth = (onChange: () => void): (() => void) => {
   if (typeof window.matchMedia !== "function") {
     return (): void => undefined;
   }
 
-  const query = window.matchMedia(WIDE_QUERY);
+  const queries = WIDTH_QUERIES.map((item) => window.matchMedia(item.query));
 
-  query.addEventListener("change", onChange);
+  for (const query of queries) {
+    query.addEventListener("change", onChange);
+  }
 
   return (): void => {
-    query.removeEventListener("change", onChange);
+    for (const query of queries) {
+      query.removeEventListener("change", onChange);
+    }
   };
 };
 
-// A browser without matchMedia (jsdom) is wide. The mode is drawn only on
-// the client, once opened, so the server's answer is never shown.
-const getIsWide = (): boolean => {
-  return typeof window.matchMedia !== "function"
-    ? true
-    : window.matchMedia(WIDE_QUERY).matches;
+// A browser without matchMedia (jsdom) is full width. The mode is drawn only
+// on the client, once opened, so the server's answer is never shown.
+const getWidth = (): ToolsWidth => {
+  if (typeof window.matchMedia !== "function") {
+    return "full";
+  }
+
+  return (
+    WIDTH_QUERIES.find((item) => window.matchMedia(item.query).matches)
+      ?.width ?? "compact"
+  );
 };
 
-const getIsWideOnServer = (): boolean => true;
+const getWidthOnServer = (): ToolsWidth => "full";
 
 // Opens the mode from anywhere on the page (decision 5 of the epic's spec;
 // Google Docs' own). Matched by `code`: Option+Shift+H types "Ó" on a Mac.
@@ -233,11 +249,12 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
   // closing it goes back to the entry before (the browser's Back does the
   // same); a mode opened at its address replaces the address instead.
   const isAddressPushed = useRef(false);
-  const isWide = useSyncExternalStore(
+  const width = useSyncExternalStore(
     subscribeToWidth,
-    getIsWide,
-    getIsWideOnServer,
+    getWidth,
+    getWidthOnServer,
   );
+  const isWide = width === "full" || width === "wide";
   // A window that grows past 1024 px drops the sheet: the list stands
   // beside the middle then, and a sheet left open would come back by itself,
   // and take the focus, the next time the window narrows (a rotated tablet).
@@ -829,14 +846,15 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
                 <XIcon className="size-4" />
               </Button>
             </DialogClose>
-            <div className="flex max-w-[280px] min-w-0 shrink items-baseline gap-1.5">
-              <DialogTitle className="shrink-0 text-[13.5px] font-medium">
-                Version history
-              </DialogTitle>
-              <span className="truncate text-[13.5px] text-foreground-600">
-                · {title}
-              </span>
-            </div>
+            {/* "Version history" never shrinks, so the tools can't cover
+                it; the document's title gives way down to nothing (ticket
+                history-narrow-bar/01). -ml-1.5 keeps the old 6 px between. */}
+            <DialogTitle className="shrink-0 text-[13.5px] font-medium whitespace-nowrap">
+              Version history
+            </DialogTitle>
+            <span className="-ml-1.5 max-w-[170px] min-w-0 truncate text-[13.5px] text-foreground-600">
+              · {title}
+            </span>
             {!isWide && (
               <Sheet open={isListOpen} onOpenChange={setIsListOpen}>
                 <SheetTrigger asChild>
@@ -893,6 +911,7 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
                 previous={previous}
                 items={items}
                 mode={mode}
+                width={width}
                 onModeChange={setMode}
                 onDelete={
                   canDelete
