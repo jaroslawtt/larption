@@ -149,7 +149,16 @@ const typeAtEnd = async (page: Page, value: string): Promise<void> => {
 };
 
 const openHistory = async (page: Page): Promise<void> => {
-  await page.getByRole("button", { name: "Version history" }).click();
+  const button = page.getByRole("button", { name: "Version history" });
+
+  if (await button.isVisible()) {
+    await button.click();
+  } else {
+    // Below 768 px the bar's button is hidden: the item of "More options".
+    await page.getByRole("button", { name: "More options" }).click();
+    await page.getByRole("menuitem", { name: "Version history" }).click();
+  }
+
   await expect(
     page.getByRole("dialog", { name: "Version history" }),
   ).toBeVisible();

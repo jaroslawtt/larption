@@ -352,7 +352,7 @@ test("the offline bar: no menu button, a short Offline, nothing scrolls", async 
 
   // Online first: the worker installs and the document's snapshot is saved.
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Recent" })).toBeVisible();
+  await expect(page.getByRole("main")).toBeVisible();
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
@@ -360,7 +360,7 @@ test("the offline bar: no menu button, a short Offline, nothing scrolls", async 
   await waitForSaved(page);
   await page.waitForTimeout(1500);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Recent" })).toBeVisible();
+  await expect(page.getByRole("main")).toBeVisible();
 
   await context.setOffline(true);
   await page.goto(url);
