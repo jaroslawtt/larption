@@ -207,6 +207,31 @@ describe("OfflineDocument", () => {
     expect(screen.queryByText("Export")).toBeNull();
   });
 
+  // Ticket mobile-layout/03, decision 4: the bar stands outside AppFrame, so
+  // no menu button and no bell; below 768 px its note is the short "Offline"
+  // with the full sentence as the title.
+  it("has no Open navigation and no bell; the note is a short Offline with the full title", async () => {
+    await seed();
+    render(<OfflineDocument documentId={DOCUMENT} />);
+    await findEditor();
+
+    expect(
+      screen.queryByRole("button", { name: "Open navigation" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /Notifications/u })).toBeNull();
+
+    const short = screen.getByText("Offline", { selector: "span" });
+
+    expect(short.className).toContain("md:hidden");
+    expect(short.closest("[title]")).toHaveAttribute(
+      "title",
+      "Sharing, version history, comments and the options menu need a connection.",
+    );
+    expect(
+      screen.getByText("Sharing and comments need a connection").className,
+    ).toContain("hidden md:inline");
+  });
+
   it("writes an edit into the local copy and brings it back after a reload", async () => {
     await seed();
 

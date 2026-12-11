@@ -21,6 +21,12 @@ import { useDocumentSave } from "../document-save-provider/document-save-provide
 type DocumentPublication = {
   state: DocumentPublicationState;
   setState: Dispatch<SetStateAction<DocumentPublicationState>>;
+  // The popover is open. Lifted out of the globe, which is hidden below
+  // 768 px, so the "More options" menu opens it too (spec mobile-layout,
+  // critic objection 3). Opening or closing through here does what the
+  // globe's own click does: it reads the publication again on opening.
+  isOpen: boolean;
+  setOpen: (isOpen: boolean) => void;
 };
 
 // Outside a provider (the offline pages, a component's own test) there is
@@ -28,6 +34,8 @@ type DocumentPublication = {
 const DocumentPublicationContext = createContext<DocumentPublication>({
   state: { status: "off" },
   setState: () => undefined,
+  isOpen: false,
+  setOpen: () => undefined,
 });
 
 type Properties = {
@@ -60,6 +68,7 @@ const DocumentPublicationProvider: FC<Properties> = ({
   const [state, setState] = useState<DocumentPublicationState>({
     status: "unknown",
   });
+  const [isOpen, setOpen] = useState(false);
   const documentId = document?.id ?? null;
 
   // Not keyed by the state: the popover's own read turning it failed must
@@ -104,7 +113,10 @@ const DocumentPublicationProvider: FC<Properties> = ({
     };
   }, [isDisabled, documentId, access]);
 
-  const value = useMemo(() => ({ state, setState }), [state]);
+  const value = useMemo(
+    () => ({ state, setState, isOpen, setOpen }),
+    [state, isOpen],
+  );
 
   return (
     <DocumentPublicationContext value={value}>

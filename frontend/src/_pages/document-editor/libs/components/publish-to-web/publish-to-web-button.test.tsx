@@ -10,7 +10,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentSaveProvider } from "../document-save-provider/document-save-provider";
-import { DocumentPublicationProvider } from "./document-publication-provider";
+import {
+  DocumentPublicationProvider,
+  useDocumentPublication,
+} from "./document-publication-provider";
 import { PublishToWebButton } from "./publish-to-web-button";
 import {
   documentPublicationGetAction,
@@ -914,5 +917,119 @@ describe("DocumentPublicationProvider: the read after mount", () => {
 
     expect(queryGlobe()).toBeNull();
     expect(screen.getByRole("button", { name: "Share" })).toHaveFocus();
+  });
+});
+
+// Below 768 px the globe is hidden and "More options" opens the popover
+// through the provider (mobile-layout/03). The stand-in below is that menu's
+// item: it only asks the provider to open.
+describe("PublishToWebButton: opened from More options", () => {
+  const stubWidth = (isPhone: boolean): void => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: isPhone && query.includes("max-width: 767px"),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+  };
+
+  const MenuStandIn = (): React.JSX.Element => {
+    const { setOpen } = useDocumentPublication();
+
+    return (
+      <button
+        type="button"
+        aria-label="More options"
+        data-more-options-trigger=""
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        ...
+      </button>
+    );
+  };
+
+  const renderWithMenu = (): void => {
+    vi.mocked(documentPublicationGetAction).mockResolvedValueOnce({
+      status: "success",
+      data: { publication: null },
+    });
+    render(
+      <DocumentSaveProvider
+        document={{ id: DOCUMENT_ID, version: 3 }}
+        access="owner"
+        user={USER}
+      >
+        <DocumentPublicationProvider>
+          <div>
+            <PublishToWebButton />
+            <button type="button" data-share-trigger="">
+              Share
+            </button>
+          </div>
+          <MenuStandIn />
+        </DocumentPublicationProvider>
+      </DocumentSaveProvider>,
+    );
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("the provider's open state opens the popover and reads the publication again", async () => {
+    stubWidth(false);
+    renderWithMenu();
+    await flush();
+
+    expect(documentPublicationGetAction).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "More options" }));
+
+    await screen.findByRole("dialog", { name: "Publish to web" });
+    await flush();
+
+    expect(documentPublicationGetAction).toHaveBeenCalledTimes(2);
+  });
+
+  it("below 768 px Escape gives focus back to More options", async () => {
+    stubWidth(true);
+    renderWithMenu();
+    await flush();
+
+    const more = screen.getByRole("button", { name: "More options" });
+
+    fireEvent.click(more);
+
+    const popover = await screen.findByRole("dialog", {
+      name: "Publish to web",
+    });
+
+    await flush();
+    fireEvent.keyDown(popover, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(more).toHaveFocus();
+  });
+
+  it("from 768 px the globe keeps the focus it always got back", async () => {
+    stubWidth(false);
+    renderWithMenu();
+    await flush();
+    fireEvent.click(getGlobe());
+
+    const popover = await screen.findByRole("dialog", {
+      name: "Publish to web",
+    });
+
+    await flush();
+    fireEvent.keyDown(popover, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(getGlobe()).toHaveFocus();
   });
 });

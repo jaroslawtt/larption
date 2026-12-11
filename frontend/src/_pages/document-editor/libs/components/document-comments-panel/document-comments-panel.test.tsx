@@ -22,6 +22,7 @@ import { DocumentCommentsButton } from "./document-comments-button";
 import { DocumentCommentsPanel } from "./document-comments-panel";
 import {
   DocumentCommentsProvider,
+  useDocumentCommentsContext,
   useRegisterCommentsEditor,
 } from "./document-comments-provider";
 import {
@@ -1485,5 +1486,82 @@ describe("anchors in the text", () => {
     await flush();
 
     expect(screen.getByTestId("comment-announcement").textContent).toBe("");
+  });
+});
+
+// Ticket mobile-layout/03: below 768 px the Comment button is hidden and the
+// "More options" menu opens the panel the way the button does (startThread);
+// the sheet of a narrow window gives focus back to "More options".
+describe("opened from More options (mobile-layout/03)", () => {
+  const MenuStandIn = () => {
+    const comments = useDocumentCommentsContext();
+
+    return (
+      <button
+        type="button"
+        aria-label="More options"
+        data-more-options-trigger=""
+        onClick={() => {
+          comments?.startThread();
+        }}
+      >
+        ...
+      </button>
+    );
+  };
+
+  const stubPhone = (): void => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 767px)",
+      media: query,
+      addEventListener: (): void => undefined,
+      removeEventListener: (): void => undefined,
+    }));
+  };
+
+  const renderWithMenu = (): void => {
+    render(
+      <DocumentCommentsProvider>
+        <Registered />
+        <DocumentCommentsButton />
+        <DocumentCommentsPanel />
+        <MenuStandIn />
+      </DocumentCommentsProvider>,
+    );
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("the menu's start opens the sheet; with a selection it starts a thread", async () => {
+    stubPhone();
+    mockSave("viewer");
+    anchor.current = SELECTION;
+    renderWithMenu();
+    fireEvent.click(screen.getByRole("button", { name: "More options" }));
+    await flush();
+
+    expect(screen.getByRole("dialog", { name: "Comments" })).toBeVisible();
+    expect(screen.getByText("selected words")).toBeVisible();
+  });
+
+  it("closing the sheet gives focus back to More options", async () => {
+    stubPhone();
+    mockSave("viewer");
+    renderWithMenu();
+
+    const more = screen.getByRole("button", { name: "More options" });
+
+    fireEvent.click(more);
+    await flush();
+
+    const dialog = screen.getByRole("dialog", { name: "Comments" });
+
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await flush();
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(more).toHaveFocus();
   });
 });
