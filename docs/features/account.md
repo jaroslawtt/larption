@@ -459,3 +459,9 @@ network). The offline list's tiles and the offline document page pass no
 avatar, and the offline snapshot's `owner` stays `{ email, fullName }` (the
 editor's Recent hands it only those), so earlier snapshots read as before.
 Comments, notifications and history draw no avatars (the spec's «Вне эпика»).
+
+On a phone (below 768 px; `styling.md`, "Phone layout") Settings has no table
+of contents (it is shown from 1100 px only) and the navigation is the slide-in
+drawer; the cards stack in one column of the window's width, the crop-photo
+dialog scrolls inside itself on a short window, and nothing scrolls sideways at
+320 px (`pnpm e2e:mobile`).

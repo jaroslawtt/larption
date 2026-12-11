@@ -285,7 +285,9 @@ entry of "Compare with" again changes nothing. "· <title>" (its full text in
 `title`) gives way first, down to nothing; from 768 px "Version history"
 never shrinks, below it it is cut last, "Versions" is an icon button with the
 same name and the gaps are 8 px, so Restore and More actions stay in the
-window down to 320 px. A phone layout of the rest is not made. With nothing
+window down to 320 px. Below 768 px the mode opens from "More options" of the
+top bar (ticket mobile-layout/03), and closing it gives focus back to that
+button. With nothing
 chosen the middle says "Choose a version to see it" and has the focus on
 open; closing returns it to the "Version history" button. `Escape` closes the
 topmost layer first (a `Select`, the restore, delete and name dialogs), and

@@ -603,3 +603,8 @@ The offline top bar (`isOffline`; no "Open navigation" and no bell, it stands
 outside `AppFrame`) shows a short "Offline" below 768 px; "Sharing and comments
 need a connection" stays from 768 px, and the sentence of the `title` is the
 same at both widths.
+
+On a phone the offline list, the offline document and draft and `/offline-shell`
+fit 320 px: `p-4 md:p-6` around the content, the "Offline — showing documents
+saved on this device" line wraps (`pnpm e2e:mobile`, `styling.md` "Phone
+layout").

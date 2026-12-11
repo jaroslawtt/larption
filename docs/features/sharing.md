@@ -106,3 +106,7 @@ kept on the server, a 401 to `/session-expired?next=/documents/<id>`. The
 sidebar's Recent lists the user's own and shared documents (ADR-0013); a
 shared document open in the editor and not among them is added on top as
 the current item.
+
+On a phone the invitation pages (`/share/<token>`, `/space-invite/<token>`),
+their "unavailable" pages and the error screen are one column, `max-w-md px-4`,
+and fit 320 px (`pnpm e2e:mobile`, `styling.md` "Phone layout").
