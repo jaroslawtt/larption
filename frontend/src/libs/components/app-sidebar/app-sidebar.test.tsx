@@ -186,18 +186,20 @@ describe("AppSidebar: поиск (document-filters/04)", () => {
 
     field.focus();
     rerender(
-      <AppSidebar
-        userId={USER.id}
-        fullName={USER.fullName}
-        email={USER.email}
-        avatarVersion={null}
-        signOutAction={() => Promise.resolve()}
-        sessionUserAction={() => Promise.resolve({ status: "unavailable" })}
-        search={{
-          parameters: [{ name: "q", value: "" }],
-          placeholder: "Search",
-        }}
-      />,
+      <UnreadCountProvider userId={USER.id}>
+        <AppSidebar
+          userId={USER.id}
+          fullName={USER.fullName}
+          email={USER.email}
+          avatarVersion={null}
+          signOutAction={() => Promise.resolve()}
+          sessionUserAction={() => Promise.resolve({ status: "unavailable" })}
+          search={{
+            parameters: [{ name: "q", value: "" }],
+            placeholder: "Search",
+          }}
+        />
+      </UnreadCountProvider>,
     );
 
     expect(

@@ -6,7 +6,7 @@ import { NotificationsBell } from "../notifications-bell/notifications-bell";
 import { SidebarSearch } from "../sidebar-search/sidebar-search";
 import { Button } from "../ui/ui";
 import { UserMenu } from "../user-menu/user-menu";
-import { cn, getNewDocumentPath } from "~/libs/helpers/helpers";
+import { getNewDocumentPath } from "~/libs/helpers/helpers";
 import { type NewDocumentPlace } from "~/libs/types/types";
 
 type Properties = PropsWithChildren<{
@@ -27,9 +27,6 @@ type Properties = PropsWithChildren<{
   // The space or folder on screen that "New document" creates the document
   // in (ADR-0020); without it the document is in no space.
   newDocumentPlace?: NewDocumentPlace | null;
-  // Classes that replace the row's own (`w-[248px] shrink-0 border-r`): the
-  // slide-in drawer draws the sidebar `w-full border-r-0`.
-  className?: string;
 }>;
 
 // The sidebar every signed-in screen shares: logo, "New document", search,
@@ -47,16 +44,10 @@ const AppSidebar: FC<Properties> = ({
   sessionUserAction,
   search,
   newDocumentPlace = null,
-  className,
   children,
 }) => {
   return (
-    <aside
-      className={cn(
-        "flex h-full w-[248px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-3 py-4 text-sidebar-foreground",
-        className,
-      )}
-    >
+    <aside className="flex h-full w-[248px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-3 py-4 text-sidebar-foreground">
       <div className="flex items-center gap-[9px] px-1.5 pt-1 pb-4">
         <span className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
           <Icon name="logo" strokeWidth={2.2} className="size-[13px]" />

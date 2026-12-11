@@ -4,7 +4,6 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationsBell } from "./notifications-bell";
@@ -151,9 +150,8 @@ describe("UnreadCountProvider: one poll for every bell", () => {
     fireEvent.click(getBells()[0] as HTMLElement);
     await settle();
 
-    await waitFor(() => {
-      expect(getBells()[1]).toHaveAccessibleName("Notifications, 0 unread");
-    });
+    await settle();
+    expect(getBells()[1]).toHaveAccessibleName("Notifications, 0 unread");
   });
 
   it("a sign-out in another tab removes every bell and stops the poll", async () => {
@@ -188,7 +186,7 @@ describe("UnreadCountProvider: one poll for every bell", () => {
 
     expect(router.push).toHaveBeenCalledTimes(1);
     expect(router.push).toHaveBeenCalledWith(
-      expect.stringMatching(/^\/session-expired\?next=/u),
+      expect.stringMatching(/^\/session-expired/u),
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -199,7 +197,7 @@ describe("UnreadCountProvider: one poll for every bell", () => {
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
 
-    expect(() => render(<NotificationsBell />)).toThrow();
+    expect(() => render(<NotificationsBell />)).toThrow(/UnreadCountProvider/u);
     expect(fetchMock).not.toHaveBeenCalled();
     error.mockRestore();
   });

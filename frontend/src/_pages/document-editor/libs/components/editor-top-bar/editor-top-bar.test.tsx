@@ -1,5 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorTopBar } from "./editor-top-bar";
 import { AppNavigationProvider } from "~/libs/components/app-frame/app-navigation-provider";
 
@@ -35,7 +35,18 @@ vi.mock("../view-only-badge/view-only-badge", () => ({
   ViewOnlyBadge: () => null,
 }));
 
-afterEach(cleanup);
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const renderBar = (
   properties: Partial<Parameters<typeof EditorTopBar>[0]> = {},

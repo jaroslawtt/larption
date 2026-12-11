@@ -9,11 +9,15 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "~/libs/components/ui/ui";
+import { cn } from "~/libs/helpers/helpers";
 
 type Properties = {
   // Which side of the bell the popover opens on: "right" for the sidebar
   // footer, "bottom" for the phone top bar.
   side?: "bottom" | "right";
+  // Classes for the trigger button, which replace the sidebar's 30 px size:
+  // the phone bar's bell has a 40×40 touch area.
+  className?: string;
 };
 
 // The notification centre's bell, next to the user menu in the sidebar
@@ -25,7 +29,7 @@ type Properties = {
 //
 // A user who signed out (here or in another tab) removes the bell, and a 401
 // closes the popover (the provider sends the page to /session-expired).
-const NotificationsBell: FC<Properties> = ({ side = "right" }) => {
+const NotificationsBell: FC<Properties> = ({ side = "right", className }) => {
   const headingId = useId();
   const { unreadCount, isSignedOut, isUnauthorized, request, setCount } =
     useUnreadCount();
@@ -56,7 +60,10 @@ const NotificationsBell: FC<Properties> = ({ side = "right" }) => {
         <button
           type="button"
           aria-label={label}
-          className="relative flex size-[30px] shrink-0 items-center justify-center rounded-lg text-foreground-600 outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:bg-sidebar-accent"
+          className={cn(
+            "relative flex size-[30px] shrink-0 items-center justify-center rounded-lg text-foreground-600 outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:bg-sidebar-accent",
+            className,
+          )}
         >
           <Icon name="bell" className="size-4" />
           {hasUnread ? (

@@ -4,26 +4,37 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppSidebar } from "../app-sidebar/app-sidebar";
 import { AppFrame } from "./app-frame";
+import { OpenNavigationButton } from "./open-navigation-button";
 
 const navigation = vi.hoisted(() => ({
   pathname: "/",
   search: "",
-  push: vi.fn(),
+  // One object for every render, as the real router is: a new one would
+  // restart the unread poll.
+  router: { push: vi.fn() },
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: vi.fn(() => ({ push: navigation.push })),
+  useRouter: vi.fn(() => navigation.router),
   usePathname: vi.fn(() => navigation.pathname),
   useSearchParams: vi.fn(() => new URLSearchParams(navigation.search)),
 }));
 
-vi.mock("~/libs/packages/local-copies/local-copies", () => ({
-  listenForLocalCopyChanges: vi.fn(() => vi.fn()),
-}));
+vi.mock(
+  "~/libs/packages/local-copies/local-copies",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("~/libs/packages/local-copies/local-copies")
+    >()),
+    listenForLocalCopyChanges: vi.fn(() => vi.fn()),
+  }),
+);
 
 vi.mock("~/packages/notifications/notifications", () => ({
   notificationPreferencesGetAction: vi.fn(),
@@ -121,7 +132,28 @@ describe("AppFrame: the slide-in navigation", () => {
     const dialog = openDrawer();
 
     expect(within(dialog).getByText(SIDEBAR_TEXT)).toBeInTheDocument();
-    expect(screen.getAllByText(SIDEBAR_TEXT)).toHaveLength(2);
+    // The row's copy leaves the DOM while the drawer is open, so the
+    // sidebar's ids are on the page once.
+    expect(screen.getAllByText(SIDEBAR_TEXT)).toHaveLength(1);
+  });
+
+  it("the drawer's wrapper turns the sidebar's row classes into the drawer's", () => {
+    render(frame("Documents"));
+
+    const dialog = openDrawer();
+    const wrapper = within(dialog).getByText(SIDEBAR_TEXT).parentElement;
+
+    expect(wrapper).toHaveClass("[&>aside]:w-full", "[&>aside]:border-r-0");
+    expect(dialog).toHaveClass("w-[280px]", "max-w-[85vw]");
+  });
+
+  it("returns the row's copy when the drawer closes", () => {
+    render(frame("Documents"));
+    openDrawer();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+    expect(screen.getAllByText(SIDEBAR_TEXT)).toHaveLength(1);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("the drawer has no Close button of its own", () => {
@@ -134,14 +166,16 @@ describe("AppFrame: the slide-in navigation", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("Escape closes it and focus returns to Open navigation", () => {
+  it("Escape closes it and focus returns to Open navigation", async () => {
     render(frame("Documents"));
     openDrawer();
 
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(getOpenButton()).toHaveFocus();
+    await waitFor(() => {
+      expect(getOpenButton()).toHaveFocus();
+    });
   });
 
   it("a new pathname closes it", () => {
@@ -212,5 +246,66 @@ describe("AppFrame: the phone top bar", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Documents" }),
     ).toBeInTheDocument();
+  });
+});
+
+const countReads = (fetchMock: ReturnType<typeof vi.fn>): number => {
+  return fetchMock.mock.calls.filter(
+    ([url]) => url === "/api/notifications/unread-count",
+  ).length;
+};
+
+describe("AppFrame: one poll", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("a sidebar's bell and the phone bar's bell cost one read per tick", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(Response.json({ unreadCount: 2 })),
+    );
+
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <AppFrame
+        userId="user-ada"
+        phoneTitle="Documents"
+        sidebar={
+          <AppSidebar
+            userId="user-ada"
+            fullName="Ada Lovelace"
+            email="ada@example.com"
+            avatarVersion={null}
+            signOutAction={() => Promise.resolve()}
+            sessionUserAction={() => Promise.resolve({ status: "unavailable" })}
+          />
+        }
+      >
+        <main />
+      </AppFrame>,
+    );
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(
+      screen.getAllByRole("button", { name: /^Notifications/u }),
+    ).toHaveLength(2);
+    expect(countReads(fetchMock)).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(countReads(fetchMock)).toBe(2);
+  });
+});
+
+describe("OpenNavigationButton", () => {
+  it("outside an AppNavigationProvider throws instead of doing nothing", () => {
+    const error = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+
+    expect(() => render(<OpenNavigationButton />)).toThrow(
+      /AppNavigationProvider/u,
+    );
+    error.mockRestore();
   });
 });

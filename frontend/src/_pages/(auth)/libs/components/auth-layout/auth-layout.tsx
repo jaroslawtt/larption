@@ -15,7 +15,7 @@ const AuthLayout: FC<Properties> = ({ aside, children }) => {
     <div className="flex min-h-svh">
       {/* Макет 1280px: форма держит 768px, полоса забирает остаток и растёт.
           Каждая страница группы имеет свою полосу, поэтому ширина безусловна. */}
-      <div className="flex min-h-svh flex-1 flex-col p-10 lg:w-[768px] lg:flex-none lg:shrink-0">
+      <div className="flex min-h-svh min-w-0 flex-1 flex-col p-4 sm:p-10 lg:w-[768px] lg:flex-none lg:shrink-0">
         <Link
           href={AppRoute.ROOT}
           className="flex w-fit items-center gap-2.5 rounded-md opacity-100 transition-opacity outline-none hover:opacity-70 focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -42,7 +42,7 @@ const AuthLayout: FC<Properties> = ({ aside, children }) => {
             {PRODUCT_NAME}
           </span>
         </Link>
-        <main className="flex flex-1 items-center justify-center py-10">
+        <main className="flex flex-1 items-center justify-center py-6 sm:py-10">
           <div className="w-90 max-w-full">{children}</div>
         </main>
       </div>
