@@ -84,7 +84,7 @@ const DocumentsEmptyState: FC<Properties> = ({ tab, place = null }) => {
   return (
     <section
       aria-labelledby={HEADING_ID}
-      className="flex flex-col items-center rounded-lg border border-dashed px-6 py-16 text-center"
+      className="flex flex-col items-center rounded-lg border border-dashed px-6 py-16 text-center max-md:px-4 max-md:py-12"
     >
       <Icon
         name={icon}
@@ -94,7 +94,7 @@ const DocumentsEmptyState: FC<Properties> = ({ tab, place = null }) => {
       <h2 id={HEADING_ID} className="pt-3 text-[15px] font-medium">
         {heading}
       </h2>
-      <p className="max-w-[320px] pt-1.5 text-[13px] text-muted-foreground">
+      <p className="max-w-[320px] pt-1.5 break-words text-[13px] text-muted-foreground">
         {text}
       </p>
       {offersNewDocument && (

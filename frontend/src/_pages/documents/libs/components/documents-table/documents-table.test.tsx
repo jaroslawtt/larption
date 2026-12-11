@@ -585,11 +585,72 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
     (tab, hidden, width) => {
       renderTable(tab, {}, hidden);
 
-      expect(screen.getByRole("table")).toHaveStyle({
-        minWidth: `${String(width)}px`,
-      });
+      const table = screen.getByRole("table");
+
+      // Не встроенный `min-width`: классом `md:min-w-(--table-min-width)`
+      // он действует от 768px, а ниже таблица `w-full` без минимума.
+      expect(table.style.minWidth).toBe("");
+      expect(table.style.getPropertyValue("--table-min-width")).toBe(
+        `${String(width)}px`,
+      );
+      expect(table).toHaveClass("md:min-w-(--table-min-width)");
     },
   );
+
+  it.each([
+    ["all", ["created"]],
+    ["all", []],
+    ["trashed", []],
+  ] as const)(
+    "%s, скрыты %j — ниже 768px остаются Name, Edited и меню строки: у остальных th и td max-md:hidden",
+    (tab, hidden) => {
+      renderTable(tab, {}, hidden);
+
+      const shown = new Set(["Name", "Last edited", "Deleted", "Actions"]);
+      const headers = screen.getAllByRole("columnheader");
+
+      for (const header of headers) {
+        const name = header.textContent.trim();
+
+        if (shown.has(name)) {
+          expect(header, name).not.toHaveClass("max-md:hidden");
+        } else {
+          expect(header, name || "флажок «Select all»").toHaveClass(
+            "max-md:hidden",
+          );
+        }
+      }
+
+      for (const row of screen
+        .getAllByRole("row")
+        .filter((item) => item.closest("tbody") !== null)) {
+        const cells = [...row.querySelectorAll("td")];
+
+        expect(cells.length).toBe(headers.length);
+
+        cells.forEach((cell, index) => {
+          const header = headers[index];
+
+          expect(cell.classList.contains("max-md:hidden")).toBe(
+            header?.classList.contains("max-md:hidden"),
+          );
+        });
+      }
+    },
+  );
+
+  it("ниже 768px у Name, Edited и «…» нет встроенных ширин, перебивающих класс", () => {
+    renderTable("all", {}, []);
+
+    for (const header of screen.getAllByRole("columnheader")) {
+      expect(header.style.width).toBe("");
+    }
+
+    const [, , , , , , , edited, actions] = screen.getAllByRole("columnheader");
+
+    expect(edited).toHaveClass("w-[110px]", "md:w-[170px]");
+    expect(actions).toHaveClass("w-11", "md:w-[52px]");
+  });
 });
 
 // Документ 3 — общий, с правом чтения: viewer.
@@ -1356,7 +1417,7 @@ describe("DocumentsTable: «Open», флажок при наведении, ст
       );
     });
 
-    it("ячейки подвала покрывают все колонки таблицы при любых скрытых", () => {
+    it("ячейка со ссылкой стоит под Name, а не растянута на все колонки: ниже 768px остальные колонки скрыты, и растянутая ячейка добавила бы пустые колонки", () => {
       for (const hidden of [
         ["created"],
         [],
@@ -1364,13 +1425,11 @@ describe("DocumentsTable: «Open», флажок при наведении, ст
       ] as const) {
         renderTable("all", {}, hidden);
 
-        const columnCount = screen.getAllByRole("columnheader").length;
-        const spanned = [...getFooter().querySelectorAll("td")].reduce(
-          (sum, cell) => sum + cell.colSpan,
-          0,
-        );
+        const cells = [...getFooter().querySelectorAll("td")];
 
-        expect(spanned).toBe(columnCount);
+        expect(cells.map((cell) => cell.colSpan)).toEqual([1, 1]);
+        // Первая — под флажком, скрыта ниже 768px вместе с ним.
+        expect(cells[0]).toHaveClass("max-md:hidden");
         cleanup();
       }
     });

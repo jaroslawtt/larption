@@ -1,4 +1,5 @@
 "use client";
+import { UploadIcon } from "lucide-react";
 import { type FC, useRef, useState } from "react";
 import { ImportDocumentsDialog } from "../import-documents-dialog/import-documents-dialog";
 import { Button } from "~/libs/components/ui/ui";
@@ -32,7 +33,11 @@ const ImportDocumentsButton: FC<Properties> = ({
           setIsOpen(true);
         }}
       >
-        Import…
+        <UploadIcon
+          aria-hidden="true"
+          className="hidden size-3.5 max-md:block"
+        />
+        <span className="max-md:sr-only">Import…</span>
       </Button>
       <ImportDocumentsDialog
         isOpen={isOpen}

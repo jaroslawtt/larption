@@ -1,6 +1,7 @@
 "use client";
 
 import { type DocumentListSortValue } from "@shared/index";
+import { ArrowUpDownIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FC, useId } from "react";
 import {
@@ -97,7 +98,7 @@ const DocumentsSortMenu: FC<Properties> = ({ tab, view, query, className }) => {
       size="icon"
       disabled={isRelevance}
       aria-label={`Order: ${directionLabel}`}
-      className="size-[34px] text-foreground-700"
+      className="size-[34px] text-foreground-700 max-md:size-10"
       onClick={() => {
         choose(
           getDocumentsSortValue(key, direction === "asc" ? "desc" : "asc"),
@@ -121,8 +122,12 @@ const DocumentsSortMenu: FC<Properties> = ({ tab, view, query, className }) => {
             aria-label={`Sort by ${label}`}
             className={className}
           >
-            {label}
-            <Icon name="chevronDown" className="size-[13px]" />
+            <ArrowUpDownIcon
+              aria-hidden="true"
+              className="hidden size-3.5 max-md:block"
+            />
+            <span className="max-md:sr-only">{label}</span>
+            <Icon name="chevronDown" className="size-[13px] max-md:hidden" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">

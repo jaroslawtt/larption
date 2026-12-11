@@ -1,4 +1,5 @@
 "use client";
+import { UserPlusIcon } from "lucide-react";
 import { type FC, useRef, useState } from "react";
 import { SpaceShareDialog } from "~/libs/components/components";
 import { Button } from "~/libs/components/ui/ui";
@@ -27,7 +28,11 @@ const SpaceShareButton: FC<Properties> = ({ space, className }) => {
           setIsOpen(true);
         }}
       >
-        Share
+        <UserPlusIcon
+          aria-hidden="true"
+          className="hidden size-3.5 max-md:block"
+        />
+        <span className="max-md:sr-only">Share</span>
       </Button>
       {isOpen && (
         <SpaceShareDialog

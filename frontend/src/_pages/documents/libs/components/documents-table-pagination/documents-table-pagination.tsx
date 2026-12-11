@@ -27,7 +27,7 @@ type Properties = {
 // faint icon instead of the shadcn fade; the faint grey is an icon on a
 // disabled control, so it is exempt from the contrast minimum.
 const PAGE_BUTTON_CLASS =
-  "size-[30px] rounded-md text-foreground-700 disabled:bg-row-selected disabled:text-foreground-300 disabled:opacity-100";
+  "size-[30px] max-md:size-10 rounded-md text-foreground-700 disabled:bg-row-selected disabled:text-foreground-300 disabled:opacity-100";
 
 // Pages are links to `/?view=table&page=N` (`/?tab=archived&view=table&page=N`
 // on Archive, with the list's filters, order and search between `view` and
@@ -62,11 +62,11 @@ const DocumentsTablePagination: FC<Properties> = ({
   // take the padding over, so the bar reaches the screen's edge in both
   // cases, no row shows below it, and it never moves between them.
   return (
-    <div className="sticky -bottom-7 mt-auto -mb-7 flex items-center justify-between border-t border-border bg-background pt-3 pb-7">
+    <div className="sticky -bottom-7 mt-auto -mb-7 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border bg-background pt-3 pb-7">
       <p className="text-[12.5px] text-muted-foreground">
         Showing {first}&ndash;{last} of {total} documents
       </p>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <DocumentsPageSizeSelect
           tab={tab}
           query={query}

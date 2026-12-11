@@ -42,7 +42,7 @@ const DocumentsViewSwitch: FC<Properties> = ({ tab, activeView, query }) => {
             variant="outline"
             size="icon"
             className={cn(
-              "size-[34px]",
+              "size-[34px] max-md:size-10",
               isActive
                 ? "bg-muted text-foreground-700"
                 : "text-muted-foreground",

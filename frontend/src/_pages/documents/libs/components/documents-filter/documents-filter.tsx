@@ -370,14 +370,17 @@ const DocumentsFilter: FC<Properties> = ({ className }) => {
           className={className}
         >
           <Icon name="filter" className="size-3.5" />
-          Filter
+          <span className="max-md:sr-only">Filter</span>
           {activeCount > 0 && (
             <>
               <span aria-hidden="true">{` · ${String(activeCount)}`}</span>
               <span className="sr-only">{`, ${String(activeCount)} active`}</span>
             </>
           )}
-          <kbd aria-hidden="true" className={cn(KEY_HINT_CLASS, "ml-0.5")}>
+          <kbd
+            aria-hidden="true"
+            className={cn(KEY_HINT_CLASS, "ml-0.5 max-md:hidden")}
+          >
             F
           </kbd>
         </Button>

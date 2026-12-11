@@ -47,5 +47,7 @@ its box wholly inside the window, and at least 40×40 where asked) and
 `shot(page, name)` (`results/<project>/<name>.png`). `frame.e2e.ts` covers the
 auth screens, the phone bar, the drawer (Escape, tap outside, navigation,
 focus back on "Open navigation"), the editor's menu button and the 1280 px
-row. Not part of CI, the gate or `pnpm test`; every later ticket of the epic
+row; `documents.e2e.ts` (ticket 02) the Documents screen: cards, tile menu,
+table (two columns, row menu), search chip and "Clear search", Trash, the
+empty state and a space with a folder. Not part of CI, the gate or `pnpm test`; every later ticket of the epic
 adds its screens.

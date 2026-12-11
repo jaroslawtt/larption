@@ -22,6 +22,8 @@ import { cn, getNameParts } from "~/libs/helpers/helpers";
 import { type Collaborator } from "~/libs/types/types";
 
 const CELL_CLASS = "py-0 pr-0 pl-3.5";
+// Below 768 px the table keeps "Name", "Edited" and the actions only.
+const PHONE_HIDDEN_CLASS = "max-md:hidden";
 const TEXT_CELL_CLASS = cn(CELL_CLASS, "text-[12.5px] text-foreground-600");
 
 type Properties = {
@@ -92,7 +94,7 @@ const DocumentsTableRow: FC<Properties> = ({
         document.trash === null ? "h-[40px]" : "h-[52px]",
       )}
     >
-      <TableCell className={CELL_CLASS}>
+      <TableCell className={cn(CELL_CLASS, PHONE_HIDDEN_CLASS)}>
         {isOwn && (
           <Checkbox
             aria-label={`Select ${document.title}`}
@@ -141,7 +143,7 @@ const DocumentsTableRow: FC<Properties> = ({
         </div>
       </TableCell>
       {columns.includes("owner") && (
-        <TableCell className={TEXT_CELL_CLASS}>
+        <TableCell className={cn(TEXT_CELL_CLASS, PHONE_HIDDEN_CLASS)}>
           {document.sharing === null ? (
             <span className="flex items-center gap-2">
               <CollaboratorAvatars
@@ -180,7 +182,7 @@ const DocumentsTableRow: FC<Properties> = ({
         </TableCell>
       )}
       {columns.includes("access") && (
-        <TableCell className={CELL_CLASS}>
+        <TableCell className={cn(CELL_CLASS, PHONE_HIDDEN_CLASS)}>
           <span
             className={cn(
               "flex items-center gap-1.5 text-[12.5px]",
@@ -198,7 +200,7 @@ const DocumentsTableRow: FC<Properties> = ({
         </TableCell>
       )}
       {columns.includes("space") && (
-        <TableCell className={TEXT_CELL_CLASS}>
+        <TableCell className={cn(TEXT_CELL_CLASS, PHONE_HIDDEN_CLASS)}>
           {/* A document in no space, or one shared with the user, has an
               empty cell, as a shared row's "…" cell is empty. */}
           {document.space !== null && (
@@ -228,12 +230,16 @@ const DocumentsTableRow: FC<Properties> = ({
         </TableCell>
       )}
       {columns.includes("versions") && (
-        <TableCell className={cn(TEXT_CELL_CLASS, "text-right")}>
+        <TableCell
+          className={cn(TEXT_CELL_CLASS, PHONE_HIDDEN_CLASS, "text-right")}
+        >
           {document.version}
         </TableCell>
       )}
       {columns.includes("created") && (
-        <TableCell className={cn(TEXT_CELL_CLASS, "truncate")}>
+        <TableCell
+          className={cn(TEXT_CELL_CLASS, PHONE_HIDDEN_CLASS, "truncate")}
+        >
           {document.createdLabel}
         </TableCell>
       )}
@@ -252,7 +258,7 @@ const DocumentsTableRow: FC<Properties> = ({
         </TableCell>
       )}
       {DOCUMENTS_TAB_ACTIONS[tab].length > 0 && (
-        <TableCell className="py-0 pr-3.5 pl-3.5">
+        <TableCell className="py-0 pr-3.5 pl-3.5 max-md:px-0 max-md:text-center">
           {/* The design shows it only on selected rows. Here it also shows
               on hover, on keyboard focus, while its menu is open, and
               always on a device that cannot hover (touch), where hover
@@ -261,7 +267,7 @@ const DocumentsTableRow: FC<Properties> = ({
             <DocumentRowMenu
               tab={tab}
               document={document}
-              className="opacity-0 group-hover/row:opacity-100 group-data-[state=selected]/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+              className="max-md:size-10 opacity-0 group-hover/row:opacity-100 group-data-[state=selected]/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
             />
           )}
         </TableCell>
