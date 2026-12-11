@@ -1,89 +1,39 @@
 "use client";
-import { useRouter } from "next/navigation";
-import { type FC, useEffect, useId, useRef, useState } from "react";
+import { type FC, useId, useState } from "react";
 import { Icon } from "../icon/icon";
 import { NotificationsPanel } from "./libs/components/components";
 import { UNREAD_BADGE_MAX } from "./libs/constants/constants";
-import {
-  createUnreadCountPoller,
-  readUnreadCount,
-  type UnreadCountPoller,
-} from "./libs/helpers/helpers";
+import { useUnreadCount } from "./unread-count-provider";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "~/libs/components/ui/ui";
-import { AppRoute } from "~/libs/enums/enums";
-import { getPathWithNext } from "~/libs/helpers/helpers";
-import { listenForLocalCopyChanges } from "~/libs/packages/local-copies/local-copies";
-import { listenForNotificationRefresh } from "~/libs/packages/notification-refresh/notification-refresh";
+import { cn } from "~/libs/helpers/helpers";
 
 type Properties = {
-  // The signed-in user: Sign out of this user, here or in another tab, ends
-  // the poll and removes the bell (ADR-0014, decision 7; ADR-0021).
-  userId: string;
+  // Which side of the bell the popover opens on: "right" for the sidebar
+  // footer, "bottom" for the phone top bar.
+  side?: "bottom" | "right";
+  // Classes for the trigger button, which replace the sidebar's 30 px size:
+  // the phone bar's bell has a 40×40 touch area.
+  className?: string;
 };
 
 // The notification centre's bell, next to the user menu in the sidebar
-// footer (ADR-0021; ticket notifications/05). It shows the unread count
-// (hidden at 0, "99+" past 99), polled through the route handler
-// `/api/notifications/unread-count` every 30 s on a visible tab, when the tab
-// or the window comes back, when the popover opens and when an open document's
-// room announces a comment (`requestNotificationRefresh`), never more often
-// than every 5 s. The popover holds the list and the settings.
+// footer and in the phone top bar (ADR-0021; ticket notifications/05). It
+// shows the unread count (hidden at 0, "99+" past 99) that the page's one
+// UnreadCountProvider polls; the bell polls nothing itself, so any number of
+// bells on a page show the same count. Opening the popover asks the provider
+// for a read. The popover holds the list and the settings.
 //
-// The poll stops, and no answer applies, when the user signs out, when the
-// user of the page changes (the sidebar keys it by user) and when the page
-// goes away; a 401 sends the page to /session-expired with the current path
-// as `next`, as a server action's 401 would.
-const NotificationsBell: FC<Properties> = ({ userId }) => {
-  const router = useRouter();
+// A user who signed out (here or in another tab) removes the bell, and a 401
+// closes the popover (the provider sends the page to /session-expired).
+const NotificationsBell: FC<Properties> = ({ side = "right", className }) => {
   const headingId = useId();
-  const [unreadCount, setUnreadCount] = useState<null | number>(null);
+  const { unreadCount, isSignedOut, isUnauthorized, request, setCount } =
+    useUnreadCount();
   const [isOpen, setIsOpen] = useState(false);
-  const [isSignedOut, setIsSignedOut] = useState(false);
-  const pollerReference = useRef<null | UnreadCountPoller>(null);
-
-  useEffect(() => {
-    const poller = createUnreadCountPoller({
-      read: readUnreadCount,
-      onCount: setUnreadCount,
-      onUnauthorized: () => {
-        setIsOpen(false);
-        router.push(
-          getPathWithNext(
-            AppRoute.SESSION_EXPIRED,
-            `${window.location.pathname}${window.location.search}`,
-          ),
-        );
-      },
-    });
-
-    pollerReference.current = poller;
-
-    const stopListeningForSignOut = listenForLocalCopyChanges({
-      userId,
-      onChanged: () => undefined,
-      onSignedOut: () => {
-        poller.stop();
-        setIsOpen(false);
-        setIsSignedOut(true);
-      },
-    });
-    const stopListeningForRefresh = listenForNotificationRefresh(
-      poller.request,
-    );
-
-    poller.start();
-
-    return (): void => {
-      pollerReference.current = null;
-      stopListeningForRefresh();
-      stopListeningForSignOut();
-      poller.stop();
-    };
-  }, [router, userId]);
 
   if (isSignedOut) {
     return null;
@@ -97,12 +47,12 @@ const NotificationsBell: FC<Properties> = ({ userId }) => {
 
   return (
     <Popover
-      open={isOpen}
+      open={isOpen && !isUnauthorized}
       onOpenChange={(open) => {
         setIsOpen(open);
 
         if (open) {
-          pollerReference.current?.request();
+          request();
         }
       }}
     >
@@ -110,7 +60,10 @@ const NotificationsBell: FC<Properties> = ({ userId }) => {
         <button
           type="button"
           aria-label={label}
-          className="relative flex size-[30px] shrink-0 items-center justify-center rounded-lg text-foreground-600 outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:bg-sidebar-accent"
+          className={cn(
+            "relative flex size-[30px] shrink-0 items-center justify-center rounded-lg text-foreground-600 outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:bg-sidebar-accent",
+            className,
+          )}
         >
           <Icon name="bell" className="size-4" />
           {hasUnread ? (
@@ -126,7 +79,7 @@ const NotificationsBell: FC<Properties> = ({ userId }) => {
         </button>
       </PopoverTrigger>
       <PopoverContent
-        side="right"
+        side={side}
         align="end"
         sideOffset={8}
         aria-labelledby={headingId}
@@ -137,11 +90,7 @@ const NotificationsBell: FC<Properties> = ({ userId }) => {
           onNavigate={() => {
             setIsOpen(false);
           }}
-          onCount={(count) => {
-            // The list's count is newer than a poll still out.
-            pollerReference.current?.supersede();
-            setUnreadCount(count);
-          }}
+          onCount={setCount}
         />
       </PopoverContent>
     </Popover>

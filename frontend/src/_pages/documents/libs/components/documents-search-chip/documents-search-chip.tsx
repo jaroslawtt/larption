@@ -49,7 +49,21 @@ const DocumentsSearchChip: FC<Properties> = ({ tab, view, query }) => {
         scroll={false}
         aria-label="Clear search"
         onClick={() => {
-          globalThis.document.getElementById(SIDEBAR_SEARCH_INPUT_ID)?.focus();
+          const field = globalThis.document.getElementById(
+            SIDEBAR_SEARCH_INPUT_ID,
+          );
+
+          field?.focus();
+
+          // Below 768 px the field is in the closed drawer and takes no
+          // focus: the menu button that opens it does.
+          if (globalThis.document.activeElement !== field) {
+            globalThis.document
+              .querySelector<HTMLElement>(
+                "button[aria-label='Open navigation']",
+              )
+              ?.focus();
+          }
         }}
         className="flex size-6 shrink-0 items-center justify-center rounded-md text-foreground-600 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
       >

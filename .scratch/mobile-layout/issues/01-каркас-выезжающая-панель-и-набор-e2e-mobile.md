@@ -2,6 +2,7 @@
 
 Type: task
 Status: open
+PR: #344
 Blocked by: none
 Source: [спек mobile-layout](../spec.md), решения 1, 2, 3, 4, 5, 9, 10
 
@@ -173,14 +174,23 @@ Source: [спек mobile-layout](../spec.md), решения 1, 2, 3, 4, 5, 9, 1
 ## Критерии приёмки
 
 - [ ] Ниже 768 px боковой панели в ряду нет; «Open navigation» открывает её слева; Escape, касание вне и переход закрывают; фокус возвращается на «Open navigation» (unit, `pnpm e2e:mobile`).
+  - evidence: test-run pass · `pnpm e2e:mobile` exit 0 · mac - · eb3cc7eb5a494d4120d9dc549593234701ae2f13
 - [ ] На `/` и `/settings` ниже 768 px полоса 52 px: «Open navigation», название экрана, колокольчик — в окне, область касания не меньше 40×40 (`pnpm e2e:mobile`, 390 и 320).
+  - evidence: test-run pass · `pnpm e2e:mobile` exit 0 · mac - · eb3cc7eb5a494d4120d9dc549593234701ae2f13
 - [ ] В редакторе «Open navigation» — первая в верхней полосе; в офлайн-варианте `EditorTopBar` её нет (unit).
+  - evidence: test-run pass · `pnpm exec vitest run editor-top-bar.test.tsx` exit 0 · mac - · eb3cc7eb5a494d4120d9dc549593234701ae2f13
 - [ ] На странице работает один опрос `/notifications/unread-count`, сколько бы колокольчиков ни было смонтировано; все показывают одно число (unit).
+  - evidence: test-run pass · `pnpm exec vitest run unread-count-provider.test.tsx app-frame.test.tsx` exit 0 · mac - · eb3cc7eb5a494d4120d9dc549593234701ae2f13
 - [ ] `/sign-in`, `/sign-up`, `/forgot-password` на 390 и 320: `scrollWidth <= clientWidth`, поля и главная кнопка в окне (`pnpm e2e:mobile`).
+  - evidence: test-run pass · `pnpm e2e:mobile` exit 0 · mac - · eb3cc7eb5a494d4120d9dc549593234701ae2f13
 - [ ] От 768 px вид и поведение прежние: `pnpm e2e:dark-theme` и `pnpm e2e:notifications` — exit 0 без правок наборов.
+  - evidence: test-run pass · `pnpm e2e:dark-theme` and `pnpm e2e:notifications` exit 0 · mac - · eb3cc7eb5a494d4120d9dc549593234701ae2f13
 - [ ] `pnpm e2e:mobile` существует, запускается из корня, не входит в CI и `pnpm test`; общий помощник `expectNoSideScroll` / `expectInViewport` в `e2e/mobile/support.ts`.
+  - evidence: test-run pass · `pnpm e2e:mobile` exit 0 · mac - · eb3cc7eb5a494d4120d9dc549593234701ae2f13
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test` — exit 0.
+  - evidence: gate pass · `gate fast` exit 0 · mac - · eb3cc7eb5a494d4120d9dc549593234701ae2f13
 - [ ] Документация в том же PR: строка `pnpm e2e:mobile` в `CLAUDE.md`, `docs/features/testing.md`, `docs/features/notifications.md`, раздел «Phone layout» в `docs/features/styling.md`.
+  - evidence: commit pass · feat(mobile-layout): phone frame with a slide-in sidebar, one shared unread poll and the e2e:mobile suite (mobile-layout/01) · - - · eb3cc7eb5a494d4120d9dc549593234701ae2f13
 - [ ] (manual) Сделать: на телефоне или в эмуляции 390×844 открыть `/`, коснуться «Open navigation», выбрать «Archive» → Ожидать: панель выезжает слева без рывка первого кадра, после касания закрыта, открыт Archive.
   - needs: mac dev
 - [ ] (manual) Сделать: с клавиатуры на 390 px Tab до «Open navigation», Enter, Tab по панели, Escape → Ожидать: фокус ходит внутри панели, после Escape — снова на «Open navigation».

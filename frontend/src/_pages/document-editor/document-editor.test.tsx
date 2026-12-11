@@ -78,6 +78,8 @@ vi.mock("sonner", async (importOriginal) => ({
 
 vi.mock("next/navigation", () => ({
   useRouter: vi.fn(() => router),
+  usePathname: vi.fn(() => "/"),
+  useSearchParams: vi.fn(() => new URLSearchParams()),
   redirect: vi.fn((url: string) => {
     throw new Error(`NEXT_REDIRECT ${url}`);
   }),
@@ -420,6 +422,12 @@ const getSaveResponse = (
 });
 
 beforeEach(() => {
+  // jsdom has no matchMedia: the frame's drawer asks it for the 768 px query.
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
   vi.mocked(cookies).mockResolvedValue(
     cookieStore as unknown as Awaited<ReturnType<typeof cookies>>,
   );
@@ -3950,7 +3958,12 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
     // Ни статуса, ни присутствия, ни Share, ни меню: соединения нет.
     const topBar = screen.getByRole("banner");
 
-    expect(within(topBar).queryByRole("button")).toBeNull();
+    // Only the phone's menu button: a document in Trash has no tools.
+    expect(
+      within(topBar)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Open navigation"]);
     expect(within(topBar).queryByRole("alert")).toBeNull();
     expect(
       within(topBar).queryByRole("list", { name: "People in this document" }),

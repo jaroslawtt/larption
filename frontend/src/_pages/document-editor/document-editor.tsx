@@ -30,7 +30,7 @@ import {
   getTrashDeletionLabel,
 } from "./libs/helpers/helpers";
 import { type EditorRecentDocument } from "./libs/types/types";
-import { AppSidebar, SpacesNav } from "~/libs/components/components";
+import { AppFrame, AppSidebar, SpacesNav } from "~/libs/components/components";
 import { Button } from "~/libs/components/ui/ui";
 import { AppRoute } from "~/libs/enums/enums";
 import { getDocumentPath, getNewDocumentPath } from "~/libs/helpers/helpers";
@@ -173,27 +173,31 @@ const DocumentEditorPage: FC<Properties> = async ({ params }) => {
       <DocumentPublicationProvider isDisabled={isTrashed}>
         <DocumentCommentsProvider isDisabled={isTrashed}>
           <NotificationsCommentRefresh />
-          <div className="flex h-svh overflow-hidden bg-background">
-            <AppSidebar
-              userId={userId}
-              fullName={fullName}
-              email={email}
-              avatarVersion={avatarVersion}
-              signOutAction={userSignOutAction}
-              sessionUserAction={userSessionAction}
-            >
-              <RecentDocumentsNav
-                current={{
-                  kind: "document",
-                  id: document.id,
-                  href: getDocumentPath(document.id),
-                  title: document.title,
-                  editedLabel: recentLabel,
-                }}
-                documents={recentDocuments}
-              />
-              <SpacesNav spaces={spaces} current={null} canManage={false} />
-            </AppSidebar>
+          <AppFrame
+            userId={userId}
+            sidebar={
+              <AppSidebar
+                userId={userId}
+                fullName={fullName}
+                email={email}
+                avatarVersion={avatarVersion}
+                signOutAction={userSignOutAction}
+                sessionUserAction={userSessionAction}
+              >
+                <RecentDocumentsNav
+                  current={{
+                    kind: "document",
+                    id: document.id,
+                    href: getDocumentPath(document.id),
+                    title: document.title,
+                    editedLabel: recentLabel,
+                  }}
+                  documents={recentDocuments}
+                />
+                <SpacesNav spaces={spaces} current={null} canManage={false} />
+              </AppSidebar>
+            }
+          >
             <main className="flex min-w-0 flex-1 flex-col">
               <EditorTopBar
                 title={document.title}
@@ -236,7 +240,7 @@ const DocumentEditorPage: FC<Properties> = async ({ params }) => {
                 </>
               )}
             </main>
-          </div>
+          </AppFrame>
         </DocumentCommentsProvider>
       </DocumentPublicationProvider>
     </DocumentSaveProvider>
@@ -320,26 +324,30 @@ const NewDocumentEditorPage: FC<NewDocumentProperties> = async ({
         }}
       >
         <DocumentPublicationProvider>
-          <div className="flex h-svh overflow-hidden bg-background">
-            <AppSidebar
-              userId={userId}
-              fullName={fullName}
-              email={email}
-              avatarVersion={avatarVersion}
-              signOutAction={userSignOutAction}
-              sessionUserAction={userSessionAction}
-            >
-              <RecentDocumentsNav
-                current={{ kind: "draft", href: draftPath }}
-                documents={recentDocuments}
-              />
-              <SpacesNav spaces={spaces} current={null} canManage={false} />
-            </AppSidebar>
+          <AppFrame
+            userId={userId}
+            sidebar={
+              <AppSidebar
+                userId={userId}
+                fullName={fullName}
+                email={email}
+                avatarVersion={avatarVersion}
+                signOutAction={userSignOutAction}
+                sessionUserAction={userSessionAction}
+              >
+                <RecentDocumentsNav
+                  current={{ kind: "draft", href: draftPath }}
+                  documents={recentDocuments}
+                />
+                <SpacesNav spaces={spaces} current={null} canManage={false} />
+              </AppSidebar>
+            }
+          >
             <main className="flex min-w-0 flex-1 flex-col">
               <EditorTopBar title={<DraftDocumentTitle />} />
               <NewDocumentWorkspace />
             </main>
-          </div>
+          </AppFrame>
         </DocumentPublicationProvider>
       </DocumentSaveProvider>
     </DraftDocumentProvider>

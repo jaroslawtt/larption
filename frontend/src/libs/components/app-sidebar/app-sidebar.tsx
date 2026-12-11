@@ -86,9 +86,9 @@ const AppSidebar: FC<Properties> = ({
             sessionUserAction={sessionUserAction}
           />
         </div>
-        {/* Keyed by the user: a page drawn for another user starts a new
-            poll (ADR-0021). */}
-        <NotificationsBell key={userId} userId={userId} />
+        {/* Reads the count of the AppFrame's one poll, which is keyed by
+            the user (ADR-0021). */}
+        <NotificationsBell />
       </div>
     </aside>
   );

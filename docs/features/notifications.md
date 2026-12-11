@@ -160,8 +160,15 @@ Notification centre (ADR-0021, decision 1; ticket notifications/05;
 `frontend/src/libs/components/notifications-bell/`,
 `frontend/src/packages/notifications/`,
 `frontend/src/app/api/notifications/unread-count/route.ts`). `AppSidebar`'s
-footer holds `NotificationsBell` beside the user menu, keyed by the user, on
-every screen with the sidebar (the Documents screen, the editor, a draft). The
+footer holds `NotificationsBell` beside the user menu, and below 768 px the
+phone top bar (`AppFrame`) holds one more, its popover opening downward
+(`side="bottom"`), on every screen with the sidebar (the Documents screen,
+the editor, a draft). The bells poll nothing themselves: one
+`UnreadCountProvider` (`notifications-bell/unread-count-provider.tsx`, inside
+`AppFrame`, keyed by the user) owns the poll and the sign-out and refresh
+listeners, and every bell reads its count (`useUnreadCount()`; a bell outside
+it throws). A bell opened asks the provider for a read, and a count from one
+panel's list (`setCount`) shows in every bell. The
 bell's name carries the count, "Notifications, N unread" (plain "Notifications"
 until the first read); the badge is hidden at 0 and reads `99+` past 99. **The
 count is polled through a route handler, not a server action** (Next runs a
@@ -173,8 +180,8 @@ no-store`), its own 401 `{ status: "unauthorized" }` with no redirect (a
 `fetch` would follow one silently and return the sign-in page's HTML), a 429 as
 it is with the backend's `Retry-After` (`requestApi`'s error carries
 `retryAfterSeconds` for a whole-number header), and a 502 for anything else.
-`createUnreadCountPoller` (plain TypeScript, `libs/helpers/`) reads at once on
-mount and then every 30 s while the tab is visible (a hidden tab has no timer),
+`createUnreadCountPoller` (plain TypeScript, `libs/helpers/`), started by the
+provider, reads at once on mount and then every 30 s while the tab is visible (a hidden tab has no timer),
 at `visibilitychange` to visible and `focus`, when the popover opens and when
 `requestNotificationRefresh()` is called, never closer than 5 s to the previous
 read: requests inside the gap make one read taken when it is over. A failed or

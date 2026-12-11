@@ -1,0 +1,86 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EditorTopBar } from "./editor-top-bar";
+import { AppNavigationProvider } from "~/libs/components/app-frame/app-navigation-provider";
+
+vi.mock("next/navigation", () => ({
+  usePathname: vi.fn(() => "/documents/abc"),
+  useSearchParams: vi.fn(() => new URLSearchParams()),
+}));
+
+// The top bar's own children need the editor's providers; the menu button is
+// what these tests look at.
+vi.mock("../archived-badge/archived-badge", () => ({
+  ArchivedBadge: () => null,
+}));
+vi.mock("../collaborator-presence/collaborator-presence", () => ({
+  CollaboratorPresence: () => <div data-testid="presence" />,
+}));
+vi.mock("../document-comments-panel/document-comments-button", () => ({
+  DocumentCommentsButton: () => null,
+}));
+vi.mock("../document-options-menu/document-options-menu", () => ({
+  DocumentOptionsMenu: () => null,
+}));
+vi.mock("../document-version-history/document-version-history", () => ({
+  DocumentVersionHistory: () => null,
+}));
+vi.mock("../draft-badge/draft-badge", () => ({ DraftBadge: () => null }));
+vi.mock("../publish-to-web/publish-to-web-button", () => ({
+  PublishToWebButton: () => null,
+}));
+vi.mock("../save-status/save-status", () => ({ SaveStatus: () => null }));
+vi.mock("../share-dialog/share-dialog", () => ({ ShareDialog: () => null }));
+vi.mock("../view-only-badge/view-only-badge", () => ({
+  ViewOnlyBadge: () => null,
+}));
+
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const renderBar = (
+  properties: Partial<Parameters<typeof EditorTopBar>[0]> = {},
+): void => {
+  render(
+    <AppNavigationProvider>
+      <EditorTopBar title="Plan" {...properties} />
+    </AppNavigationProvider>,
+  );
+};
+
+describe("EditorTopBar: the menu button", () => {
+  it("Open navigation is the first control of the bar", () => {
+    renderBar();
+
+    const header = screen.getByRole("banner");
+    const [first] = header.querySelectorAll("button, a");
+
+    expect(first).toBe(screen.getByRole("button", { name: "Open navigation" }));
+  });
+
+  it("is there for a document in Trash as well", () => {
+    renderBar({ isTrashed: true });
+
+    expect(
+      screen.getByRole("button", { name: "Open navigation" }),
+    ).toBeInTheDocument();
+  });
+
+  it("is not in the offline bar, which stands outside AppFrame", () => {
+    render(<EditorTopBar title="Plan" isOffline />);
+
+    expect(
+      screen.queryByRole("button", { name: "Open navigation" }),
+    ).not.toBeInTheDocument();
+  });
+});

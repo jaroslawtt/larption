@@ -5,7 +5,7 @@ import {
   type PublicationsSettings,
   type SessionsList,
 } from "./libs/types/types";
-import { AppSidebar } from "~/libs/components/components";
+import { AppFrame, AppSidebar } from "~/libs/components/components";
 import { accountPublicationsListAction } from "~/packages/document-publications/document-publications";
 import { getGoogleLink } from "~/packages/google-sign-in/api/api";
 import { GoogleSettingsStatus } from "~/packages/google-sign-in/google-sign-in";
@@ -78,18 +78,23 @@ const SettingsPage: FC<Properties> = async ({ searchParams }) => {
       : { status: "error" };
 
   return (
-    <div className="flex h-svh overflow-hidden bg-background">
-      <AppSidebar
-        userId={user.id}
-        fullName={user.fullName}
-        email={user.email}
-        avatarVersion={user.avatarVersion ?? null}
-        signOutAction={userSignOutAction}
-        sessionUserAction={userSessionAction}
-      >
-        <SettingsNav />
-      </AppSidebar>
-      <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto px-8 py-7">
+    <AppFrame
+      userId={user.id}
+      phoneTitle="Settings"
+      sidebar={
+        <AppSidebar
+          userId={user.id}
+          fullName={user.fullName}
+          email={user.email}
+          avatarVersion={user.avatarVersion ?? null}
+          signOutAction={userSignOutAction}
+          sessionUserAction={userSessionAction}
+        >
+          <SettingsNav />
+        </AppSidebar>
+      }
+    >
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto px-4 py-7 md:px-8">
         <div className="flex w-full max-w-[904px] flex-col gap-7">
           <header className="flex max-w-[680px] flex-col gap-1">
             <h1 className="text-[22px] font-semibold tracking-[-0.01em]">
@@ -114,7 +119,7 @@ const SettingsPage: FC<Properties> = async ({ searchParams }) => {
           />
         </div>
       </main>
-    </div>
+    </AppFrame>
   );
 };
 

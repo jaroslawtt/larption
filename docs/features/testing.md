@@ -6,7 +6,7 @@ E2E backend start (ticket debt-cleanup/03; `backend/src/scripts/e2e-backend.ts`)
 A starting backend runs the retention purges and the attachment sweeper at once
 over every row of the shared `driftless_test`, and the tests of those cleaners
 seed such rows under session-level advisory locks. The `webServer` command of
-all 12 `e2e/*/playwright.config.ts` is therefore `bun run
+all 13 `e2e/*/playwright.config.ts` is therefore `bun run
 src/scripts/e2e-backend.ts`, not `bun run src/index.ts`: on a connection of its
 own to `DATABASE_URL` (which must end in `_test`) it takes `pg_advisory_lock`
 5005004, 5005003 and 5005002 in that order (the process tests' order), starts
@@ -30,3 +30,22 @@ database is `driftless_test`, with a Mailpit service for the mail process
 tests. A third job, `ci-ok`, needs both and passes only when both succeeded:
 it is the one check a merge waits for (the worfy profile's `workflow.ci_check`).
 The Playwright e2e suites (`pnpm e2e:*`) do not run in CI; they stay local.
+
+`pnpm e2e:mobile` (epic mobile-layout, ticket 01; `e2e/mobile/`). The phone
+suite: two Chromium projects, `phone-390` (390×844) and `phone-320` (320×640),
+both `isMobile` and `hasTouch`, against its own servers (frontend 3120,
+backend 3121, TLS relay 3123 unless `E2E_FRONTEND_PORT`, `E2E_BACKEND_PORT`
+and `E2E_TLS_PORT` say otherwise; the relay is `e2e/dark-theme/tls-relay.ts`),
+a production build as in `e2e:dark-theme`, throwaway users `e2e-mobile-<tag>-…`
+deleted by `global-teardown.ts` through `backend/src/scripts/e2e-mobile-database.ts`.
+`support.ts` holds what every ticket of the epic uses: `signUp`,
+`createDocument`, `openContext` (a phone context of the running project, or a
+1280 px one), `expectNoSideScroll(page, screen)` (`scrollWidth <=
+clientWidth`; the message names the screen and the excess in px),
+`expectInViewport(page, locators, { minTouchSize })` (each element visible,
+its box wholly inside the window, and at least 40×40 where asked) and
+`shot(page, name)` (`results/<project>/<name>.png`). `frame.e2e.ts` covers the
+auth screens, the phone bar, the drawer (Escape, tap outside, navigation,
+focus back on "Open navigation"), the editor's menu button and the 1280 px
+row. Not part of CI, the gate or `pnpm test`; every later ticket of the epic
+adds its screens.

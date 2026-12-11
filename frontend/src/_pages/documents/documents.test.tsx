@@ -66,6 +66,8 @@ vi.mock("react", async (importOriginal) => {
 
 vi.mock("next/navigation", () => ({
   useRouter: vi.fn(() => router),
+  usePathname: vi.fn(() => "/"),
+  useSearchParams: vi.fn(() => new URLSearchParams()),
   // Пробрасывает только ошибки навигации Next, как настоящий.
   unstable_rethrow: vi.fn((error: unknown) => {
     if (error instanceof Error && error.message.startsWith("NEXT_REDIRECT")) {
@@ -362,6 +364,12 @@ const LIFECYCLE_ACTIONS = [
 ] as const;
 
 beforeEach(() => {
+  // jsdom has no matchMedia: the frame's drawer asks it for the 768 px query.
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(TEST_NOW);
   router.refresh.mockReset();

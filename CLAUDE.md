@@ -125,6 +125,7 @@ Workspace members are listed in `pnpm-workspace.yaml`. Always run
 | `pnpm e2e:google-sign-in`                                      | Google sign-in, link, settings (Playwright)  |
 | `pnpm e2e:export-import`                                       | Export, print, import, limits (Playwright)   |
 | `pnpm e2e:dark-theme`                                          | Both themes, contrast walk, first frame      |
+| `pnpm e2e:mobile`                                              | Every screen at 390 and 320, no sideways scroll |
 | `pnpm e2e:web-publishing`                                      | Publish, guest page, update, Trash (Playwright) |
 
 `bun test` preloads `backend/bun-test.setup.ts`: it replaces `DATABASE_URL` with

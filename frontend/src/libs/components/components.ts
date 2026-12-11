@@ -1,3 +1,5 @@
+export { AppFrame } from "./app-frame/app-frame";
+export { OpenNavigationButton } from "./app-frame/open-navigation-button";
 export { AppSidebar } from "./app-sidebar/app-sidebar";
 export { CollaboratorAvatars } from "./collaborator-avatars/collaborator-avatars";
 export { DisabledLink } from "./disabled-link/disabled-link";

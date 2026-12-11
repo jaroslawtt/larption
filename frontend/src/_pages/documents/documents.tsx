@@ -43,6 +43,7 @@ import {
   type DocumentsTab,
   type DocumentsView,
 } from "./libs/types/types";
+import { AppFrame } from "~/libs/components/components";
 import { AvatarTone } from "~/libs/enums/enums";
 import { getNameParts, getNewDocumentPath } from "~/libs/helpers/helpers";
 import { getDocuments } from "~/packages/documents/api/api";
@@ -228,20 +229,30 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
   };
 
   return (
-    <div className="flex h-svh overflow-hidden bg-background">
-      <DocumentsSidebar
-        userId={userId}
-        fullName={fullName}
-        email={email}
-        avatarVersion={avatarVersion}
-        tab={tab}
-        view={view}
-        query={query}
-        documentCount={list.unfilteredTotal}
-        spaces={spaces}
-        place={place}
-      />
-      <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto px-8 py-7">
+    <AppFrame
+      userId={userId}
+      // The phone bar names the screen as the heading does.
+      phoneTitle={
+        place === null
+          ? DOCUMENTS_TAB_TITLES[tab]
+          : (place.folder?.name ?? place.space.name)
+      }
+      sidebar={
+        <DocumentsSidebar
+          userId={userId}
+          fullName={fullName}
+          email={email}
+          avatarVersion={avatarVersion}
+          tab={tab}
+          view={view}
+          query={query}
+          documentCount={list.unfilteredTotal}
+          spaces={spaces}
+          place={place}
+        />
+      }
+    >
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto px-4 py-7 md:px-8">
         {/* The rows' "…" menus and the selection bar run their archive and
             Trash actions through it, one at a time; `path` is this URL,
             where a rejected session returns after sign-in. */}
@@ -275,7 +286,7 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
           </DocumentsColumnsProvider>
         </DocumentActionsProvider>
       </main>
-    </div>
+    </AppFrame>
   );
 };
 

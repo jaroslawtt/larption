@@ -153,3 +153,36 @@ primitive with the CLI rather than hand-rolling buttons, dialogs, selects and
 the like. Installed (`radix-nova` preset, neutral base) into
 `frontend/src/libs/components/ui/`, re-exported from `ui/ui.ts`; config in
 `frontend/components.json`. See `.claude/architecture.md` §5.
+
+### Phone layout
+
+Phone layout (spec mobile-layout; ticket 01 starts it, tickets 02–05 add
+their screens). **Below 768 px (`md`) every signed-in screen has a phone
+frame; from 768 px it is the desktop one.** What shows at which width is
+decided by `md:` classes (`hidden md:flex`, `md:hidden`), not by JavaScript,
+so the first frame from the server is right; `matchMedia` is for behaviour
+only (closing the drawer when the window grows to 768 px). The lowest width
+supported is 320 px.
+
+`AppFrame` (`libs/components/app-frame/`, a server component) wraps the
+sidebar and the screen's `main` on `/`, `/settings`, the editor and a draft:
+`sidebar` (the ready `<AppSidebar>` / `<DocumentsSidebar>`), `userId` and
+`phoneTitle`. Inside, `UnreadCountProvider` (keyed by the user) and
+`AppNavigationProvider`, then the row: `SidebarRow` (`hidden md:flex`, its
+copy of the sidebar leaves the DOM while the drawer is open, so ids such as
+the search field's are on the page once), `NavigationDrawer` and the column
+for `main`. The drawer is a `Sheet side="left"`, 280 px wide and at most 85%
+of the window, without its own Close button and with a hidden "Navigation"
+title; its wrapper turns the sidebar's `w-[248px] border-r` into `w-full
+border-r-0` (`[&>aside]:…`). It closes on Escape, a tap outside, a new
+pathname or query string, and on the window growing to 768 px; Escape and a
+tap outside give focus back to "Open navigation", a close by navigation
+leaves focus to the new page. With `phoneTitle` the phone top bar (52 px,
+`md:hidden`) draws "Open navigation", the title as plain text (the page keeps
+its `h1`) and a bell; without it the screen draws its own bar: the editor's
+`EditorTopBar` starts with "Open navigation" (not in its offline variant,
+which stands outside `AppFrame`). Buttons of the bar have a 40×40 touch area.
+`main` of Documents and Settings is `px-4 md:px-8`. The auth screens' form
+column is `min-w-0 p-4 sm:p-10`. `pnpm e2e:mobile` (`docs/features/testing.md`)
+checks every screen at 390 and 320 px.
+
