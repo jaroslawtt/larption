@@ -108,13 +108,21 @@ search» ставит фокус в поле поиска боковой пан�
 ## Критерии приёмки
 
 - [ ] На 390 и 320 `/`, `/?view=table`, `/?q=…`, `/?tab=trashed` и экран пространства с папкой: `scrollWidth <= clientWidth` (`pnpm e2e:mobile`).
+  - evidence: test-run pass · `pnpm e2e:mobile` exit 0 (25 passed) · mac - · 5bac78b11ff32fd840410af0607dabbf16a40143
 - [ ] Шапка ниже 768 px — две строки; кнопки панели — иконки с прежними доступными именами, область касания не меньше 40×40, все в окне (`pnpm e2e:mobile`, тесты).
+  - evidence: test-run pass · `pnpm e2e:mobile` exit 0 (25 passed) · mac - · 5bac78b11ff32fd840410af0607dabbf16a40143
 - [ ] Таблица ниже 768 px — только «Name», «Edited» и «…» (меню строки открывается касанием) (в Trash — по выбору исполнителя, записанному в «Результате»), без прокрутки вбок (`pnpm e2e:mobile`, тест).
+  - evidence: test-run pass · `pnpm e2e:mobile` exit 0 (25 passed) · mac - · 5bac78b11ff32fd840410af0607dabbf16a40143
 - [ ] Действия над документом на телефоне достижимы через меню плитки касанием (`pnpm e2e:mobile`).
+  - evidence: test-run pass · `pnpm e2e:mobile` exit 0 (25 passed) · mac - · 5bac78b11ff32fd840410af0607dabbf16a40143
 - [ ] «Clear search» на телефоне ставит фокус на «Open navigation» (тест).
+  - evidence: test-run pass · `pnpm exec vitest run frontend/src/_pages/documents` exit 0 (791 passed) · mac - · 5bac78b11ff32fd840410af0607dabbf16a40143
 - [ ] От 768 px экран прежний: `pnpm e2e:dark-theme`, `pnpm e2e:full-text-search`, `pnpm e2e:spaces` — exit 0.
+  - evidence: test-run pass · `pnpm e2e:dark-theme`, `pnpm e2e:full-text-search`, `pnpm e2e:spaces` exit 0 · mac - · 5bac78b11ff32fd840410af0607dabbf16a40143
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test` — exit 0.
+  - evidence: gate pass · `gate fast` exit 0 · mac - · 5bac78b11ff32fd840410af0607dabbf16a40143
 - [ ] Документация в том же PR: `docs/features/documents.md:311-314` и раздел «Phone layout» в `docs/features/styling.md`.
+  - evidence: commit pass · feat(mobile-layout): Documents screen on a phone · - - · 5bac78b11ff32fd840410af0607dabbf16a40143
 - [ ] (manual) Сделать: на 390×844 с десятком документов переключить плитки → таблица, открыть Filter, Sort, выбрать сортировку → Ожидать: выпадашки целиком в окне, текст заголовка не рвётся по слову, таблица из двух колонок читается.
   - needs: mac dev
 - [ ] (manual) Сделать: то же в тёмной теме на 320×640 → Ожидать: иконки панели различимы, фокусная рамка видна.
@@ -134,3 +142,11 @@ search» ставит фокус в поле поиска боковой пан�
 - Свой выбор документов и групповые действия на телефоне (флажки скрыты решением 8; выбор живёт
   в виде таблицы на десктопе).
 - Экран Settings, офлайн-список, публичные экраны (тикет 05).
+
+## Результат
+
+- Trash на телефоне: вторая колонка — «Deleted» (110 px, две строки: когда удалён и когда будет удалён навсегда, обе с обрезкой многоточием), как у «Edited» на других вкладках; «Name» и «…» — как везде.
+- Ячейка ссылки «New document» в `tfoot` стоит под «Name» (`colSpan` 1), а не растянута на все колонки: ниже 768 px остальные колонки `display: none`, и ячейка шире оставшихся колонок добавляла пустые колонки, отнимавшие место у «Name» (видно на скриншоте). Следствие на десктопе: область клика и фокусная рамка этой ссылки — ширина колонки «Name», а не всей строки; сам вид без фокуса прежний. Тест «ячейки подвала покрывают все колонки» заменён тестом на эту раскладку.
+- «Columns» ниже `md` не показывается (в таблице из двух колонок нечего выбирать); если пользователь на десктопе скрыл «Edited» через Columns, на телефоне колонки «Edited» тоже нет (куки общая, показать её на телефоне нельзя без отдельного выбора).
+- Значки Import, Export, Share и Sort — `lucide-react` (`UploadIcon`, `DownloadIcon`, `UserPlusIcon`, `ArrowUpDownIcon`): в наборе `Icon` их нет.
+- «Clear search» с запасным фокусом на «Open navigation» уже был после тикета 01; добавлен тест.
