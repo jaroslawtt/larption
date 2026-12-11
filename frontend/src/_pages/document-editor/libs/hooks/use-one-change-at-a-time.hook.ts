@@ -61,14 +61,20 @@ const useOneChangeAtATime = (): OneChangeAtATime => {
   );
   const inFlight = useRef<null | Promise<void>>(null);
 
+  const isMounted = useRef(false);
+
   // A notice timer left running past unmount would set state on a component
   // that is gone (and, in tests, after the environment's window is torn down).
-  useEffect(
-    () => () => {
+  // A change still in flight at unmount settles later: `showNotice` then
+  // starts no new timer.
+  useEffect(() => {
+    isMounted.current = true;
+
+    return (): void => {
+      isMounted.current = false;
       clearTimeout(noticeTimer.current);
-    },
-    [],
-  );
+    };
+  }, []);
 
   const toMessage = (text: string): OneChangeMessage => {
     messageCount.current += 1;
@@ -80,7 +86,7 @@ const useOneChangeAtATime = (): OneChangeAtATime => {
     clearTimeout(noticeTimer.current);
     setNotice(text === "" ? null : toMessage(text));
 
-    if (!isLasting && text !== "") {
+    if (!isLasting && text !== "" && isMounted.current) {
       noticeTimer.current = setTimeout(() => {
         setNotice(null);
       }, NOTICE_MS);

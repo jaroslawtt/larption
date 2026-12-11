@@ -37,4 +37,32 @@ describe("useOneChangeAtATime", () => {
 
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("starts no notice timer when a change settles after unmount", async () => {
+    let answer: (value: { status: "success"; data: null }) => void = () => {};
+    const request = (): Promise<{ status: "success"; data: null }> =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    const onSuccess = vi.fn();
+    const { result, unmount } = renderHook(() => useOneChangeAtATime());
+
+    act(() => {
+      result.current.run({ request, onSuccess, notice: "Removed" });
+    });
+    // `run` yields once before it calls `request`.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    unmount();
+
+    await act(async () => {
+      answer({ status: "success", data: null });
+      await vi.waitFor(() => {
+        expect(onSuccess).toHaveBeenCalled();
+      });
+    });
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
