@@ -15,7 +15,8 @@ import { getNewDocumentPath } from "~/libs/helpers/helpers";
 
 // The new document's design sets the text 56px under the toolbar (44px on an
 // existing document) and its title 10px over the first line (8px there).
-const NEW_DOCUMENT_COLUMN_CLASS = "pt-14 [&_.document-content>h1]:mb-2.5";
+const NEW_DOCUMENT_COLUMN_CLASS =
+  "pt-6 md:pt-14 [&_.document-content>h1]:mb-2.5";
 
 // The document editor on a new, blank document: the caret starts in the
 // title, the templates show whenever the text is blank (hidden by the first

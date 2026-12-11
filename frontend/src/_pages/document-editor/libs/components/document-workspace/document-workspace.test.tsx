@@ -238,6 +238,9 @@ describe("DocumentWorkspace", () => {
       name: "Or start from a template",
     });
 
+    // One column on a phone, three from 768 px (mobile-layout/04).
+    expect(templates).toHaveClass("grid-cols-1", "md:grid-cols-3");
+
     for (const button of within(templates).getAllByRole("button")) {
       expect(button).toHaveAttribute("aria-disabled", "true");
     }

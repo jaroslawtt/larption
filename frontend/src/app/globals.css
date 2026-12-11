@@ -535,7 +535,7 @@
     font-feature-settings: "liga" 0;
 
     & h1 {
-      @apply mb-2 text-4xl leading-[normal] font-semibold tracking-[-0.02em] text-foreground;
+      @apply mb-2 text-3xl leading-[normal] md:text-4xl font-semibold tracking-[-0.02em] text-foreground;
     }
 
     & h2 {

@@ -138,7 +138,7 @@ const OfflineDraft: FC = () => {
         offlineDraft
       >
         <div className="flex h-svh overflow-hidden bg-background">
-          <main className="flex min-w-0 flex-1 flex-col">
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col">
             <EditorTopBar title={<DraftDocumentTitle />} isOffline />
             <NewDocumentWorkspace />
           </main>

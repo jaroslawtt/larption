@@ -81,14 +81,20 @@ const note = (title: string): DocumentContent =>
     }),
   );
 
+// Content from a plain object, checked against the shared schema.
+const parseContent = (content: unknown): DocumentContent =>
+  sanitizeDocumentContent(documentContentValidationSchema.parse(content));
+
+// `content` replaces the short default note (a wide table, long code, ...).
 const createDocument = async (
   owner: User,
   title = "Phone note",
+  content: DocumentContent = note(title),
 ): Promise<string> => {
   const doc = new Y.Doc();
 
   documentContentToYXmlFragment(
-    note(title),
+    content,
     doc.getXmlFragment(COLLABORATION_FRAGMENT_NAME),
   );
   const response = await api("POST", "/documents", owner.token, {
@@ -226,6 +232,7 @@ export {
   expectInViewport,
   expectNoSideScroll,
   openContext,
+  parseContent,
   shot,
   signUp,
   type User,

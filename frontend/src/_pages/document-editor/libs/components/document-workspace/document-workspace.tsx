@@ -232,7 +232,7 @@ const DocumentWorkspaceFrame: FC<FrameProperties> = ({
         <div
           ref={scrollAreaRef}
           className={cn(
-            "flex min-h-0 min-w-0 flex-1 justify-center overflow-y-auto px-5 pt-11 pb-10",
+            "flex min-h-0 min-w-0 flex-1 justify-center overflow-y-auto px-4 pt-6 pb-10 md:px-5 md:pt-11",
             className,
           )}
         >

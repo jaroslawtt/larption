@@ -52,5 +52,8 @@ table (two columns, row menu), search chip and "Clear search", Trash, the
 empty state and a space with a folder; `editor-top-bar.e2e.ts` (ticket 03) the editor's
 top bar (owner, space, draft, reader, three people, Trash, a save problem as a
 second row, the offline bar, and the "More options" items with focus back on
-it). Not part of CI, the gate or `pnpm test`; every later ticket of the epic
+it); `editor-body.e2e.ts` (ticket 04) the editor's body (templates in one column,
+the invite hint, the toolbar scrolling inside itself with its last control in the
+window, a wide table and long code, the block-type, selection and slash menus,
+the status bar). Not part of CI, the gate or `pnpm test`; every later ticket of the epic
 adds its screens.

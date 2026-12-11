@@ -30,7 +30,10 @@ import {
   useVersionHistoryOpener,
   VersionHistoryOpenerProvider,
 } from "./version-history-opener";
-import { PHONE_MEDIA_QUERY } from "~/libs/constants/constants";
+import {
+  DESKTOP_MEDIA_QUERY,
+  PHONE_MEDIA_QUERY,
+} from "~/libs/constants/constants";
 import {
   documentVersionCreateAction,
   documentVersionDeleteAction,
@@ -3683,13 +3686,17 @@ describe("DocumentVersionHistory", () => {
   // from 400 to 1280 px with no sideways scroll. By the window's width the
   // secondary ones move into "More actions"; Restore stays in the bar.
   describe("tools of the bar at each window width (ticket history-narrow-bar/01)", () => {
-    // A window of a fixed width: every `(min-width: Npx)` query answers by it.
+    // A window of a fixed width: every `(min-width: Npx)` query answers by it,
+    // and so does the shared desktop query (`width >= 48rem`, 768 px).
     const stubWindow = (width: number): void => {
       vi.stubGlobal("matchMedia", (query: string) => {
         const min = /min-width:\s*(\d+)px/.exec(query);
 
         return {
-          matches: min !== null && width >= Number(min[1]),
+          matches:
+            query === DESKTOP_MEDIA_QUERY
+              ? width >= 768
+              : min !== null && width >= Number(min[1]),
           media: query,
           addEventListener: (): void => undefined,
           removeEventListener: (): void => undefined,

@@ -168,7 +168,7 @@ const OfflineDocument: FC<Properties> = ({ documentId }) => {
     >
       <DocumentCommentsProvider isDisabled>
         <div className="flex h-svh overflow-hidden bg-background">
-          <main className="flex min-w-0 flex-1 flex-col">
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col">
             <EditorTopBar title={head.title} isOffline />
             <CollaborativeDocumentWorkspace
               title={head.title}

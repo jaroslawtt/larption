@@ -76,7 +76,7 @@ const EmptyDocumentState: FC<Properties> = ({ editor }) => {
   const labelId = useId();
 
   return (
-    <div className="mt-[34px]">
+    <div className="mt-6 md:mt-[34px]">
       <p
         id={labelId}
         className="pb-2.5 text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase"
@@ -86,27 +86,27 @@ const EmptyDocumentState: FC<Properties> = ({ editor }) => {
       <div
         role="group"
         aria-labelledby={labelId}
-        className="grid grid-cols-3 gap-2.5 pb-7"
+        className="grid grid-cols-1 gap-2.5 md:grid-cols-3 pb-7"
       >
         {DOCUMENT_TEMPLATES.map((template) => (
           <TemplateCard key={template.id} editor={editor} template={template} />
         ))}
       </div>
 
-      <div className="flex items-center gap-[11px] rounded-lg border bg-sidebar px-3.5 py-3">
+      <div className="flex flex-wrap items-center gap-[11px] rounded-lg border bg-sidebar px-3.5 py-3">
         <Icon
           name="users"
           strokeWidth={1.8}
           className="size-4 shrink-0 text-foreground-600"
         />
-        <p className="text-[12.5px] leading-normal text-foreground-600">
+        <p className="min-w-0 flex-[1_1_14rem] text-[12.5px] leading-normal text-foreground-600">
           You are the only one here. Invite someone and you will see their
           cursor as they type.
         </p>
         <Button
           type="button"
           aria-disabled="true"
-          className="ml-auto h-[30px] shrink-0 rounded-md px-3 text-[12.5px]"
+          className="ml-auto h-[30px] max-md:h-10 shrink-0 rounded-md px-3 text-[12.5px]"
         >
           Invite
         </Button>

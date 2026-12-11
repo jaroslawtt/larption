@@ -77,6 +77,7 @@ import {
   SheetTrigger,
   Spinner,
 } from "~/libs/components/ui/ui";
+import { DESKTOP_MEDIA_QUERY } from "~/libs/constants/constants";
 import { getDocumentPath } from "~/libs/helpers/helpers";
 
 // A connection that ended for good: the document is gone, trashed, the
@@ -127,7 +128,7 @@ type Properties = {
 const WIDTH_QUERIES = [
   { width: "full", query: "(min-width: 1280px)" },
   { width: "wide", query: "(min-width: 1024px)" },
-  { width: "narrow", query: "(min-width: 768px)" },
+  { width: "narrow", query: DESKTOP_MEDIA_QUERY },
 ] as const satisfies { width: ToolsWidth; query: string }[];
 
 const subscribeToWidth = (onChange: () => void): (() => void) => {
