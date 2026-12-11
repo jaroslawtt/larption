@@ -1,4 +1,4 @@
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { GENERIC_ERROR_MESSAGE } from "~/libs/packages/api/api";
 import { type ActionResult } from "~/libs/types/types";
 
@@ -60,6 +60,15 @@ const useOneChangeAtATime = (): OneChangeAtATime => {
     undefined,
   );
   const inFlight = useRef<null | Promise<void>>(null);
+
+  // A notice timer left running past unmount would set state on a component
+  // that is gone (and, in tests, after the environment's window is torn down).
+  useEffect(
+    () => () => {
+      clearTimeout(noticeTimer.current);
+    },
+    [],
+  );
 
   const toMessage = (text: string): OneChangeMessage => {
     messageCount.current += 1;
