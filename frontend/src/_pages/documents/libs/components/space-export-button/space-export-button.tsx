@@ -1,4 +1,5 @@
 "use client";
+import { DownloadIcon } from "lucide-react";
 import { type FC, useRef, useState } from "react";
 import { ExportDocumentsDialog } from "~/libs/components/components";
 import { Button } from "~/libs/components/ui/ui";
@@ -26,7 +27,11 @@ const SpaceExportButton: FC<Properties> = ({ space, className }) => {
           setIsOpen(true);
         }}
       >
-        Export…
+        <DownloadIcon
+          aria-hidden="true"
+          className="hidden size-3.5 max-md:block"
+        />
+        <span className="max-md:sr-only">Export…</span>
       </Button>
       <ExportDocumentsDialog
         isOpen={isOpen}

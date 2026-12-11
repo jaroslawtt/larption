@@ -311,7 +311,23 @@ only code that touches `session`). Another browser tab sees the choice on
 its next page load. The table is `table-fixed` and "Name" has no width,
 so it takes the room a hidden column leaves; the table's `min-width`
 keeps "Name" at 160px or more, and below that it scrolls sideways in its
-container (ADR-0012, «Уточнение 2026-10-21 (Columns)»). The name
+container (ADR-0012, «Уточнение 2026-10-21 (Columns)»). That holds from
+768px (`md`) only: the `min-width` is a CSS variable (`--table-min-width`)
+read by `md:min-w-(--table-min-width)`, and the columns' widths are `md:`
+classes. Below 768px the table is `w-full` with no minimum and shows
+"Name", "Edited" ("Deleted" on Trash, 110px) and the row's "…" (44px, a
+40×40 button) only; every other `th` and `td` (the selection checkbox,
+Owner, Access, Space, Versions, Created) has `max-md:hidden`, so it does
+not scroll sideways. A phone has no multi-row selection and no selection
+bar, and no Columns menu (nothing to choose). The "New document" row's
+link sits in one cell under "Name": a cell spanning every column would, with
+the other columns `display: none`, add empty columns that take "Name"'s
+room. The header is two rows below 768px: the heading, then the toolbar
+(`flex-wrap`), whose buttons (Export, Share, Import, Filter, the two halves
+of Sort, Card/Table view) show their icon only (the text is `max-md:sr-only`,
+so the accessible name is unchanged) and are 40×40; the search chip is
+`max-w-full` with the text cut by an ellipsis, and the pagination bar
+wraps. The name
 `shared-by`, from before "Owner", is unknown now: a cookie holding it
 reads as the default once, the rest of that choice included. `access` is
 a known name and `owner` kept its own: a cookie written before "Access"

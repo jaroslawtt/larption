@@ -186,3 +186,11 @@ which stands outside `AppFrame`). Buttons of the bar have a 40×40 touch area.
 column is `min-w-0 p-4 sm:p-10`. `pnpm e2e:mobile` (`docs/features/testing.md`)
 checks every screen at 390 and 320 px.
 
+Documents (ticket 02): below 768 px the header is two rows (the heading, then
+a wrapping toolbar of icon buttons, 40×40, accessible names unchanged), the
+table shows "Name", "Edited" and the row menu only (`max-md:hidden` on the
+other `th`/`td`; the table's `min-width` and the columns' widths apply from
+`md:` through a CSS variable and `md:w-[…]` classes, which a `style` could
+not do), the search chip is as wide as the row at most, and the empty state
+and pagination wrap. Cards, tiles and the recent strip were already fluid.
+

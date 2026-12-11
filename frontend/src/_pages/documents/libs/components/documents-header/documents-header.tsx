@@ -23,8 +23,10 @@ import { SpaceExportButton } from "../space-export-button/space-export-button";
 import { SpaceShareButton } from "../space-share-button/space-share-button";
 import { getSpacePath } from "~/libs/helpers/helpers";
 
+// Below 768 px the buttons of the toolbar show their icon only (the text
+// stays the accessible name) and have a 40×40 touch area.
 const TOOL_BUTTON_CLASS =
-  "h-[34px] gap-[7px] px-3 text-[13px] font-normal text-foreground-700";
+  "h-[34px] gap-[7px] px-3 text-[13px] font-normal text-foreground-700 max-md:h-10 max-md:min-w-10 max-md:justify-center max-md:gap-0 max-md:px-2.5";
 
 type Properties = {
   tab: DocumentsTab;
@@ -66,8 +68,8 @@ const DocumentsHeader: FC<Properties> = ({
   return (
     <DocumentsFilterProvider tab={tab} view={view} query={query}>
       <header className={view === "table" ? "pb-5" : "pb-[22px]"}>
-        <div className="flex items-end justify-between gap-4">
-          <div>
+        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-4">
+          <div className="min-w-0">
             {place?.folder != null && (
               <p className="pb-1 text-[12.5px] text-muted-foreground">
                 <Link
@@ -84,7 +86,7 @@ const DocumentsHeader: FC<Properties> = ({
             <h1
               id={DOCUMENTS_HEADING_ID}
               tabIndex={-1}
-              className="text-2xl font-semibold tracking-[-0.02em] outline-none"
+              className="text-2xl break-words font-semibold tracking-[-0.02em] outline-none"
             >
               {place === null
                 ? DOCUMENTS_TAB_TITLES[tab]
@@ -111,7 +113,7 @@ const DocumentsHeader: FC<Properties> = ({
               )}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 md:shrink-0">
             {place !== null && (
               <SpaceExportButton
                 space={place.space}
@@ -148,8 +150,12 @@ const DocumentsHeader: FC<Properties> = ({
               query={query}
               className={TOOL_BUTTON_CLASS}
             />
+            {/* Below 768 px the table has only "Name", "Edited" and the row
+            menu, so there is nothing to choose. */}
             {view === "table" && (
-              <DocumentsColumnsMenu tab={tab} className={TOOL_BUTTON_CLASS} />
+              <div className="max-md:hidden">
+                <DocumentsColumnsMenu tab={tab} className={TOOL_BUTTON_CLASS} />
+              </div>
             )}
             <DocumentsViewSwitch tab={tab} activeView={view} query={query} />
           </div>

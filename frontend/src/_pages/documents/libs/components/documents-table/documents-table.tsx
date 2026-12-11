@@ -3,7 +3,13 @@
 import { DocumentListScope, type DocumentListSortValue } from "@shared/index";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FC, useCallback, useMemo, useState } from "react";
+import {
+  type CSSProperties,
+  type FC,
+  useCallback,
+  useMemo,
+  useState,
+} from "react";
 import {
   DOCUMENTS_COLUMN_ICONS,
   DOCUMENTS_NAME_COLUMN_ICON,
@@ -66,6 +72,25 @@ const COLUMN_WIDTHS = {
 
 const NAME_MIN_WIDTH = 160;
 
+// The same widths as classes, from 768 px (`md`): a `style` width could not
+// be overridden below it, where the table is `w-full` with no minimum and
+// shows only "Name", "Edited" (110px) and the actions (44px). Written out
+// whole, because Tailwind reads class names from the source.
+const COLUMN_WIDTH_CLASSES = {
+  selection: "md:w-[29px]",
+  owner: "md:w-[190px]",
+  access: "md:w-[120px]",
+  space: "md:w-[150px]",
+  versions: "md:w-[90px]",
+  created: "md:w-[120px]",
+  edited: "w-[110px] md:w-[170px]",
+  deleted: "w-[110px] md:w-[200px]",
+  actions: "w-11 md:w-[52px]",
+} as const;
+
+// The columns of the table that are not shown below 768 px.
+const PHONE_HIDDEN_CLASS = "max-md:hidden";
+
 const HEAD_CLASS =
   "h-[38px] py-0 pr-0 pl-3.5 text-[11.5px] font-medium text-muted-foreground";
 
@@ -85,7 +110,7 @@ const HEAD_ICON_CLASS = "size-3.5 shrink-0 text-foreground-400";
 type PlainHeadProperties = {
   icon: IconName;
   label: string;
-  width: number;
+  widthClass: string;
   // The heading's content sits at the end of the cell, over right-aligned
   // numbers.
   isEnd?: boolean;
@@ -97,11 +122,14 @@ type PlainHeadProperties = {
 const PlainHead: FC<PlainHeadProperties> = ({
   icon,
   label,
-  width,
+  widthClass,
   isEnd = false,
 }) => {
   return (
-    <TableHead scope="col" style={{ width }} className={HEAD_CLASS}>
+    <TableHead
+      scope="col"
+      className={cn(HEAD_CLASS, PHONE_HIDDEN_CLASS, widthClass)}
+    >
       <span
         className={cn("flex items-center gap-[5px]", isEnd && "justify-end")}
       >
@@ -119,8 +147,10 @@ type SortableHeadProperties = {
   // The list's order.
   sort: DocumentListSortValue;
   onSort: (key: DocumentsSortKey) => void;
-  // In pixels; none for "Name", which takes the rest of the row.
-  width?: number;
+  // Classes of the width; none for "Name", which takes the rest of the row.
+  widthClass?: string;
+  // Hidden below 768 px: every sortable column but "Name" and "Edited".
+  isPhoneHidden?: boolean;
 };
 
 // A column heading that orders the list by its column (ADR-0012, decision
@@ -134,7 +164,8 @@ const SortableHead: FC<SortableHeadProperties> = ({
   label,
   sort,
   onSort,
-  width,
+  widthClass,
+  isPhoneHidden = false,
 }) => {
   const { key, direction } = DOCUMENTS_SORTS[sort];
   const isSorted = key === sortKey;
@@ -149,8 +180,12 @@ const SortableHead: FC<SortableHeadProperties> = ({
             : "descending"
           : undefined
       }
-      style={width === undefined ? undefined : { width }}
-      className={cn(HEAD_CLASS, isSorted && "text-foreground")}
+      className={cn(
+        HEAD_CLASS,
+        isPhoneHidden && PHONE_HIDDEN_CLASS,
+        widthClass,
+        isSorted && "text-foreground",
+      )}
     >
       <Button
         type="button"
@@ -373,15 +408,22 @@ const DocumentsTable: FC<Properties> = ({
       )}
       <Table
         aria-label={DOCUMENTS_TAB_TITLES[tab]}
-        style={{ minWidth: tableMinWidth }}
-        className="table-fixed"
+        style={
+          {
+            "--table-min-width": `${String(tableMinWidth)}px`,
+          } as CSSProperties
+        }
+        className="table-fixed md:min-w-(--table-min-width)"
       >
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead
               scope="col"
-              style={{ width: COLUMN_WIDTHS.selection }}
-              className={HEAD_CLASS}
+              className={cn(
+                HEAD_CLASS,
+                PHONE_HIDDEN_CLASS,
+                COLUMN_WIDTH_CLASSES.selection,
+              )}
             >
               <Checkbox
                 aria-label="Select all documents"
@@ -402,28 +444,28 @@ const DocumentsTable: FC<Properties> = ({
               <PlainHead
                 icon={DOCUMENTS_COLUMN_ICONS.owner}
                 label="Owner"
-                width={COLUMN_WIDTHS.owner}
+                widthClass={COLUMN_WIDTH_CLASSES.owner}
               />
             )}
             {columns.includes("access") && (
               <PlainHead
                 icon={DOCUMENTS_COLUMN_ICONS.access}
                 label="Access"
-                width={COLUMN_WIDTHS.access}
+                widthClass={COLUMN_WIDTH_CLASSES.access}
               />
             )}
             {columns.includes("space") && (
               <PlainHead
                 icon={DOCUMENTS_COLUMN_ICONS.space}
                 label="Space"
-                width={COLUMN_WIDTHS.space}
+                widthClass={COLUMN_WIDTH_CLASSES.space}
               />
             )}
             {columns.includes("versions") && (
               <PlainHead
                 icon={DOCUMENTS_COLUMN_ICONS.versions}
                 label="Versions"
-                width={COLUMN_WIDTHS.versions}
+                widthClass={COLUMN_WIDTH_CLASSES.versions}
                 isEnd
               />
             )}
@@ -434,7 +476,8 @@ const DocumentsTable: FC<Properties> = ({
                 label="Created"
                 sort={sort}
                 onSort={handleSort}
-                width={COLUMN_WIDTHS.created}
+                widthClass={COLUMN_WIDTH_CLASSES.created}
+                isPhoneHidden
               />
             )}
             {columns.includes("edited") && (
@@ -444,14 +487,17 @@ const DocumentsTable: FC<Properties> = ({
                 label={isTrash ? "Deleted" : "Last edited"}
                 sort={sort}
                 onSort={handleSort}
-                width={editedWidth}
+                widthClass={
+                  isTrash
+                    ? COLUMN_WIDTH_CLASSES.deleted
+                    : COLUMN_WIDTH_CLASSES.edited
+                }
               />
             )}
             {hasActions && (
               <TableHead
                 scope="col"
-                style={{ width: COLUMN_WIDTHS.actions }}
-                className={HEAD_CLASS}
+                className={cn(HEAD_CLASS, COLUMN_WIDTH_CLASSES.actions)}
               >
                 <span className="sr-only">Actions</span>
               </TableHead>
@@ -475,14 +521,16 @@ const DocumentsTable: FC<Properties> = ({
         {isNewDocumentShown && (
           <TableFooter className="border-t border-muted bg-transparent font-normal">
             <TableRow className="h-[40px] border-0">
-              <TableCell className="p-0" />
-              <TableCell
-                colSpan={1 + columns.length + (hasActions ? 1 : 0)}
-                className="p-0"
-              >
+              <TableCell className="p-0 max-md:hidden" />
+              {/* One cell under "Name", not one spanning every column: below
+              768 px the other columns are `display: none`, and a span wider
+              than the columns left would add empty columns that take
+              "Name"'s room in the fixed layout. The link overflows into
+              the empty cells beside it. */}
+              <TableCell className="p-0">
                 <Link
                   href={newDocumentPath}
-                  className="flex h-[40px] items-center gap-2.5 rounded-sm pr-3.5 pl-3.5 text-[13.5px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="flex h-[40px] items-center gap-2.5 rounded-sm whitespace-nowrap pr-3.5 pl-3.5 text-[13.5px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
                   <Icon
                     name="plus"

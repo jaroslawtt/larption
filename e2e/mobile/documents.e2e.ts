@@ -1,0 +1,331 @@
+import { expect, type Page, test } from "@playwright/test";
+import {
+  api,
+  createDocument,
+  expectInViewport,
+  expectNoSideScroll,
+  openContext,
+  shot,
+  signUp,
+  type User,
+} from "./support";
+
+// Ticket mobile-layout/02: the Documents screen on a phone. The header is two
+// rows (heading, then a toolbar of icons), the table shows "Name", "Edited"
+// and the row menu only, and nothing scrolls sideways at 390 or 320 px.
+
+test.describe.configure({ mode: "serial" });
+
+let user: User;
+let spaceId: string;
+let folderId: string;
+
+const TITLE_WORD = "Quarterly";
+
+test.beforeAll(async () => {
+  user = await signUp("Ada Documents");
+
+  for (let index = 1; index <= 12; index += 1) {
+    await createDocument(
+      user,
+      index === 1
+        ? `${TITLE_WORD} plan with a title that is much longer than a phone is wide`
+        : `${TITLE_WORD} note ${String(index)}`,
+    );
+  }
+
+  const space = (await (
+    await api("POST", "/spaces", user.token, { name: "Phone space" })
+  ).json()) as { id: string };
+
+  spaceId = space.id;
+  folderId = (
+    (await (
+      await api("POST", `/spaces/${spaceId}/folders`, user.token, {
+        name: "Phone folder",
+      })
+    ).json()) as { id: string }
+  ).id;
+
+  const inFolder = await createDocument(user, "Filed note");
+  const moved = await api("POST", "/documents/move", user.token, {
+    ids: [inFolder],
+    spaceId,
+    folderId,
+  });
+
+  expect(moved.ok).toBe(true);
+
+  const trashedId = await createDocument(user, "Thrown away");
+  const trashed = await api("POST", "/documents/trash", user.token, {
+    ids: [trashedId],
+  });
+
+  expect(trashed.ok).toBe(true);
+});
+
+const getMain = (page: Page) => page.getByRole("main");
+
+// The header's tools that stand on screen on a phone.
+const getTools = (page: Page, names: readonly (string | RegExp)[]) =>
+  names.map((name) =>
+    getMain(page)
+      .getByRole("button", { name })
+      .or(getMain(page).getByRole("link", { name }))
+      .first(),
+  );
+
+test("the card view fits: header in two rows, icon tools, tiles, recent strip", async ({
+  browser,
+}) => {
+  const { context, page } = await openContext(browser, user);
+
+  await page.goto("/");
+  await expect(getMain(page).getByRole("heading", { level: 1 })).toBeVisible();
+  await expectNoSideScroll(page, "/");
+
+  const tools = getTools(page, [
+    "Filter",
+    /^Sort by/u,
+    /^Order:/u,
+    "Card view",
+    "Table view",
+  ]);
+
+  await expectInViewport(page, tools, { minTouchSize: true });
+
+  // Two rows: the toolbar is under the heading, not beside it.
+  const heading = await getMain(page)
+    .getByRole("heading", { level: 1 })
+    .boundingBox();
+  const filter = await tools[0]?.boundingBox();
+
+  expect(filter?.y ?? 0).toBeGreaterThanOrEqual(
+    (heading?.y ?? 0) + (heading?.height ?? 0),
+  );
+
+  // The text is the accessible name, not drawn: the button is an icon's size.
+  const filterTool = getMain(page).getByRole("button", { name: "Filter" });
+
+  await expect(filterTool).toHaveAccessibleName("Filter");
+  expect((await filterTool.boundingBox())?.width ?? 999).toBeLessThanOrEqual(
+    48,
+  );
+  await shot(page, "documents-cards");
+
+  await context.close();
+});
+
+test("a tile's menu opens by a tap and its items are in the window", async ({
+  browser,
+}) => {
+  const { context, page } = await openContext(browser, user);
+
+  await page.goto("/");
+  const menu = getMain(page)
+    .getByRole("button", { name: /^More options for/u })
+    .first();
+
+  await menu.tap();
+  const items = page.getByRole("menuitem");
+
+  await expect(items.first()).toBeVisible();
+  const count = await items.count();
+
+  expect(count).toBeGreaterThan(0);
+  await expectInViewport(
+    page,
+    Array.from({ length: count }, (_, index) => items.nth(index)),
+  );
+  await shot(page, "documents-tile-menu");
+  await page.keyboard.press("Escape");
+
+  await context.close();
+});
+
+test("the table view shows Name, Edited and the row menu only", async ({
+  browser,
+}) => {
+  const { context, page } = await openContext(browser, user);
+
+  await page.goto("/?view=table");
+  const table = getMain(page).getByRole("table", { name: "All documents" });
+
+  await expect(table).toBeVisible();
+  await expectNoSideScroll(page, "/?view=table");
+
+  const headings = table.getByRole("columnheader");
+  const visible = await headings.evaluateAll((cells) =>
+    cells
+      .filter((cell) => cell.getBoundingClientRect().width > 0)
+      .map((cell) => cell.textContent.trim()),
+  );
+
+  expect(visible).toEqual(["Name", "Last edited", "Actions"]);
+  await expect(table.getByRole("columnheader", { name: "Owner" })).toBeHidden();
+  await expect(
+    table.getByRole("columnheader", { name: "Versions" }),
+  ).toBeHidden();
+  await expect(
+    getMain(page).getByRole("button", { name: /^Columns/u }),
+  ).toBeHidden();
+
+  // The table stays inside the screen, whole.
+  const box = await table.boundingBox();
+
+  expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+    page.viewportSize()?.width ?? 0,
+  );
+
+  // The row menu opens by a tap.
+  const rowMenu = table
+    .getByRole("button", { name: /^More options for/u })
+    .first();
+
+  await expectInViewport(page, [rowMenu], { minTouchSize: true });
+  await rowMenu.tap();
+  const items = page.getByRole("menuitem");
+
+  await expect(items.first()).toBeVisible();
+  const count = await items.count();
+
+  await expectInViewport(
+    page,
+    Array.from({ length: count }, (_, index) => items.nth(index)),
+  );
+  await shot(page, "documents-table-menu");
+  await page.keyboard.press("Escape");
+
+  // Pagination and the "New document" row are in the window too.
+  const newRow = table.getByRole("link", { name: "New document" });
+
+  await newRow.scrollIntoViewIfNeeded();
+  await expectInViewport(page, [newRow]);
+  await shot(page, "documents-table");
+
+  await context.close();
+});
+
+test("a search shows its chip; Clear search moves focus to Open navigation", async ({
+  browser,
+}) => {
+  const { context, page } = await openContext(browser, user);
+
+  await page.goto(`/?q=${TITLE_WORD}`);
+  const chip = getMain(page).getByTitle(`Search: ${TITLE_WORD}`);
+
+  await expect(chip).toBeVisible();
+  await expectNoSideScroll(page, "/?q=…");
+  await expectInViewport(
+    page,
+    [chip, ...getTools(page, ["Clear search", "Filter", /^Sort by/u])],
+    {},
+  );
+  await expectInViewport(page, getTools(page, ["Clear search", "Filter"]), {
+    minTouchSize: true,
+  });
+  await shot(page, "documents-search");
+
+  await getMain(page).getByRole("link", { name: "Clear search" }).tap();
+  await expect(page).not.toHaveURL(/q=/u);
+  await expect(
+    page.getByRole("button", { name: "Open navigation" }),
+  ).toBeFocused();
+
+  await context.close();
+});
+
+test("a long search fits in the window", async ({ browser }) => {
+  const { context, page } = await openContext(browser, user);
+
+  await page.goto(`/?q=${"nothingmatchesthis".repeat(6)}`);
+  await expect(
+    getMain(page).getByRole("heading", {
+      name: "No documents match your filters",
+    }),
+  ).toBeVisible();
+  await expectNoSideScroll(page, "/?q=long");
+  await expectInViewport(page, [
+    getMain(page).getByRole("link", { name: "Clear filters" }),
+  ]);
+  await shot(page, "documents-no-results");
+
+  await context.close();
+});
+
+test("Trash fits", async ({ browser }) => {
+  const { context, page } = await openContext(browser, user);
+
+  await page.goto("/?tab=trashed");
+  await expect(getMain(page).getByText("Thrown away")).toBeVisible();
+  await expectNoSideScroll(page, "/?tab=trashed");
+  await shot(page, "documents-trash");
+
+  await page.goto("/?tab=trashed&view=table");
+  await expect(getMain(page).getByText("Thrown away")).toBeVisible();
+  await expectNoSideScroll(page, "/?tab=trashed&view=table");
+  await shot(page, "documents-trash-table");
+
+  await context.close();
+});
+
+test("a new user's empty screen fits, its button inside the frame", async ({
+  browser,
+}) => {
+  const empty = await signUp("Grace Empty");
+  const { context, page } = await openContext(browser, empty);
+
+  await page.goto("/");
+  const button = getMain(page).getByRole("link", { name: "New document" });
+
+  await expect(button).toBeVisible();
+  await expectNoSideScroll(page, "/ (empty)");
+  await expectInViewport(page, [button]);
+
+  const frame = await getMain(page)
+    .locator("section[aria-labelledby]")
+    .boundingBox();
+  const inside = await button.boundingBox();
+
+  expect(inside?.x ?? -1).toBeGreaterThanOrEqual(frame?.x ?? 0);
+  expect((inside?.x ?? 0) + (inside?.width ?? 0)).toBeLessThanOrEqual(
+    (frame?.x ?? 0) + (frame?.width ?? 0),
+  );
+  await shot(page, "documents-empty");
+
+  await context.close();
+});
+
+test("a space with a folder: every tool, Share and Export included", async ({
+  browser,
+}) => {
+  const { context, page } = await openContext(browser, user);
+
+  await page.goto(`/?space=${spaceId}&folder=${folderId}&view=table`);
+  await expect(
+    getMain(page).getByRole("heading", { name: "Phone folder" }),
+  ).toBeVisible();
+  await expectNoSideScroll(page, "space folder");
+
+  const tools = getTools(page, [
+    /^Export/u,
+    "Share",
+    "Import…",
+    "Filter",
+    /^Sort by/u,
+    /^Order:/u,
+    "Card view",
+    "Table view",
+  ]);
+
+  await expectInViewport(page, tools, { minTouchSize: true });
+  await shot(page, "documents-space-table");
+
+  await page.goto(`/?space=${spaceId}&folder=${folderId}`);
+  await expectNoSideScroll(page, "space folder cards");
+  await expectInViewport(page, tools, { minTouchSize: true });
+  await shot(page, "documents-space-cards");
+
+  await context.close();
+});

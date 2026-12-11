@@ -36,7 +36,7 @@ const DocumentsSearchChip: FC<Properties> = ({ tab, view, query }) => {
   const label = `Search: ${q}`;
 
   return (
-    <div className="flex h-[34px] max-w-[240px] items-center gap-0.5 rounded-lg border border-border bg-muted pr-1 pl-3 text-[13px] text-foreground-700">
+    <div className="flex h-[34px] max-w-[240px] min-w-0 items-center gap-0.5 max-md:h-10 max-md:max-w-full rounded-lg border border-border bg-muted pr-1 pl-3 text-[13px] max-md:pr-0 text-foreground-700">
       <span title={label} className="truncate">
         {label}
       </span>
@@ -65,7 +65,7 @@ const DocumentsSearchChip: FC<Properties> = ({ tab, view, query }) => {
               ?.focus();
           }
         }}
-        className="flex size-6 shrink-0 items-center justify-center rounded-md text-foreground-600 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex size-6 shrink-0 max-md:size-10 items-center justify-center rounded-md text-foreground-600 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <XIcon aria-hidden="true" className="size-3.5" />
       </Link>
