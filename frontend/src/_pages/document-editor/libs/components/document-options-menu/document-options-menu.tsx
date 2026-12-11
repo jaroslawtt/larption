@@ -9,8 +9,10 @@ import { useRouter } from "next/navigation";
 import { type FC, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DOCUMENT_EXPORT_OPTIONS } from "../../constants/constants";
-import { startDocumentExport } from "../../helpers/helpers";
+import { isPhoneWidth, startDocumentExport } from "../../helpers/helpers";
+import { useDocumentCommentsContext } from "../document-comments-panel/document-comments-provider";
 import { useDocumentSave } from "../document-save-provider/document-save-provider";
+import { useVersionHistoryOpener } from "../document-version-history/version-history-opener";
 import { useDocumentPublication } from "../publish-to-web/document-publication-provider";
 import { Icon, MoveDocumentsDialog } from "~/libs/components/components";
 import {
@@ -42,7 +44,7 @@ import { documentsMoveAction } from "~/packages/spaces/spaces";
 
 // The member's and the draft's inert button keeps its old look; only the
 // owner's, while a request is out, fades.
-const TRIGGER_CLASS = "size-[30px] text-foreground-600";
+const TRIGGER_CLASS = "size-[30px] text-foreground-600 max-md:size-10";
 const PENDING_TRIGGER_CLASS = `${TRIGGER_CLASS} aria-disabled:cursor-not-allowed aria-disabled:opacity-50`;
 // An export option is a label over a hint: aligned to the top, with a
 // little more room than a one-line item.
@@ -131,7 +133,13 @@ const DisabledTrigger: FC = () => {
 // and the menu does not open.
 const DocumentOptionsMenu: FC<Properties> = ({ place }) => {
   const router = useRouter();
-  const { setState: setPublication } = useDocumentPublication();
+  const {
+    state: publicationState,
+    setState: setPublication,
+    setOpen: setPublicationOpen,
+  } = useDocumentPublication();
+  const historyOpener = useVersionHistoryOpener();
+  const comments = useDocumentCommentsContext();
   const { access, document, isArchived, setArchived, waitForSavedChanges } =
     useDocumentSave();
   const [isOpen, setIsOpen] = useState(false);
@@ -140,6 +148,13 @@ const DocumentOptionsMenu: FC<Properties> = ({ place }) => {
   // An export in flight, and the reason the last one was refused.
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  // The window is narrower than 768 px as the menu opens: the bar hides the
+  // globe, the history and the Comment buttons, and the menu carries them.
+  const [isPhone, setIsPhone] = useState(false);
+  // What the chosen phone item opens, run once the menu has closed and given
+  // focus back to this button (onCloseAutoFocus): the layer it opens then
+  // takes over a focus that is already here, and returns it here on closing.
+  const pendingAction = useRef<(() => void) | null>(null);
   const idPrefix = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   // The page is still open: a trash that ends after the user left must not
@@ -159,6 +174,19 @@ const DocumentOptionsMenu: FC<Properties> = ({ place }) => {
   }
 
   const isOwner = access === DocumentAccess.OWNER;
+  const isPublished =
+    publicationState.status === "ready" &&
+    publicationState.publication !== null;
+  const openCount = comments?.openCount ?? null;
+  // The name of the Comment button, so the item and the button read alike.
+  const commentsLabel =
+    openCount !== null && openCount > 0
+      ? `Comments, ${String(openCount)} open`
+      : "Comments";
+  const hasPhoneItems =
+    (isOwner && publicationState.status !== "off") ||
+    historyOpener.open !== null ||
+    comments !== null;
   const { id } = document;
   const path = getDocumentPath(id);
 
@@ -335,6 +363,13 @@ const DocumentOptionsMenu: FC<Properties> = ({ place }) => {
         onOpenChange={(open) => {
           // A menu left open by a refused export closes with its reason.
           setExportError(null);
+          // An item sets the action and then closes the menu, so only an
+          // opening forgets one: Escape or a click outside never set it.
+          if (open) {
+            pendingAction.current = null;
+          }
+
+          setIsPhone(open && isPhoneWidth());
           setIsOpen(open && !isPending);
         }}
       >
@@ -342,6 +377,7 @@ const DocumentOptionsMenu: FC<Properties> = ({ place }) => {
           <Button
             ref={triggerRef}
             type="button"
+            data-more-options-trigger=""
             variant="outline"
             size="icon"
             aria-label="More options"
@@ -351,7 +387,60 @@ const DocumentOptionsMenu: FC<Properties> = ({ place }) => {
             <Icon name="more" className="size-[15px]" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-72">
+        <DropdownMenuContent
+          align="end"
+          className="w-72"
+          onCloseAutoFocus={(event) => {
+            const action = pendingAction.current;
+
+            pendingAction.current = null;
+
+            if (action === null) {
+              return;
+            }
+
+            event.preventDefault();
+            triggerRef.current?.focus();
+            action();
+          }}
+        >
+          {isPhone && hasPhoneItems && (
+            <>
+              {isOwner && publicationState.status !== "off" && (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    pendingAction.current = () => {
+                      setPublicationOpen(true);
+                    };
+                  }}
+                >
+                  <Icon name="globe" className="size-4" />
+                  {isPublished ? "Published to the web" : "Publish to web"}
+                </DropdownMenuItem>
+              )}
+              {historyOpener.open !== null && (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    pendingAction.current = historyOpener.open;
+                  }}
+                >
+                  <Icon name="clock" className="size-4" />
+                  Version history
+                </DropdownMenuItem>
+              )}
+              {comments !== null && (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    pendingAction.current = comments.startThread;
+                  }}
+                >
+                  <Icon name="message" className="size-4" />
+                  {commentsLabel}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+            </>
+          )}
           {isOwner && place !== undefined && (
             <DropdownMenuItem
               onSelect={() => {

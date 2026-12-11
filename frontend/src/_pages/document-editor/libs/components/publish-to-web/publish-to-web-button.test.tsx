@@ -15,6 +15,7 @@ import {
   useDocumentPublication,
 } from "./document-publication-provider";
 import { PublishToWebButton } from "./publish-to-web-button";
+import { PHONE_MEDIA_QUERY } from "~/libs/constants/constants";
 import {
   documentPublicationGetAction,
   documentPublicationPublishAction,
@@ -926,7 +927,7 @@ describe("DocumentPublicationProvider: the read after mount", () => {
 describe("PublishToWebButton: opened from More options", () => {
   const stubWidth = (isPhone: boolean): void => {
     vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: isPhone && query.includes("max-width: 767px"),
+      matches: isPhone && query === PHONE_MEDIA_QUERY,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     }));

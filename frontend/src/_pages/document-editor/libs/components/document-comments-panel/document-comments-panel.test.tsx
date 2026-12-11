@@ -25,6 +25,7 @@ import {
   useDocumentCommentsContext,
   useRegisterCommentsEditor,
 } from "./document-comments-provider";
+import { PHONE_MEDIA_QUERY } from "~/libs/constants/constants";
 import {
   documentCommentDeleteAction,
   documentCommentEditAction,
@@ -1512,7 +1513,7 @@ describe("opened from More options (mobile-layout/03)", () => {
 
   const stubPhone = (): void => {
     vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query === "(max-width: 767px)",
+      matches: query === PHONE_MEDIA_QUERY,
       media: query,
       addEventListener: (): void => undefined,
       removeEventListener: (): void => undefined,

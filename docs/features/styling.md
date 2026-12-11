@@ -194,3 +194,14 @@ other `th`/`td`; the table's `min-width` and the columns' widths apply from
 not do), the search chip is as wide as the row at most, and the empty state
 and pagination wrap. Cards, tiles and the recent strip were already fluid.
 
+
+Editor top bar (ticket 03): below 768 px the bar is the menu button, the name,
+the save state as an icon, one avatar with "+N", Share as an icon and "More
+options" (40×40 each); publish to web, version history and comments are items
+of "More options" and give focus back to it. A save problem with buttons is a
+second row (the bar wraps, its right group is `max-md:contents`). What shows at
+which width is classes; `matchMedia(PHONE_MEDIA_QUERY)` only decides whether
+the menu carries the items and where focus goes. `PHONE_MEDIA_QUERY` and
+`DESKTOP_MEDIA_QUERY` (`libs/constants/constants.ts`: `(width < 48rem)`,
+`(width >= 48rem)`) are the exact complements of `md`, so classes and
+behaviour never disagree at a fractional width. See `editor.md`.

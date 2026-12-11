@@ -605,3 +605,9 @@ Migration `0011_cool_warstar` adds history and reservation tables, a durable UUI
 `documents.generation`, a separate monotonic history counter, and membership
 floors. The existing `documents.version` still counts room writes. This migration
 does not change the collaboration protocol or enable generation replacement.
+
+Below 768 px the history button of the editor's top bar is hidden and "Version
+history" is an item of "More options" (the mode registers its opener with
+`VersionHistoryOpenerProvider`); closing the mode, by any way that opened it,
+gives focus back to "More options". From 768 px the button and its focus
+return are as before.

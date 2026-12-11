@@ -49,5 +49,8 @@ auth screens, the phone bar, the drawer (Escape, tap outside, navigation,
 focus back on "Open navigation"), the editor's menu button and the 1280 px
 row; `documents.e2e.ts` (ticket 02) the Documents screen: cards, tile menu,
 table (two columns, row menu), search chip and "Clear search", Trash, the
-empty state and a space with a folder. Not part of CI, the gate or `pnpm test`; every later ticket of the epic
+empty state and a space with a folder; `editor-top-bar.e2e.ts` (ticket 03) the editor's
+top bar (owner, space, draft, reader, three people, Trash, a save problem as a
+second row, the offline bar, and the "More options" items with focus back on
+it). Not part of CI, the gate or `pnpm test`; every later ticket of the epic
 adds its screens.

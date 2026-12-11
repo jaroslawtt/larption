@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SaveStatus } from "./save-status";
 import { useDocumentSave } from "../document-save-provider/document-save-provider";
+import { SaveStatus } from "./save-status";
 
 vi.mock("../document-save-provider/document-save-provider", () => ({
   useDocumentSave: vi.fn(),

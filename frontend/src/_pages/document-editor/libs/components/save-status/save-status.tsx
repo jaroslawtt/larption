@@ -1,5 +1,6 @@
 "use client";
 import { DocumentAccess, type DocumentAccessValue } from "@shared/index";
+import { CheckIcon, CloudOffIcon, LoaderIcon } from "lucide-react";
 import { type FC, useEffect, useRef, useState } from "react";
 import { RESTORED_DOCUMENT_RELOAD_DELAY } from "../../constants/constants";
 import { isCollaborationFinal } from "../../helpers/helpers";
@@ -11,6 +12,7 @@ import {
 } from "../../types/types";
 import { useDocumentSave } from "../document-save-provider/document-save-provider";
 import { Button } from "~/libs/components/ui/ui";
+import { cn } from "~/libs/helpers/helpers";
 
 // The new document before it exists (ADR-0010, decision 6): idle shows
 // nothing, the Draft badge says it.
@@ -157,7 +159,13 @@ const ABANDONED_TEXT = {
   },
 } as const;
 
-const ACTION_CLASS = "h-[26px] px-2.5 text-[12px] text-foreground-700";
+// 40 px high on a phone: a touch target.
+const ACTION_CLASS =
+  "h-[26px] px-2.5 text-[12px] text-foreground-700 max-md:h-10";
+
+// Below 768 px a group of buttons (or a long message) is a second row of the
+// top bar, under its tools, which the bar's wrapping gives it.
+const SECOND_ROW_CLASS = "max-md:order-last max-md:basis-full max-md:flex-wrap";
 
 const isFinalStatus = (
   status: CollaborationStatus,
@@ -213,6 +221,32 @@ const useRecoveryAnnouncement = ({
   return announcement.text;
 };
 
+// The state as an icon below 768 px, hidden from a screen reader: the text
+// next to it is the name.
+const ProgressIcon: FC<{ icon: "busy" | "offline" | "saved" }> = ({ icon }) => {
+  switch (icon) {
+    case "saved": {
+      return <CheckIcon aria-hidden="true" className="size-4 md:hidden" />;
+    }
+    case "offline": {
+      return <CloudOffIcon aria-hidden="true" className="size-4 md:hidden" />;
+    }
+    case "busy": {
+      return (
+        <LoaderIcon
+          aria-hidden="true"
+          className="size-4 animate-spin motion-reduce:animate-none md:hidden"
+        />
+      );
+    }
+    default: {
+      const exhaustive: never = icon;
+
+      return exhaustive;
+    }
+  }
+};
+
 type StatusViewProperties = {
   // Progress to show, not announce.
   progress: string;
@@ -241,18 +275,43 @@ const StatusView: FC<StatusViewProperties> = ({
   // The page's own copy's choice is a group of its own: the abandoned
   // draft records' choice (AbandonedDraftCopy) can stand beside it.
   const hasCopyChoice = onSaveCopy !== null || onDiscard !== null;
+  // Progress, and the offline state that heals by itself, are an icon on a
+  // phone: its name and `title` are the text. Any other problem has a
+  // message, and mostly buttons, that need a row of their own.
+  const isInline = problem === "" || problem === COLLABORATION_LABEL.offline;
 
   return (
     <div
-      className="flex items-center gap-2"
+      className={cn("flex items-center gap-2", !isInline && SECOND_ROW_CLASS)}
       {...(hasCopyChoice
         ? { role: "group", "aria-label": OWN_COPY_GROUP_LABEL }
         : {})}
     >
       {/* One of the two is empty; the alert stays in the page either way. */}
       <span className="text-[12.5px] text-muted-foreground">
-        {progress}
-        <span role="alert">{problem}</span>
+        {progress !== "" && (
+          <span title={progress} className="inline-flex items-center gap-1.5">
+            <ProgressIcon
+              icon={progress === COLLABORATION_LABEL.saved ? "saved" : "busy"}
+            />
+            <span className="max-md:sr-only">{progress}</span>
+          </span>
+        )}
+        <span
+          role="alert"
+          {...(isInline && problem !== ""
+            ? { title: problem, className: "inline-flex items-center gap-1.5" }
+            : {})}
+        >
+          {isInline && problem !== "" ? (
+            <>
+              <ProgressIcon icon="offline" />
+              <span className="max-md:sr-only">{problem}</span>
+            </>
+          ) : (
+            problem
+          )}
+        </span>
       </span>
       <span role="status" className="sr-only">
         {announcement}
@@ -605,7 +664,7 @@ const AbandonedDraftCopy: FC = () => {
     <div
       role="group"
       aria-label={text.group}
-      className="flex items-center gap-2"
+      className={cn("flex items-center gap-2", SECOND_ROW_CLASS)}
     >
       {/* Both live regions stay in the page through the statuses, so each
           change is announced where it appears. */}

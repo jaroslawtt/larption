@@ -27,6 +27,7 @@ import {
   getDocumentVersionAuthor,
   getDocumentVersionTitle,
   getHistoryAddress,
+  handFocusToMoreOptions,
   type HistoryAddress,
   isCollaborationFinal,
   isDocumentVersionProtected,
@@ -53,6 +54,7 @@ import {
 } from "../document-version-skeleton/document-version-skeleton";
 import { DocumentVersionCheckpointDialog } from "./document-version-checkpoint-dialog";
 import { DocumentVersionDeleteDialog } from "./document-version-delete-dialog";
+import { useVersionHistoryOpener } from "./version-history-opener";
 import { Icon } from "~/libs/components/components";
 // The project's dialog parts; its centred DialogContent (overlay, max width)
 // is not used: the history mode fills the window (ticket
@@ -470,6 +472,27 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
     }
   });
 
+  // The "More options" menu opens the mode through the opener below 768 px,
+  // where the bar's button is hidden. The registration is this root's: the
+  // cleanup withdraws only it.
+  const { register } = useVersionHistoryOpener();
+
+  const openReference = useRef<() => void>(() => undefined);
+
+  useEffect(() => {
+    openReference.current = (): void => {
+      if (!isOpen) {
+        handleOpenChange(true);
+      }
+    };
+  });
+
+  useEffect(() => {
+    return register(() => {
+      openReference.current();
+    });
+  }, [register]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (
@@ -809,7 +832,7 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
           size="icon"
           aria-label="Version history"
           title={`Version history (${OPEN_SHORTCUT})`}
-          className="size-[30px] text-foreground-600"
+          className="hidden size-[30px] text-foreground-600 md:inline-flex"
         >
           <Icon name="clock" className="size-[15px]" />
         </Button>
@@ -823,6 +846,7 @@ const DocumentVersionHistoryRoot: FC<Properties> = ({
             event.preventDefault();
             focusStart();
           }}
+          onCloseAutoFocus={handFocusToMoreOptions}
           onEscapeKeyDown={(event) => {
             if (isRestoreLocked) {
               event.preventDefault();

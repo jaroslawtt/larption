@@ -2,6 +2,7 @@
 import {
   createContext,
   type FC,
+  useCallback,
   type ReactNode,
   useContext,
   useMemo,
@@ -14,16 +15,18 @@ type VersionHistoryOpener = {
   // mode to open: a draft, Trash, a connection that ended for good — the
   // same cases in which the button is not drawn.
   open: (() => void) | null;
-  // The mode registers its opener when it mounts and withdraws it when it
-  // goes (DocumentVersionHistory).
-  register: (open: (() => void) | null) => void;
+  // The mode registers its opener when it mounts. The returned function
+  // withdraws exactly that registration: it does nothing if another root
+  // registered since (Strict Mode's second mount, a remounted root), so a
+  // late cleanup never clears a newer opener.
+  register: (open: () => void) => () => void;
 };
 
 // Outside a provider (the offline pages, a component's own test) there is no
 // menu to open it from.
 const VersionHistoryOpenerContext = createContext<VersionHistoryOpener>({
   open: null,
-  register: () => undefined,
+  register: () => () => undefined,
 });
 
 // The mode's open state lives inside DocumentVersionHistory (its button, the
@@ -34,15 +37,18 @@ const VersionHistoryOpenerProvider: FC<{ children: ReactNode }> = ({
   children,
 }) => {
   const [open, setOpen] = useState<(() => void) | null>(null);
+  // Stable, so a root's registering effect does not run again for it.
+  const register = useCallback<VersionHistoryOpener["register"]>((mine) => {
+    // A function is stored, not called: the updater form is the wrapper.
+    setOpen(() => mine);
+
+    return (): void => {
+      setOpen((current) => (current === mine ? null : current));
+    };
+  }, []);
   const value = useMemo<VersionHistoryOpener>(
-    () => ({
-      open,
-      // A function is stored, not called: the updater form is the wrapper.
-      register: (next) => {
-        setOpen(() => next);
-      },
-    }),
-    [open],
+    () => ({ open, register }),
+    [open, register],
   );
 
   return (

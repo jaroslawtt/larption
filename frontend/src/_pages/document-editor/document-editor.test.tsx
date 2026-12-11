@@ -41,6 +41,7 @@ import {
 import { reloadPage } from "./libs/helpers/helpers";
 import { type CollaborationConnectionState } from "./libs/types/types";
 import NewDocumentRoute from "~/app/documents/new/page";
+import { PHONE_MEDIA_QUERY } from "~/libs/constants/constants";
 import { documentPublicationGetAction } from "~/packages/document-publications/document-publications";
 import {
   collaborationTicketAction,
@@ -4256,7 +4257,7 @@ describe("Sign out в другой вкладке (offline-resilience/04)", () =
 describe("верхняя полоса на телефоне (mobile-layout/03)", () => {
   const stubWidth = (isPhone: boolean): void => {
     vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: isPhone && query === "(max-width: 767px)",
+      matches: isPhone && query === PHONE_MEDIA_QUERY,
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
@@ -4393,5 +4394,112 @@ describe("верхняя полоса на телефоне (mobile-layout/03)",
         /(^|\s)hidden(\s|$)/u,
       );
     }
+  });
+
+  // The real menu: a phone item closes the menu, and what it opens starts
+  // once the menu has given focus back to "More options" (its
+  // onCloseAutoFocus), so closing the layer returns focus there.
+  const chooseItem = async (name: string | RegExp): Promise<void> => {
+    const menu = await openMenu();
+
+    fireEvent.click(within(menu).getByRole("menuitem", { name }));
+  };
+
+  it("Publish to web: поповер после закрытия меню, под ⋯; Escape возвращает фокус на ⋯", async () => {
+    stubWidth(true);
+    await renderStored();
+    await chooseItem("Publish to web");
+
+    const popover = await screen.findByRole("dialog", {
+      name: "Publish to web",
+    });
+
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    fireEvent.keyDown(popover, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(getMoreOptions()).toHaveFocus();
+  });
+
+  it("Version history из меню открывает режим; Escape возвращает фокус на ⋯", async () => {
+    stubWidth(true);
+    await renderStored();
+    await chooseItem("Version history");
+
+    const mode = await screen.findByRole("dialog", {
+      name: "Version history",
+    });
+
+    fireEvent.keyDown(mode, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(getMoreOptions()).toHaveFocus();
+  });
+
+  it("Comments из меню открывает панель-Sheet; Escape возвращает фокус на ⋯", async () => {
+    stubWidth(true);
+    await renderStored();
+    await chooseItem(/^Comments/u);
+
+    const sheet = await screen.findByRole("dialog", { name: "Comments" });
+
+    fireEvent.keyDown(sheet, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(getMoreOptions()).toHaveFocus();
+  });
+
+  it("Escape в меню ничего не открывает, и устаревшее действие не срабатывает позже", async () => {
+    stubWidth(true);
+    await renderStored();
+
+    const menu = await openMenu();
+
+    fireEvent.keyDown(menu, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // A second opening and an Escape: still nothing.
+    const again = await openMenu();
+
+    fireEvent.keyDown(again, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  // Safeguard of the desktop: the bar's own button opens the mode and Escape
+  // gives focus back to it, as before.
+  it("от 768 px кнопка истории в полосе возвращает себе фокус", async () => {
+    stubWidth(false);
+    await renderStored();
+
+    const button = within(screen.getByRole("banner")).getByRole("button", {
+      name: "Version history",
+    });
+
+    fireEvent.click(button);
+
+    const mode = await screen.findByRole("dialog", {
+      name: "Version history",
+    });
+
+    fireEvent.keyDown(mode, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(button).toHaveFocus();
   });
 });

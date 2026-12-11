@@ -30,6 +30,7 @@ import {
   useVersionHistoryOpener,
   VersionHistoryOpenerProvider,
 } from "./version-history-opener";
+import { PHONE_MEDIA_QUERY } from "~/libs/constants/constants";
 import {
   documentVersionCreateAction,
   documentVersionDeleteAction,
@@ -4118,7 +4119,7 @@ describe("DocumentVersionHistory", () => {
   describe("opened from More options (ticket mobile-layout/03)", () => {
     const stubPhone = (isPhone: boolean): void => {
       vi.stubGlobal("matchMedia", (query: string) => ({
-        matches: isPhone && query === "(max-width: 767px)",
+        matches: isPhone && query === PHONE_MEDIA_QUERY,
         media: query,
         addEventListener: (): void => undefined,
         removeEventListener: (): void => undefined,
