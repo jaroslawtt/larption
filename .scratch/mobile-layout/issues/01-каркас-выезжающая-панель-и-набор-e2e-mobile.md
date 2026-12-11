@@ -1,7 +1,7 @@
 # 01 — Каркас телефона: выезжающая боковая панель, верхняя полоса, общий опрос непрочитанных, ширина экранов входа, набор `e2e:mobile` (frontend, e2e)
 
 Type: task
-Status: open
+Status: done 2026-12-11T17:42Z
 PR: #344
 Blocked by: none
 Source: [спек mobile-layout](../spec.md), решения 1, 2, 3, 4, 5, 9, 10

@@ -1,7 +1,8 @@
 # 02 — Экран Documents на телефоне: шапка в две строки, иконки панели инструментов, таблица из двух колонок (frontend, e2e)
 
 Type: task
-Status: open
+Status: done 2026-12-11T17:42Z
+PR: #345
 Blocked by: 01
 Source: [спек mobile-layout](../spec.md), решения 1, 2, 8, 9, 10
 
