@@ -317,3 +317,7 @@ Below 768 px the globe is hidden and "Publish to web" is an item of the editor's
 closed, and Escape gives focus back to it (the popover's open state is the
 publication provider's). From 768 px the globe and its focus return to Share
 are as before.
+
+On a phone the guest page `/p/<token>` is `px-4 py-6 md:px-6 md:py-8`; its
+tables and code blocks scroll inside their own wrappers, the page never does
+(`pnpm e2e:mobile`, `styling.md` "Phone layout").

@@ -6,6 +6,7 @@ import {
   type Page,
   test,
 } from "@playwright/test";
+import { expectInViewport, expectNoSideScroll } from "../mobile/layout-checks";
 
 // Ticket google-sign-in/07: the Google epic (ADR-0026) through the real
 // screens, against the fake OpenID provider of ticket 02 (one address for the
@@ -313,6 +314,32 @@ test("a Google address that an account with a password has asks for its password
   await page.waitForURL(/\/sign-in\/link-google/);
   await expect(page.getByText(account.email).first()).toBeVisible();
   await shot(page, "04-link-google-screen");
+
+  // The same screen on a phone (epic mobile-layout, ticket 05): no sideways
+  // scroll and the form inside the window at 390 and at 320 px wide.
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 320, height: 640 },
+  ]) {
+    await page.setViewportSize(size);
+    await expectNoSideScroll(
+      page,
+      `/sign-in/link-google at ${String(size.width)}`,
+    );
+    await expectInViewport(page, [
+      page.getByLabel("Password", { exact: true }),
+      page.getByRole("button", { name: "Connect Google" }),
+      page.getByRole("button", { name: "Cancel" }),
+    ]);
+    await page.screenshot({
+      path: join(
+        SCREENSHOTS,
+        `04-link-google-screen-${String(size.width)}.png`,
+      ),
+    });
+  }
+
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   // Cancel: the cookie of the pending link is deleted, back to the form.
   expect(

@@ -65,7 +65,7 @@ const OfflineShellPage: FC = () => {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-3 p-6 text-center">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-3 p-4 text-center md:p-6">
       <h1 className="text-xl font-semibold">You&apos;re offline</h1>
       <p className="text-foreground-600 max-w-sm text-sm">
         This page needs a connection. Check your network and try again.

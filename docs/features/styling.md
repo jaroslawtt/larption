@@ -218,3 +218,35 @@ the menu carries the items and where focus goes. `PHONE_MEDIA_QUERY` and
 `DESKTOP_MEDIA_QUERY` (`libs/constants/constants.ts`: `(width < 48rem)`,
 `(width >= 48rem)`) are the exact complements of `md`, so classes and
 behaviour never disagree at a fractional width. See `editor.md`.
+
+Settings, offline and public screens (ticket 05): the Settings column is
+fluid (`min-w-0`, the cards' rows lay out by the card's own width with a
+container query), its table of contents `SettingsToc` is shown from 1100 px
+only, and the way between sections on a phone is the drawer. The crop-photo
+dialog is at most `100dvh - 2rem` high and scrolls inside itself on a short
+window, its grid column is `minmax(0, 1fr)` so a wide row cannot push the
+footer out of the window, the "Rotate 90°" row wraps, and its footer buttons
+are 40 px high below 768 px. The offline list, `/offline-shell`, the offline
+draft and the published page are `p-4 md:p-6` (the published page
+`px-4 py-6 md:px-6 md:py-8`); the guest page's tables and code scroll inside
+their own wrappers, as in the editor. The invitation, "unavailable" and error
+screens were `max-w-md px-4` already.
+
+Rules of the whole layout, in one place. The breakpoint is 768 px (`md`); the
+layout is classes, `matchMedia` is for behaviour. Below 768 px: the sidebar is
+a slide-in drawer opened from the phone bar (or the editor's top bar), the
+editor's secondary tools (publish to web, version history, comments) are items
+of "More options", the Documents table is two columns ("Name", "Edited") plus
+the row menu. What scrolls sideways inside itself: the formatting toolbar, the
+recent strip of Documents, tables and code of a document. The page itself
+never does. A main control has a touch area of at least 40×40 px. Dark theme
+is the same tokens: the phone bar, the menu button and the icons use no colour
+literals (`app/color-literals.test.ts`). `pnpm e2e:mobile` walks every screen
+of the app at 390×844 and 320×640 (`isMobile`, `hasTouch`): `screens.e2e.ts`
+visits sign-in, Documents, the drawer, the editor, Settings, the guest pages
+and the offline screens and asserts no sideways scroll, the main controls in
+the window and a screenshot in `e2e/mobile/results/`; the dark theme is
+checked at 390 on `/`, the drawer, the editor's menu and `/settings`. The two
+checks are in `e2e/mobile/layout-checks.ts`, which reads no environment, so
+other suites import them (`/sign-in/link-google` is a step of
+`pnpm e2e:google-sign-in`).

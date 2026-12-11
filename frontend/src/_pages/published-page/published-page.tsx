@@ -52,7 +52,7 @@ const PublishedPage: FC<Properties> = async ({ params }) => {
       : `Updated ${getDateLabel(new Date(page.updatedAt), now)}`;
 
   return (
-    <main className="mx-auto w-full max-w-[720px] px-6 py-8 print:max-w-none print:p-0">
+    <main className="mx-auto w-full max-w-[720px] px-4 py-6 md:px-6 md:py-8 print:max-w-none print:p-0">
       <article aria-label={page.title}>
         <StaticDocumentContent
           content={page.content}

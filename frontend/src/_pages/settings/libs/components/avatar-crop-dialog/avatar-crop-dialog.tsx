@@ -113,7 +113,7 @@ const AvatarCropDialog: FC<Properties> = ({
         }
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Crop photo</DialogTitle>
           <DialogDescription>
@@ -178,7 +178,7 @@ const AvatarCropDialog: FC<Properties> = ({
             }}
           />
         </div>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex gap-2">
             <Button
               type="button"
@@ -214,6 +214,7 @@ const AvatarCropDialog: FC<Properties> = ({
             type="button"
             variant="outline"
             aria-disabled={isSaving}
+            className="max-md:h-10"
             onClick={() => {
               if (!isSaving) {
                 onCancel();
@@ -225,6 +226,7 @@ const AvatarCropDialog: FC<Properties> = ({
           <Button
             type="button"
             aria-disabled={isSaving}
+            className="max-md:h-10"
             onClick={() => {
               if (!isSaving) {
                 onSave(crop);
