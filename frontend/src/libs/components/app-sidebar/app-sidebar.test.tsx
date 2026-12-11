@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { UnreadCountProvider } from "../notifications-bell/unread-count-provider";
 import { AppSidebar } from "./app-sidebar";
 import { readLastUser } from "~/libs/packages/local-copies/local-copies";
 
@@ -20,15 +21,17 @@ const renderSidebar = (
   search?: Parameters<typeof AppSidebar>[0]["search"],
 ): ReturnType<typeof render> => {
   return render(
-    <AppSidebar
-      userId={USER.id}
-      fullName={USER.fullName}
-      email={USER.email}
-      avatarVersion={null}
-      signOutAction={() => Promise.resolve()}
-      sessionUserAction={() => Promise.resolve({ status: "unavailable" })}
-      {...(search === undefined ? {} : { search })}
-    />,
+    <UnreadCountProvider userId={USER.id}>
+      <AppSidebar
+        userId={USER.id}
+        fullName={USER.fullName}
+        email={USER.email}
+        avatarVersion={null}
+        signOutAction={() => Promise.resolve()}
+        sessionUserAction={() => Promise.resolve({ status: "unavailable" })}
+        {...(search === undefined ? {} : { search })}
+      />
+    </UnreadCountProvider>,
   );
 };
 

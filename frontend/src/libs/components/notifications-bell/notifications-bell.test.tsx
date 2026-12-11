@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationsBell } from "./notifications-bell";
+import { UnreadCountProvider } from "./unread-count-provider";
 import { requestNotificationRefresh } from "~/libs/packages/notification-refresh/notification-refresh";
 import {
   notificationPreferencesGetAction,
@@ -110,7 +111,11 @@ const stubCount = (unreadCount: number): ReturnType<typeof vi.fn> => {
 const setCount = async (count: number): Promise<void> => {
   stubCount(count);
   await act(async () => {
-    render(<NotificationsBell userId={USER_ID} />);
+    render(
+      <UnreadCountProvider userId={USER_ID}>
+        <NotificationsBell />
+      </UnreadCountProvider>,
+    );
     await Promise.resolve();
   });
 };
@@ -186,7 +191,11 @@ describe("NotificationsBell: the count", () => {
   it("polls the route handler, not the backend, with the session's cookie", async () => {
     const fetchMock = stubCount(2);
 
-    render(<NotificationsBell userId={USER_ID} />);
+    render(
+      <UnreadCountProvider userId={USER_ID}>
+        <NotificationsBell />
+      </UnreadCountProvider>,
+    );
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
@@ -200,7 +209,11 @@ describe("NotificationsBell: the count", () => {
     vi.useFakeTimers();
     const fetchMock = stubCount(1);
 
-    render(<NotificationsBell userId={USER_ID} />);
+    render(
+      <UnreadCountProvider userId={USER_ID}>
+        <NotificationsBell />
+      </UnreadCountProvider>,
+    );
     await vi.advanceTimersByTimeAsync(0);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
@@ -212,7 +225,11 @@ describe("NotificationsBell: the count", () => {
     vi.useFakeTimers();
     const fetchMock = stubCount(1);
 
-    render(<NotificationsBell userId={USER_ID} />);
+    render(
+      <UnreadCountProvider userId={USER_ID}>
+        <NotificationsBell />
+      </UnreadCountProvider>,
+    );
     await vi.advanceTimersByTimeAsync(0);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
@@ -240,7 +257,11 @@ describe("NotificationsBell: the count", () => {
     );
 
     vi.stubGlobal("fetch", fetchMock);
-    render(<NotificationsBell userId={USER_ID} />);
+    render(
+      <UnreadCountProvider userId={USER_ID}>
+        <NotificationsBell />
+      </UnreadCountProvider>,
+    );
     await vi.advanceTimersByTimeAsync(0);
 
     expect(router.push).toHaveBeenCalledWith(
@@ -265,7 +286,11 @@ describe("NotificationsBell: the count", () => {
       .mockResolvedValue(Response.json({ unreadCount: 6 }));
 
     vi.stubGlobal("fetch", fetchMock);
-    render(<NotificationsBell userId={USER_ID} />);
+    render(
+      <UnreadCountProvider userId={USER_ID}>
+        <NotificationsBell />
+      </UnreadCountProvider>,
+    );
     await settle();
     expect(getBell()).toHaveAccessibleName("Notifications, 4 unread");
 
@@ -288,7 +313,11 @@ describe("NotificationsBell: the count", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    const view = render(<NotificationsBell userId={USER_ID} />);
+    const view = render(
+      <UnreadCountProvider userId={USER_ID}>
+        <NotificationsBell />
+      </UnreadCountProvider>,
+    );
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -311,7 +340,11 @@ describe("NotificationsBell: the count", () => {
       "fetch",
       vi.fn(() => pending.promise),
     );
-    render(<NotificationsBell userId={USER_ID} />);
+    render(
+      <UnreadCountProvider userId={USER_ID}>
+        <NotificationsBell />
+      </UnreadCountProvider>,
+    );
     expect(signOutListener.current).not.toBeNull();
 
     act(() => {
@@ -423,7 +456,11 @@ describe("NotificationsBell: the popover", () => {
       .mockReturnValueOnce(poll.promise);
 
     vi.stubGlobal("fetch", fetchMock);
-    render(<NotificationsBell userId={USER_ID} />);
+    render(
+      <UnreadCountProvider userId={USER_ID}>
+        <NotificationsBell />
+      </UnreadCountProvider>,
+    );
     await settle();
     expect(getBell()).toHaveAccessibleName("Notifications, 3 unread");
 
