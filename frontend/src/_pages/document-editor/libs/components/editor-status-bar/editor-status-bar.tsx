@@ -10,9 +10,9 @@ type Properties = {
 // every keystroke would drown out the typing.
 const EditorStatusBar: FC<Properties> = ({ wordCount, createdLabel }) => {
   return (
-    <footer className="flex h-9 shrink-0 items-center justify-between border-t border-muted px-5 text-[11.5px] text-muted-foreground">
-      <span>{`${wordCount} ${wordCount === 1 ? "word" : "words"}`}</span>
-      <span>{createdLabel}</span>
+    <footer className="flex h-9 shrink-0 items-center justify-between gap-3 border-t border-muted px-4 md:px-5 text-[11.5px] text-muted-foreground">
+      <span className="whitespace-nowrap">{`${wordCount} ${wordCount === 1 ? "word" : "words"}`}</span>
+      <span className="min-w-0 truncate whitespace-nowrap">{createdLabel}</span>
     </footer>
   );
 };

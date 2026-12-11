@@ -167,7 +167,16 @@ while the text under the caret is highlighted, named "Highlight: <colour>"
 then) and "Align left / center / right" (`aria-pressed` when every text
 block in the selection has that alignment, `null` counting as left; none
 when they differ; "Align left" unsets the attribute). The toolbar scrolls
-sideways when the window is narrower than its controls (about 850px).
+sideways when the window is narrower than its controls (about 850px). Below 768px
+the row stays one row and scrolls inside itself while the page does not
+(the only sideways scroll of the editor's interface; tables and code scroll
+inside their own wrapper as before): every control is at least 40×40 (the
+shared `TOOLBAR_TOOL_CLASS`, `max-md:h-10 max-md:min-w-10`), the row's
+padding is `px-2`, and it has no edge fade. On a phone the text column is
+`px-4 pt-6`, the document title is `text-3xl` (the version skeleton too),
+the empty document's template cards stand in one column, its invite hint
+wraps with "Invite" on its own row, and the status bar keeps the word count
+whole and cuts the creation date short. From 768px all of this is as before.
 `StaticDocumentContent` puts `style="text-align: …"` on aligned
 paragraphs and headings, as TextAlign does; a viewer sees both, read-only.
 

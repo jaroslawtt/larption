@@ -109,7 +109,7 @@ const DocumentVersionDocumentSkeleton: FC = () => {
       data-version-skeleton="document"
       className="flex min-w-0 flex-col gap-5"
     >
-      <span className="text-4xl leading-[normal]">
+      <span className="text-3xl leading-[normal] md:text-4xl">
         <Line className="w-7/12" />
       </span>
       {PARAGRAPHS.map((lines, index) => (

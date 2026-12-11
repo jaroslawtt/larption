@@ -195,6 +195,19 @@ not do), the search chip is as wide as the row at most, and the empty state
 and pagination wrap. Cards, tiles and the recent strip were already fluid.
 
 
+Editor body (ticket 04): below 768 px the formatting toolbar is still one row
+(`h-11`), `px-2`, with controls of 40×40 (`max-md:h-10 max-md:min-w-10` in
+`TOOLBAR_TOOL_CLASS`); it scrolls sideways inside itself, without a fade at
+its edge. The text column is `px-4 pt-6 pb-10` (`md:px-5 md:pt-11`), the
+`.document-content h1` and its version skeleton are `text-3xl` (`md:text-4xl`),
+the template cards are `grid-cols-1 md:grid-cols-3`, the invite hint is a
+wrapping row (its text has a `14rem` flex basis, so "Invite" drops to its own
+line when they do not fit) and the status bar is `px-4` with the creation date
+truncated. What scrolls sideways inside itself: the formatting toolbar, tables
+(`.tableWrapper`) and code blocks; never the page. The editor's `main` has
+`min-h-0`, so a tall document scrolls in its column and the status bar stays
+in the window. The offline document and draft share the same components.
+
 Editor top bar (ticket 03): below 768 px the bar is the menu button, the name,
 the save state as an icon, one avatar with "+N", Share as an icon and "More
 options" (40×40 each); publish to web, version history and comments are items

@@ -731,8 +731,8 @@ describe("DocumentEditorPage", () => {
       .getByRole("textbox", { name: "Document text" })
       .closest(".overflow-y-auto");
 
-    expect(column).toHaveClass("pt-11");
-    expect(column).not.toHaveClass("pt-14");
+    expect(column).toHaveClass("pt-6", "md:pt-11");
+    expect(column).not.toHaveClass("md:pt-14");
 
     expect(screen.getByText("71 words")).toBeVisible();
     // Без версии: она считает записи комнаты, а не чьи-то сохранения.
@@ -989,7 +989,8 @@ describe("NewDocumentEditorPage", () => {
 
     // Свои отступы макета: текст на 56px ниже панели, 10px под заголовком.
     expect(getColumn(textbox)).toHaveClass(
-      "pt-14",
+      "pt-6",
+      "md:pt-14",
       "[&_.document-content>h1]:mb-2.5",
     );
 

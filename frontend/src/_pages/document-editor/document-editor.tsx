@@ -198,7 +198,7 @@ const DocumentEditorPage: FC<Properties> = async ({ params }) => {
               </AppSidebar>
             }
           >
-            <main className="flex min-w-0 flex-1 flex-col">
+            <main className="flex min-h-0 min-w-0 flex-1 flex-col">
               <EditorTopBar
                 title={document.title}
                 isTrashed={isTrashed}
@@ -343,7 +343,7 @@ const NewDocumentEditorPage: FC<NewDocumentProperties> = async ({
               </AppSidebar>
             }
           >
-            <main className="flex min-w-0 flex-1 flex-col">
+            <main className="flex min-h-0 min-w-0 flex-1 flex-col">
               <EditorTopBar title={<DraftDocumentTitle />} />
               <NewDocumentWorkspace />
             </main>

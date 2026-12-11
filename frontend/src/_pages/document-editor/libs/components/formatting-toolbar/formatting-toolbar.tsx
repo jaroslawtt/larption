@@ -350,8 +350,8 @@ const FormattingToolbar: FC<Properties> = ({
         }
       }}
       className={cn(
-        "flex h-11 shrink-0 items-center gap-0.5 border-b border-muted px-5",
-        "overflow-x-auto overflow-y-hidden scroll-px-5 [scrollbar-width:thin] *:shrink-0",
+        "flex h-11 shrink-0 items-center gap-0.5 border-b border-muted px-2 md:px-5",
+        "overflow-x-auto overflow-y-hidden scroll-px-2 md:scroll-px-5 [scrollbar-width:thin] *:shrink-0",
         isInert && "[&_button]:text-foreground-400",
       )}
     >
