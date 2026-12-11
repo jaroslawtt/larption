@@ -24,6 +24,9 @@ const PRESENCE_AVATAR_CLASS = {
   indigo: "bg-presence-indigo",
 } satisfies Record<PresenceColor, string>;
 
+const COUNTER_CLASS =
+  "relative flex size-[26px] items-center justify-center rounded-full bg-muted text-[10.5px] font-medium text-foreground-600 ring-2 ring-background";
+
 const toKey = (users: readonly CollaborationUser[]): string => {
   return JSON.stringify(users);
 };
@@ -75,6 +78,8 @@ const CollaboratorPresence: FC = () => {
   const visible =
     users.length > MAX_AVATARS ? users.slice(0, MAX_AVATARS - 1) : users;
   const hidden = users.slice(visible.length);
+  // Everyone but the user: the phone counter's "+N".
+  const others = users.slice(1);
 
   return (
     <ul
@@ -83,11 +88,17 @@ const CollaboratorPresence: FC = () => {
       aria-label="People in this document"
       className="flex shrink-0 items-center -space-x-[3px]"
     >
-      {visible.map(({ avatarVersion, id, name, color }) => {
+      {visible.map(({ avatarVersion, id, name, color }, index) => {
         const label = id === user.id ? `${name} (you)` : name;
 
         return (
-          <li key={id} title={label} className="flex">
+          // Below 768 px only the first avatar (the user's own) is drawn;
+          // the others are folded into the phone counter below.
+          <li
+            key={id}
+            title={label}
+            className={cn("flex", index > 0 && "max-md:hidden")}
+          >
             <Avatar className="size-[26px] ring-2 ring-background after:hidden">
               {avatarVersion !== null && (
                 <AvatarImage
@@ -110,10 +121,23 @@ const CollaboratorPresence: FC = () => {
           </li>
         );
       })}
+      {users.length > 1 && (
+        <li
+          data-presence-count="phone"
+          title={others.map(({ name }) => name).join(", ")}
+          className={`${COUNTER_CLASS} md:hidden`}
+        >
+          <span aria-hidden="true">+{others.length}</span>
+          <span className="sr-only">
+            {`and ${String(others.length)} more: ${others.map(({ name }) => name).join(", ")}`}
+          </span>
+        </li>
+      )}
       {hidden.length > 0 && (
         <li
+          data-presence-count="desktop"
           title={hidden.map(({ name }) => name).join(", ")}
-          className="relative flex size-[26px] items-center justify-center rounded-full bg-muted text-[10.5px] font-medium text-foreground-600 ring-2 ring-background"
+          className={`${COUNTER_CLASS} max-md:hidden`}
         >
           <span aria-hidden="true">+{hidden.length}</span>
           <span className="sr-only">

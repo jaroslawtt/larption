@@ -1,5 +1,6 @@
 "use client";
 import { type FC, useEffect, useState, useSyncExternalStore } from "react";
+import { handFocusToMoreOptions } from "../../helpers/helpers";
 import { CommentField } from "./comment-field";
 import { CommentThreadCard, PANEL_HEADING_ID } from "./comment-thread-card";
 import {
@@ -424,6 +425,7 @@ const DocumentCommentsPanel: FC = () => {
       <SheetContent
         aria-labelledby={PANEL_HEADING_ID}
         className="w-full gap-0 p-0 sm:max-w-[420px]"
+        onCloseAutoFocus={handFocusToMoreOptions}
       >
         <CommentsPanelContent comments={comments} isSheet />
       </SheetContent>

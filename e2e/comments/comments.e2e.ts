@@ -422,7 +422,9 @@ test("two clients: a thread appears live, follows the text, detaches, resolves, 
 
   await narrow.page.goto(documentUrl);
   await expect(editorOf(narrow.page)).toContainText("alpha");
-  await narrow.page.getByRole("button", { name: /^Comments/ }).click();
+  // Below 768 px the bar's Comment button is hidden: the menu's item opens it.
+  await narrow.page.getByRole("button", { name: "More options" }).click();
+  await narrow.page.getByRole("menuitem", { name: /^Comments/ }).click();
 
   const narrowSheet = narrow.page.getByRole("dialog", { name: "Comments" });
 

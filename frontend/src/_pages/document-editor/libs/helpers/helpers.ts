@@ -46,6 +46,11 @@ export {
   getShareBesideGlobe,
   handGlobeFocusToShare,
 } from "./hand-globe-focus-to-share.helper";
+export {
+  handFocusToMoreOptions,
+  isPhoneWidth,
+  MORE_OPTIONS_SELECTOR,
+} from "./hand-focus-to-more-options.helper";
 export { readDocumentPublication } from "./read-document-publication.helper";
 export { reloadPage } from "./reload-page.helper";
 export { runInsertItem } from "./run-insert-item.helper";

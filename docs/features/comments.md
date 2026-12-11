@@ -343,3 +343,8 @@ comment from <name>" when a room notice brings another user's thread this
 page did not hold (`useDocumentComments`' `onForeignThread`: not one's own,
 not what a full read brought in, not a repeat). The restore dialog says
 "Comments on text that changes will be shown as detached."
+
+Below 768 px the Comment button of the editor's top bar is hidden and
+"Comments" (with the open count) is an item of "More options" that calls
+`startThread()` as the button does; closing the panel's sheet gives focus back
+to "More options".

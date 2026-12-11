@@ -6,6 +6,7 @@ import { CollaboratorPresence } from "../collaborator-presence/collaborator-pres
 import { DocumentCommentsButton } from "../document-comments-panel/document-comments-button";
 import { DocumentOptionsMenu } from "../document-options-menu/document-options-menu";
 import { DocumentVersionHistory } from "../document-version-history/document-version-history";
+import { VersionHistoryOpenerProvider } from "../document-version-history/version-history-opener";
 import { DraftBadge } from "../draft-badge/draft-badge";
 import { PublishToWebButton } from "../publish-to-web/publish-to-web-button";
 import { SaveStatus } from "../save-status/save-status";
@@ -59,100 +60,110 @@ const EditorTopBar: FC<Properties> = ({
   const BreadcrumbLink = isOffline ? "a" : Link;
 
   return (
-    <header className="flex h-[52px] shrink-0 items-center justify-between gap-4 border-b px-3 md:px-5">
-      {/* min-w-10: on a narrow phone the right group (ticket 03 shrinks it)
-          leaves this one no room, and the menu button must stay uncovered. */}
-      <div className="flex min-w-10 items-center gap-2">
-        {/* The offline bar stands outside AppFrame: no navigation there
+    <VersionHistoryOpenerProvider>
+      {/* Below 768 px the bar wraps: a problem of the save status is a second
+        row (`max-md:order-last max-md:basis-full`). The right group is
+        `contents` there, so its items are the bar's own. */}
+      <header className="flex min-h-[52px] shrink-0 items-center justify-between gap-2 border-b px-3 max-md:flex-wrap md:h-[52px] md:gap-4 md:px-5">
+        {/* min-w-10: the menu button must stay uncovered; the name takes what
+          is left on a phone. */}
+        <div className="flex min-w-10 items-center gap-2 max-md:min-w-0 max-md:flex-1">
+          {/* The offline bar stands outside AppFrame: no navigation there
             (ADR-0023), and no provider to open one. */}
-        {!isOffline && <OpenNavigationButton />}
-        <nav aria-label="Breadcrumb" className="min-w-0">
-          <ol className="flex min-w-0 items-center gap-2">
-            <li className="shrink-0">
-              <BreadcrumbLink
-                href={AppRoute.ROOT}
-                className="rounded-sm text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                Documents
-              </BreadcrumbLink>
-            </li>
-            {space !== null && (
-              <li className="flex min-w-0 shrink items-center gap-2">
+          {!isOffline && <OpenNavigationButton />}
+          <nav aria-label="Breadcrumb" className="min-w-0">
+            <ol className="flex min-w-0 items-center gap-2">
+              <li className="shrink-0 max-md:hidden">
+                <BreadcrumbLink
+                  href={AppRoute.ROOT}
+                  className="rounded-sm text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  Documents
+                </BreadcrumbLink>
+              </li>
+              {space !== null && (
+                <li className="flex min-w-0 shrink items-center gap-2 max-md:hidden">
+                  <span
+                    aria-hidden="true"
+                    className="text-[13px] text-foreground-300"
+                  >
+                    /
+                  </span>
+                  <BreadcrumbLink
+                    href={getSpacePath(space.id)}
+                    className="truncate rounded-sm text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                  >
+                    {space.name}
+                  </BreadcrumbLink>
+                </li>
+              )}
+              {space?.folder != null && (
+                <li className="flex min-w-0 shrink items-center gap-2 max-md:hidden">
+                  <span
+                    aria-hidden="true"
+                    className="text-[13px] text-foreground-300"
+                  >
+                    /
+                  </span>
+                  <BreadcrumbLink
+                    href={getSpacePath(space.id, space.folder.id)}
+                    className="truncate rounded-sm text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                  >
+                    {space.folder.name}
+                  </BreadcrumbLink>
+                </li>
+              )}
+              <li className="flex min-w-0 items-center gap-2">
                 <span
                   aria-hidden="true"
-                  className="text-[13px] text-foreground-300"
+                  className="text-[13px] text-foreground-300 max-md:hidden"
                 >
                   /
                 </span>
-                <BreadcrumbLink
-                  href={getSpacePath(space.id)}
-                  className="truncate rounded-sm text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-                >
-                  {space.name}
-                </BreadcrumbLink>
-              </li>
-            )}
-            {space?.folder != null && (
-              <li className="flex min-w-0 shrink items-center gap-2">
                 <span
-                  aria-hidden="true"
-                  className="text-[13px] text-foreground-300"
+                  aria-current="page"
+                  className="truncate text-[13.5px] font-medium"
                 >
-                  /
+                  {title}
                 </span>
-                <BreadcrumbLink
-                  href={getSpacePath(space.id, space.folder.id)}
-                  className="truncate rounded-sm text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-                >
-                  {space.folder.name}
-                </BreadcrumbLink>
               </li>
-            )}
-            <li className="flex min-w-0 items-center gap-2">
-              <span
-                aria-hidden="true"
-                className="text-[13px] text-foreground-300"
-              >
-                /
-              </span>
-              <span
-                aria-current="page"
-                className="truncate text-[13.5px] font-medium"
-              >
-                {title}
-              </span>
-            </li>
-          </ol>
-        </nav>
-        <DraftBadge />
-        <ArchivedBadge />
-      </div>
+            </ol>
+          </nav>
+          <DraftBadge />
+          <ArchivedBadge />
+        </div>
 
-      {!isTrashed && isOffline && (
-        <div className="flex shrink-0 items-center gap-2.5">
-          <SaveStatus />
-          <ViewOnlyBadge />
-          <span
-            className="text-[12.5px] text-muted-foreground"
-            title="Sharing, version history, comments and the options menu need a connection."
-          >
-            Sharing and comments need a connection
-          </span>
-        </div>
-      )}
-      {!isTrashed && !isOffline && (
-        <div className="flex shrink-0 items-center gap-2.5">
-          <SaveStatus />
-          <ViewOnlyBadge />
-          <CollaboratorPresence />
-          <PublishToWebButton />
-          <ShareDialog />
-          <DocumentVersionHistory title={title} />
-          <DocumentCommentsButton />
-          <DocumentOptionsMenu place={place} />
-        </div>
-      )}
-    </header>
+        {!isTrashed && isOffline && (
+          <div className="flex items-center gap-2.5 max-md:contents md:shrink-0">
+            <SaveStatus />
+            <ViewOnlyBadge />
+            {/* Below 768 px the short "Offline" stands for the whole sentence,
+              which stays the title; its name starts with the visible word. */}
+            <span
+              className="shrink-0 text-[12.5px] text-muted-foreground"
+              title="Sharing, version history, comments and the options menu need a connection."
+            >
+              <span className="md:hidden">Offline</span>
+              <span className="hidden md:inline">
+                Sharing and comments need a connection
+              </span>
+            </span>
+          </div>
+        )}
+        {!isTrashed && !isOffline && (
+          <div className="flex items-center gap-2.5 max-md:contents md:shrink-0">
+            <SaveStatus />
+            <ViewOnlyBadge />
+            <CollaboratorPresence />
+            <PublishToWebButton />
+            <ShareDialog />
+            <DocumentVersionHistory title={title} />
+            <DocumentCommentsButton />
+            <DocumentOptionsMenu place={place} />
+          </div>
+        )}
+      </header>
+    </VersionHistoryOpenerProvider>
   );
 };
 

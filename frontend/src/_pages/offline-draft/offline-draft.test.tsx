@@ -132,6 +132,27 @@ describe("OfflineDraft", () => {
   // A new document from the user's own space screen with no network
   // (ADR-0020): the place in the address goes into the waiting copy, so
   // the Offline screen's tile can bring the draft back into that place.
+  // Ticket mobile-layout/03, decision 4: no menu button and no bell outside
+  // AppFrame; below 768 px the note is the short "Offline" with a full title.
+  it("has no Open navigation and no bell; the note is a short Offline with the full title", async () => {
+    await seedSession();
+    render(<OfflineDraft />);
+    await findEditor();
+
+    expect(
+      screen.queryByRole("button", { name: "Open navigation" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /Notifications/u })).toBeNull();
+
+    const short = screen.getByText("Offline", { selector: "span" });
+
+    expect(short.className).toContain("md:hidden");
+    expect(short.closest("[title]")).toHaveAttribute(
+      "title",
+      "Sharing, version history, comments and the options menu need a connection.",
+    );
+  });
+
   it("keeps the address's space and folder in the waiting copy", async () => {
     const space = "22222222-2222-4222-8222-222222222222";
     const folder = "33333333-3333-4333-8333-333333333333";

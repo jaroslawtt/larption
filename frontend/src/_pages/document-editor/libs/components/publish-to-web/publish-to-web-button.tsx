@@ -1,8 +1,19 @@
 "use client";
 import { DocumentAccess, type DocumentPublicationDto } from "@shared/index";
-import { type FC, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type FC,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   getShareBesideGlobe,
+  handFocusToMoreOptions,
+  isPhoneWidth,
+  MORE_OPTIONS_SELECTOR,
   readDocumentPublication,
 } from "../../helpers/helpers";
 import { type RunOneChange, useOneChangeAtATime } from "../../hooks/hooks";
@@ -13,6 +24,7 @@ import { Icon } from "~/libs/components/components";
 import {
   Button,
   Popover,
+  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
   Tooltip,
@@ -56,8 +68,19 @@ type PopoverProperties = {
 // publication, and a refusal that came back while it was closed shows on
 // the next opening.
 const PublishToWebPopover: FC<PopoverProperties> = ({ documentId }) => {
-  const { state, setState } = useDocumentPublication();
-  const [isOpen, setIsOpen] = useState(false);
+  // The open state is the page's, not the globe's: below 768 px the globe is
+  // hidden and "More options" opens the popover through the provider.
+  const { state, setState, isOpen, setOpen } = useDocumentPublication();
+  // Below 768 px the popover stands under "More options", its own trigger
+  // being `display: none`: the anchor reads that button when Radix asks.
+  const moreOptions = useMemo(
+    () => ({
+      get current(): HTMLElement | null {
+        return document.querySelector<HTMLElement>(MORE_OPTIONS_SELECTOR);
+      },
+    }),
+    [],
+  );
   const [readSource, setReadSource] = useState<null | ReadSource>(null);
   // Counts the failed reads: each "Couldn't check…" is a new node in its
   // alert, so a second failure is read out again.
@@ -92,10 +115,6 @@ const PublishToWebPopover: FC<PopoverProperties> = ({ documentId }) => {
       content.current?.focus();
     }
   }, [isOffWhileOpen]);
-
-  if (state.status === "off" && !isOpen) {
-    return null;
-  }
 
   const runChange: RunOneChange = (operation) => {
     if (inFlight.current === null) {
@@ -156,6 +175,31 @@ const PublishToWebPopover: FC<PopoverProperties> = ({ documentId }) => {
 
     setState(result);
   };
+
+  // What opening and closing do, whoever asked (the globe, the menu, Escape):
+  // an opening reads the publication again, a closing drops a refusal the
+  // user has seen.
+  const onOpenedOrClosed = useEffectEvent((open: boolean): void => {
+    if (open) {
+      void refresh("open");
+    } else if (inFlight.current === null) {
+      // The user has seen the refusal; one that comes back after the
+      // popover closed waits for the next opening.
+      clearError();
+    }
+  });
+
+  // After the commit that opened or closed it, as a task of its own: the
+  // read starts state updates, which an effect body does not make directly.
+  useEffect(() => {
+    queueMicrotask(() => {
+      onOpenedOrClosed(isOpen);
+    });
+  }, [isOpen]);
+
+  if (state.status === "off" && !isOpen) {
+    return null;
+  }
 
   const getBody = (): ReactNode => {
     switch (state.status) {
@@ -247,15 +291,7 @@ const PublishToWebPopover: FC<PopoverProperties> = ({ documentId }) => {
           focusAfterClose.current = getShareBesideGlobe(trigger.current);
         }
 
-        setIsOpen(next);
-
-        if (next) {
-          void refresh("open");
-        } else if (inFlight.current === null) {
-          // The user has seen the refusal; one that comes back after the
-          // popover closed waits for the next opening.
-          clearError();
-        }
+        setOpen(next);
       }}
     >
       <TooltipProvider delayDuration={300}>
@@ -270,7 +306,7 @@ const PublishToWebPopover: FC<PopoverProperties> = ({ documentId }) => {
                 aria-label={text.label}
                 data-published={isPublished}
                 data-publish-to-web-trigger=""
-                className="relative size-[30px] text-foreground-600"
+                className="relative hidden size-[30px] text-foreground-600 md:inline-flex"
               >
                 <Icon
                   name="globe"
@@ -291,12 +327,20 @@ const PublishToWebPopover: FC<PopoverProperties> = ({ documentId }) => {
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
+      {isOpen && isPhoneWidth() && <PopoverAnchor virtualRef={moreOptions} />}
       <PopoverContent
         align="end"
         aria-label="Publish to web"
-        className="w-[360px] max-w-[calc(100vw-2rem)] gap-3 p-4 text-[13px]"
+        collisionPadding={12}
+        className="w-[360px] max-w-[calc(100vw-1.5rem)] gap-3 p-4 text-[13px]"
         ref={content}
         onCloseAutoFocus={(event) => {
+          if (handFocusToMoreOptions(event)) {
+            focusAfterClose.current = null;
+
+            return;
+          }
+
           const share = focusAfterClose.current;
 
           focusAfterClose.current = null;

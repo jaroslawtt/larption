@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppSidebar } from "../app-sidebar/app-sidebar";
 import { AppFrame } from "./app-frame";
 import { OpenNavigationButton } from "./open-navigation-button";
+import { DESKTOP_MEDIA_QUERY } from "~/libs/constants/constants";
 
 const navigation = vi.hoisted(() => ({
   pathname: "/",
@@ -211,7 +212,7 @@ describe("AppFrame: the slide-in navigation", () => {
     render(frame("Documents"));
     openDrawer();
 
-    expect(media.queries).toContain("(min-width: 768px)");
+    expect(media.queries).toContain(DESKTOP_MEDIA_QUERY);
 
     act(() => {
       for (const listener of media.listeners) {

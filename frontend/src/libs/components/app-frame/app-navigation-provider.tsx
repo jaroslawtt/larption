@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { DESKTOP_MEDIA_QUERY } from "~/libs/constants/constants";
 
 type AppNavigationState = {
   // The slide-in sidebar (below 768 px) is open.
@@ -29,7 +30,7 @@ type AppNavigationState = {
 };
 
 // The window width from which the sidebar stands in the row (Tailwind `md`).
-const ROW_MEDIA_QUERY = "(min-width: 768px)";
+const ROW_MEDIA_QUERY = DESKTOP_MEDIA_QUERY;
 
 const AppNavigationContext = createContext<AppNavigationState | null>(null);
 

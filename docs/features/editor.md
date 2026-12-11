@@ -371,3 +371,32 @@ restores (`DocumentVersionService`) and the local copies of the editor
 new one is a strict superset (the content is still checked by the schema); the
 ticket and the room's upgrade keep strict equality (4426, an older open
 client reloads).
+
+#### The top bar on a phone (mobile-layout/03)
+
+Below 768 px (`PHONE_MEDIA_QUERY` in `libs/constants/constants.ts`, the exact
+complement of Tailwind's `md`, `width >= 48rem`) the editor's `EditorTopBar`
+holds "Open navigation", the document's name (cut short; "Documents / Space /
+Folder" are `max-md:hidden`, the navigation is the drawer), the save state as
+an icon, one presence avatar with "+N", Share as an icon and "More options".
+The bar wraps (`min-h-[52px]`, `max-md:flex-wrap`) and its right group is
+`max-md:contents`, so a save problem with buttons (`SECOND_ROW_CLASS`) is a
+second row. The globe, the history button and the Comment button are `hidden
+md:inline-flex`: the first frame is right with no script. Their items stand in
+"More options" ("Publish to web" or "Published to the web" for the owner while
+publishing is on, "Version history" for a stored document, "Comments" with the
+open count), drawn when `matchMedia(PHONE_MEDIA_QUERY)` is true as the menu
+opens; an item sets a pending action, and the menu runs it in its
+`onCloseAutoFocus`, once focus is back on "More options" (Escape or a click
+outside runs nothing). Publish's open state is `DocumentPublicationProvider`'s
+(`isOpen`, `setOpen`); the history mode registers its opener with
+`VersionHistoryOpenerProvider` (the top bar draws it), which withdraws only
+its own registration; the comments item calls `startThread()` like the button.
+`handFocusToMoreOptions` (the `onCloseAutoFocus` of the popover, the history
+dialog and the comments sheet) gives focus to `[data-more-options-trigger]`
+when the window is below 768 px as the layer closes; from 768 px nothing
+changes. The popover stands under "More options" below 768 px (a
+`PopoverAnchor` on it) and is at most `100vw - 1.5rem` wide. Presence draws two
+counters (`data-presence-count="phone"` with everyone but you, `"desktop"`
+with the old "+N"), each with its own screen-reader caption. "View only" and
+Share are icons whose names stay; the buttons of the bar are 40×40.

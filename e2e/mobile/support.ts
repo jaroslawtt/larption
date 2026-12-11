@@ -106,9 +106,13 @@ const createDocument = async (
 const openContext = async (
   browser: Browser,
   user: User | null,
-  options: { desktop?: { width: number; height: number } } = {},
+  options: {
+    desktop?: { width: number; height: number };
+    // The offline screens need the worker; the project blocks it otherwise.
+    serviceWorkers?: "allow" | "block";
+  } = {},
 ): Promise<{ context: BrowserContext; page: Page }> => {
-  const { desktop } = options;
+  const { desktop, serviceWorkers } = options;
   const context = await browser.newContext(
     desktop === undefined
       ? {
@@ -120,8 +124,13 @@ const openContext = async (
           hasTouch: true,
           // The run's own certificate of the wss: relay (playwright.config.ts).
           ignoreHTTPSErrors: true,
+          ...(serviceWorkers === undefined ? {} : { serviceWorkers }),
         }
-      : { viewport: desktop, ignoreHTTPSErrors: true },
+      : {
+          viewport: desktop,
+          ignoreHTTPSErrors: true,
+          ...(serviceWorkers === undefined ? {} : { serviceWorkers }),
+        },
   );
 
   if (user !== null) {

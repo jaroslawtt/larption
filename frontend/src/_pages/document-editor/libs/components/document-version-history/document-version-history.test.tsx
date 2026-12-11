@@ -27,6 +27,11 @@ import {
 } from "../document-save-provider/document-save-provider";
 import { DocumentVersionHistory } from "./document-version-history";
 import {
+  useVersionHistoryOpener,
+  VersionHistoryOpenerProvider,
+} from "./version-history-opener";
+import { PHONE_MEDIA_QUERY } from "~/libs/constants/constants";
+import {
   documentVersionCreateAction,
   documentVersionDeleteAction,
   documentVersionGetAction,
@@ -4105,6 +4110,131 @@ describe("DocumentVersionHistory", () => {
 
       await within(panel).findByText("Old title");
       expect(inlineTools(panel)).toEqual(["compare", "show-changes"]);
+    });
+  });
+
+  // Ticket mobile-layout/03: below 768 px the bar's button is hidden and the
+  // "More options" menu opens the mode through the opener context; closing
+  // it gives focus back to "More options".
+  describe("opened from More options (ticket mobile-layout/03)", () => {
+    const stubPhone = (isPhone: boolean): void => {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: isPhone && query === PHONE_MEDIA_QUERY,
+        media: query,
+        addEventListener: (): void => undefined,
+        removeEventListener: (): void => undefined,
+      }));
+    };
+
+    const search = (): string => window.location.search;
+
+    // The menu's item: there only while the mode has registered an opener.
+    const MenuStandIn = (): React.JSX.Element => {
+      const { open } = useVersionHistoryOpener();
+
+      return (
+        <button
+          type="button"
+          aria-label="More options"
+          data-more-options-trigger=""
+          data-has-opener={String(open !== null)}
+          onClick={() => {
+            open?.();
+          }}
+        >
+          ...
+        </button>
+      );
+    };
+
+    const renderWithMenu = (): void => {
+      render(
+        <VersionHistoryOpenerProvider>
+          <DocumentVersionHistory title="Q3 plan" />
+          <MenuStandIn />
+        </VersionHistoryOpenerProvider>,
+      );
+    };
+
+    beforeEach(() => {
+      vi.mocked(documentVersionsListAction).mockResolvedValue(
+        listOf([AUTO, NAMED, BASELINE], null, true),
+      );
+    });
+
+    it("offers an opener for a stored document and none for a draft", async () => {
+      stubPhone(true);
+      mockSave("owner", { document: null });
+      renderWithMenu();
+      await flush();
+
+      expect(
+        screen.getByRole("button", { name: "More options" }),
+      ).toHaveAttribute("data-has-opener", "false");
+
+      cleanup();
+      mockSave("owner");
+      renderWithMenu();
+      await flush();
+
+      expect(
+        screen.getByRole("button", { name: "More options" }),
+      ).toHaveAttribute("data-has-opener", "true");
+    });
+
+    it("the opener opens the mode, Close gives focus back to More options", async () => {
+      stubPhone(true);
+      mockSave("owner");
+      renderWithMenu();
+      await flush();
+
+      const more = screen.getByRole("button", { name: "More options" });
+
+      fireEvent.click(more);
+
+      const panel = await screen.findByRole(
+        "dialog",
+        { name: "Version history" },
+        { timeout: 5000 },
+      );
+
+      expect(search()).toBe("?history");
+
+      fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
+
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+      });
+      expect(more).toHaveFocus();
+    });
+
+    it("the shortcut opens it on a phone too, and closing gives focus to More options", async () => {
+      stubPhone(true);
+      mockSave("owner");
+      renderWithMenu();
+      await flush();
+      fireEvent.keyDown(window, {
+        key: "Ó",
+        code: "KeyH",
+        altKey: true,
+        shiftKey: true,
+        metaKey: true,
+      });
+
+      const panel = await screen.findByRole(
+        "dialog",
+        { name: "Version history" },
+        { timeout: 5000 },
+      );
+
+      fireEvent.keyDown(panel, { key: "Escape" });
+
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+      });
+      expect(
+        screen.getByRole("button", { name: "More options" }),
+      ).toHaveFocus();
     });
   });
 });

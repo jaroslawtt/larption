@@ -5,6 +5,7 @@ import {
   type DocumentRoleValue,
   type ShareLinkResponseDto,
 } from "@shared/index";
+import { Share2Icon } from "lucide-react";
 import {
   type FC,
   type RefObject,
@@ -64,7 +65,10 @@ import {
   shareLinkUpdateAction,
 } from "~/packages/documents/documents";
 
-const TOP_BAR_BUTTON_CLASS = "h-[30px] px-3 text-[12.5px] text-foreground-700";
+// Below 768 px Share is an icon (its name "Share" stays, read from the
+// `sr-only` text) with a 40×40 touch area.
+const TOP_BAR_BUTTON_CLASS =
+  "h-[30px] px-3 text-[12.5px] text-foreground-700 max-md:size-10 max-md:px-0";
 // aria-disabled rather than disabled: a disabled control drops keyboard
 // focus, and focus would fall out of the dialog.
 const INERT_CLASS = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
@@ -684,7 +688,8 @@ const ShareDialogRoot: FC<ShareDialogRootProperties> = ({ documentId }) => {
           data-share-trigger=""
           className={TOP_BAR_BUTTON_CLASS}
         >
-          Share
+          <Share2Icon aria-hidden="true" className="size-4 md:hidden" />
+          <span className="max-md:sr-only">Share</span>
         </Button>
       </DialogTrigger>
       <DialogContent

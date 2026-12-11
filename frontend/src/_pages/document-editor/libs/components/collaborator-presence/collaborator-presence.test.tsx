@@ -70,9 +70,13 @@ const leave = (remote: Awareness): void => {
 };
 
 const getNames = (): string[] => {
-  return within(screen.getByRole("list", { name: "People in this document" }))
-    .getAllByRole("listitem")
-    .map((item) => item.textContent ?? "");
+  return (
+    within(screen.getByRole("list", { name: "People in this document" }))
+      .getAllByRole("listitem")
+      // The phone's counter is a second list item beside the desktop one.
+      .filter((item) => item.dataset["presenceCount"] !== "phone")
+      .map((item) => item.textContent ?? "")
+  );
 };
 
 describe("getPresenceUsers", () => {
@@ -243,5 +247,63 @@ describe("CollaboratorPresence", () => {
 
     expect(container.querySelector("img")).toBeNull();
     expect(getNames()).toContain("ALAda Lovelace");
+  });
+});
+
+// Ticket mobile-layout/03: below 768 px one avatar and "+N" (every other
+// person), from 768 px the avatars as before. The counters are two list
+// items, one for each width (`md:hidden` / `max-md:hidden`), each with its
+// own caption: a screen reader skips the one that is `display: none`.
+describe("CollaboratorPresence: on a phone", () => {
+  const getCounter = (kind: "phone" | "desktop"): HTMLElement | null => {
+    return screen
+      .getByRole("list", { name: "People in this document" })
+      .querySelector<HTMLElement>(`[data-presence-count="${kind}"]`);
+  };
+
+  it("five people: the phone counter says +4, the desktop one +2, each with its own caption", () => {
+    page.awareness = new Awareness(new Doc());
+    render(<CollaboratorPresence />);
+
+    act(() => {
+      for (const name of ["Ann Lee", "Bob Ray", "Cy Day", "Di Fox"]) {
+        join({ id: name, name });
+      }
+    });
+
+    expect(getCounter("phone")).toHaveTextContent(
+      "+4and 4 more: Ann Lee, Bob Ray, Cy Day, Di Fox",
+    );
+    expect(getCounter("phone")?.className).toContain("md:hidden");
+    expect(getCounter("desktop")).toHaveTextContent(
+      "+2and 2 more: Cy Day, Di Fox",
+    );
+    expect(getCounter("desktop")?.className).toContain("max-md:hidden");
+  });
+
+  it("everyone but the first avatar is hidden on a phone", () => {
+    page.awareness = new Awareness(new Doc());
+    render(<CollaboratorPresence />);
+
+    act(() => {
+      join({ id: "Ann Lee", name: "Ann Lee" });
+    });
+
+    const people = screen
+      .getByRole("list", { name: "People in this document" })
+      .querySelectorAll<HTMLElement>("li:not([data-presence-count])");
+
+    expect(people).toHaveLength(2);
+    expect(people[0]?.className).not.toContain("max-md:hidden");
+    expect(people[1]?.className).toContain("max-md:hidden");
+    expect(getCounter("phone")).toHaveTextContent("+1");
+    expect(getCounter("desktop")).toBeNull();
+  });
+
+  it("alone in the document: no counter at all", () => {
+    render(<CollaboratorPresence />);
+
+    expect(getCounter("phone")).toBeNull();
+    expect(getCounter("desktop")).toBeNull();
   });
 });

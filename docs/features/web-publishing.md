@@ -311,3 +311,9 @@ unpublished", and Restore leaves the link 404. Under `next dev` Next rewrites th
 page's `Cache-Control` to `no-cache, must-revalidate`, so the browser run checks
 "no-store or no-cache" and the configured `no-store` is seen only in a production
 build.
+
+Below 768 px the globe is hidden and "Publish to web" is an item of the editor's
+"More options" menu; the popover opens under that button once the menu has
+closed, and Escape gives focus back to it (the popover's open state is the
+publication provider's). From 768 px the globe and its focus return to Share
+are as before.

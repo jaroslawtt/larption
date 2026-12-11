@@ -41,6 +41,7 @@ import {
 import { reloadPage } from "./libs/helpers/helpers";
 import { type CollaborationConnectionState } from "./libs/types/types";
 import NewDocumentRoute from "~/app/documents/new/page";
+import { PHONE_MEDIA_QUERY } from "~/libs/constants/constants";
 import { documentPublicationGetAction } from "~/packages/document-publications/document-publications";
 import {
   collaborationTicketAction,
@@ -4245,5 +4246,260 @@ describe("Sign out в другой вкладке (offline-resilience/04)", () =
       }),
     ).toBeVisible();
     expect(documentCreateAction).not.toHaveBeenCalled();
+  });
+});
+
+// Ticket mobile-layout/03: below 768 px the globe, the history and the
+// Comment buttons are hidden by `md:` classes and the "More options" menu
+// carries the same three as items (drawn when the window is narrower than
+// 768 px at the moment the menu opens: `matchMedia` is behaviour here, the
+// bar itself is classes). Each item has the condition of its button.
+describe("верхняя полоса на телефоне (mobile-layout/03)", () => {
+  const stubWidth = (isPhone: boolean): void => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: isPhone && query === PHONE_MEDIA_QUERY,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+  };
+
+  const getMoreOptions = (): HTMLElement => {
+    return within(screen.getByRole("banner")).getByRole("button", {
+      name: "More options",
+    });
+  };
+
+  const openMenu = async (): Promise<HTMLElement> => {
+    act(() => {
+      getMoreOptions().focus();
+    });
+    fireEvent.keyDown(getMoreOptions(), { key: "Enter" });
+
+    return await screen.findByRole("menu");
+  };
+
+  const getItemNames = (menu: HTMLElement): string[] => {
+    return within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => {
+        const labelId = item.getAttribute("aria-labelledby");
+
+        return (
+          (labelId === null
+            ? item.textContent
+            : document.getElementById(labelId)?.textContent) ?? ""
+        );
+      });
+  };
+
+  const renderStored = async (
+    patch: Record<string, unknown> = {},
+  ): Promise<void> => {
+    vi.mocked(documentPublicationGetAction).mockResolvedValue({
+      status: "success",
+      data: { publication: null },
+    });
+    stubBackend(
+      { ...getBackendDocument(), ...patch },
+      getRecentList({ withCurrent: false }),
+    );
+    render(await DocumentEditorPage(pageProperties(DOCUMENT_ID)));
+    await findEditor();
+  };
+
+  it("владелец сохранённого документа: Publish to web, Version history и Comments над Export", async () => {
+    stubWidth(true);
+    await renderStored();
+
+    const names = getItemNames(await openMenu());
+
+    expect(names.slice(0, 3)).toEqual(
+      expect.arrayContaining([
+        "Publish to web",
+        "Version history",
+        expect.stringMatching(/^Comments/u),
+      ]),
+    );
+    expect(names.indexOf("Publish to web")).toBeLessThan(
+      names.indexOf("Markdown (.md)"),
+    );
+    expect(names.indexOf("Version history")).toBeLessThan(
+      names.indexOf("Markdown (.md)"),
+    );
+  });
+
+  it("от 768 px этих пунктов в меню нет", async () => {
+    stubWidth(false);
+    await renderStored();
+
+    const names = getItemNames(await openMenu());
+
+    expect(names).not.toContain("Publish to web");
+    expect(names).not.toContain("Version history");
+    expect(names.some((name) => /^Comments/u.test(name))).toBe(false);
+  });
+
+  it("читатель: Version history и Comments, без Publish to web", async () => {
+    stubWidth(true);
+    await renderStored({ access: "viewer" });
+
+    const names = getItemNames(await openMenu());
+
+    expect(names).toContain("Version history");
+    expect(names.some((name) => /^Comments/u.test(name))).toBe(true);
+    expect(names).not.toContain("Publish to web");
+  });
+
+  it("Publish to web из меню открывает поповер", async () => {
+    stubWidth(true);
+    await renderStored();
+
+    const menu = await openMenu();
+
+    fireEvent.click(
+      within(menu).getByRole("menuitem", { name: "Publish to web" }),
+    );
+
+    expect(
+      await screen.findByRole("dialog", { name: "Publish to web" }),
+    ).toBeVisible();
+  });
+
+  // Safeguard of the desktop behaviour: before the first edit the draft's
+  // "More options" is inert, so it has no menu and no phone items either.
+  it("у черновика меню не открывается: ни Version history, ни Comments", async () => {
+    stubWidth(true);
+    await renderNewDocument();
+
+    expect(getMoreOptions()).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.queryByRole("button", { name: "Version history" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Comments/u })).toBeNull();
+  });
+
+  it("кнопки полосы скрыты классами ниже md, а не по matchMedia (первый кадр верный)", async () => {
+    stubWidth(false);
+    await renderStored();
+
+    const banner = screen.getByRole("banner");
+
+    for (const name of [
+      /^(Publish to web|Published to the web)$/u,
+      "Version history",
+      /^Comments/u,
+    ]) {
+      expect(within(banner).getByRole("button", { name }).className).toMatch(
+        /(^|\s)hidden(\s|$)/u,
+      );
+    }
+  });
+
+  // The real menu: a phone item closes the menu, and what it opens starts
+  // once the menu has given focus back to "More options" (its
+  // onCloseAutoFocus), so closing the layer returns focus there.
+  const chooseItem = async (name: string | RegExp): Promise<void> => {
+    const menu = await openMenu();
+
+    fireEvent.click(within(menu).getByRole("menuitem", { name }));
+  };
+
+  it("Publish to web: поповер после закрытия меню, под ⋯; Escape возвращает фокус на ⋯", async () => {
+    stubWidth(true);
+    await renderStored();
+    await chooseItem("Publish to web");
+
+    const popover = await screen.findByRole("dialog", {
+      name: "Publish to web",
+    });
+
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    fireEvent.keyDown(popover, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(getMoreOptions()).toHaveFocus();
+  });
+
+  it("Version history из меню открывает режим; Escape возвращает фокус на ⋯", async () => {
+    stubWidth(true);
+    await renderStored();
+    await chooseItem("Version history");
+
+    const mode = await screen.findByRole("dialog", {
+      name: "Version history",
+    });
+
+    fireEvent.keyDown(mode, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(getMoreOptions()).toHaveFocus();
+  });
+
+  it("Comments из меню открывает панель-Sheet; Escape возвращает фокус на ⋯", async () => {
+    stubWidth(true);
+    await renderStored();
+    await chooseItem(/^Comments/u);
+
+    const sheet = await screen.findByRole("dialog", { name: "Comments" });
+
+    fireEvent.keyDown(sheet, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(getMoreOptions()).toHaveFocus();
+  });
+
+  it("Escape в меню ничего не открывает, и устаревшее действие не срабатывает позже", async () => {
+    stubWidth(true);
+    await renderStored();
+
+    const menu = await openMenu();
+
+    fireEvent.keyDown(menu, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // A second opening and an Escape: still nothing.
+    const again = await openMenu();
+
+    fireEvent.keyDown(again, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  // Safeguard of the desktop: the bar's own button opens the mode and Escape
+  // gives focus back to it, as before.
+  it("от 768 px кнопка истории в полосе возвращает себе фокус", async () => {
+    stubWidth(false);
+    await renderStored();
+
+    const button = within(screen.getByRole("banner")).getByRole("button", {
+      name: "Version history",
+    });
+
+    fireEvent.click(button);
+
+    const mode = await screen.findByRole("dialog", {
+      name: "Version history",
+    });
+
+    fireEvent.keyDown(mode, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(button).toHaveFocus();
   });
 });

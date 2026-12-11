@@ -50,7 +50,7 @@ const DocumentCommentsButton: FC = () => {
           ? `Comment on the selected text (${SHORTCUT})`
           : `Comments. Select text in the document to start a thread (${SHORTCUT})`
       }
-      className="relative size-[30px] text-foreground-600"
+      className="relative hidden size-[30px] text-foreground-600 md:inline-flex"
       onClick={() => {
         if (isOpen && !hasSelection) {
           comments.setOpen(false);

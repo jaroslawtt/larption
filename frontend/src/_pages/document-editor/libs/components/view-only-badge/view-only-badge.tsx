@@ -1,5 +1,6 @@
 "use client";
 import { DocumentAccess } from "@shared/index";
+import { EyeIcon } from "lucide-react";
 import { type FC } from "react";
 import { useDocumentSave } from "../document-save-provider/document-save-provider";
 
@@ -15,8 +16,13 @@ const ViewOnlyBadge: FC = () => {
   }
 
   return (
-    <span className="inline-flex h-5 shrink-0 items-center rounded-md border px-[7px] text-[11px] text-foreground-600">
-      View only
+    // Below 768 px an eye with the same name (spec mobile-layout, decision 6).
+    <span
+      title="View only"
+      className="inline-flex h-5 shrink-0 items-center rounded-md border px-[7px] text-[11px] text-foreground-600 max-md:h-6 max-md:min-w-6 max-md:justify-center max-md:border-0 max-md:px-0"
+    >
+      <EyeIcon aria-hidden="true" className="size-4 md:hidden" />
+      <span className="max-md:sr-only">View only</span>
     </span>
   );
 };

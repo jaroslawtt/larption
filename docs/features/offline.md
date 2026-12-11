@@ -598,3 +598,8 @@ Discard changes deletes the same records under the same condition and
 does not reload: the draft is the page's own and goes on; focus goes to
 the editor if it was lost with the buttons. Left while the copy is
 created, the page only deletes the records.
+
+The offline top bar (`isOffline`; no "Open navigation" and no bell, it stands
+outside `AppFrame`) shows a short "Offline" below 768 px; "Sharing and comments
+need a connection" stays from 768 px, and the sentence of the `title` is the
+same at both widths.
