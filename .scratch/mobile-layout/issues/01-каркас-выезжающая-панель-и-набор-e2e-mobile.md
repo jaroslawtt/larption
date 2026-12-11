@@ -2,6 +2,7 @@
 
 Type: task
 Status: open
+PR: #344
 Blocked by: none
 Source: [спек mobile-layout](../spec.md), решения 1, 2, 3, 4, 5, 9, 10
 
