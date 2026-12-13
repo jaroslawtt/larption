@@ -254,6 +254,36 @@ test("a long search fits in the window", async ({ browser }) => {
   await context.close();
 });
 
+// Between the phone and a wide desktop the sidebar leaves the header too
+// little room for the heading and every tool on one row. The tools then wrap
+// under the heading; the heading itself never breaks inside a word.
+for (const width of [768, 820, 900, 1024, 1280]) {
+  test(`at ${String(width)} px the heading stays on one line`, async ({
+    browser,
+  }) => {
+    const { context, page } = await openContext(browser, user, {
+      desktop: { width, height: 800 },
+    });
+
+    await page.goto("/");
+
+    const heading = getMain(page).getByRole("heading", { level: 1 });
+
+    await expect(heading).toHaveText("All documents");
+
+    const lineHeight = await heading.evaluate((element) =>
+      Number.parseFloat(getComputedStyle(element).lineHeight),
+    );
+    const box = await heading.boundingBox();
+
+    expect(box?.height ?? 0).toBeLessThan(lineHeight * 1.5);
+    await expectNoSideScroll(page, "/");
+    await expectInViewport(page, getTools(page, ["Table view"]));
+
+    await context.close();
+  });
+}
+
 test("Trash fits", async ({ browser }) => {
   const { context, page } = await openContext(browser, user);
 

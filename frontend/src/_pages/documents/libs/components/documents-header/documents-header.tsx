@@ -68,8 +68,11 @@ const DocumentsHeader: FC<Properties> = ({
   return (
     <DocumentsFilterProvider tab={tab} view={view} query={query}>
       <header className={view === "table" ? "pb-5" : "pb-[22px]"}>
-        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-4">
-          <div className="min-w-0">
+        {/* From md the title and the tools share a row while both fit; when
+        they do not, the tools wrap under the title rather than squeezing it
+        to a word per line. */}
+        <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end md:justify-between md:gap-x-4">
+          <div className="min-w-0 max-w-full">
             {place?.folder != null && (
               <p className="pb-1 text-[12.5px] text-muted-foreground">
                 <Link
@@ -113,7 +116,7 @@ const DocumentsHeader: FC<Properties> = ({
               )}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 md:shrink-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {place !== null && (
               <SpaceExportButton
                 space={place.space}
