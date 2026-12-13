@@ -5882,6 +5882,9 @@ describe("группы по дате правки (ADR-0015, тикет document
   // «Show more» (card-view-more/01; ADR-0015, «Уточнение 2026-12-13»):
   // `shown` в адресе, один запрос на отрисовку, шаг 24, предел 240.
   describe("«Show more» в карточном виде", () => {
+    // 240 плиток в jsdom рисуются секунды: на CI дольше 5 с по умолчанию.
+    const MANY_TILES_TIMEOUT = 30_000;
+
     // makeDocuments даёт version 30 − index, а версия не бывает меньше 1.
     const makeMany = (count: number): SummaryDocument[] => {
       return makeDocuments(count).map((document) => ({
@@ -5932,18 +5935,22 @@ describe("группы по дате правки (ADR-0015, тикет document
       );
     });
 
-    it("shown=240 — 240 плиток, «Show more» нет, «Show all» на месте", async () => {
-      const fetchMock = await renderSignedIn({ shown: "240" }, makeMany(300));
+    it(
+      "shown=240 — 240 плиток, «Show more» нет, «Show all» на месте",
+      async () => {
+        const fetchMock = await renderSignedIn({ shown: "240" }, makeMany(300));
 
-      expect(getListRequestUrls(fetchMock)).toEqual([
-        "http://localhost:3001/documents?page=1&pageSize=240",
-      ]);
-      expect(countTiles()).toBe(240);
-      expect(screen.queryByRole("link", { name: "Show more" })).toBeNull();
-      expect(
-        screen.getByRole("link", { name: "Show all 300 in table" }),
-      ).toBeInTheDocument();
-    });
+        expect(getListRequestUrls(fetchMock)).toEqual([
+          "http://localhost:3001/documents?page=1&pageSize=240",
+        ]);
+        expect(countTiles()).toBe(240);
+        expect(screen.queryByRole("link", { name: "Show more" })).toBeNull();
+        expect(
+          screen.getByRole("link", { name: "Show all 300 in table" }),
+        ).toBeInTheDocument();
+      },
+      MANY_TILES_TIMEOUT,
+    );
 
     it("все документы на экране — «Show more» нет", async () => {
       await renderSignedIn({ shown: "48" }, makeMany(30));
@@ -5966,14 +5973,18 @@ describe("группы по дате правки (ADR-0015, тикет document
       ["0", 24],
       ["1000", 240],
       ["50", 48],
-    ])("shown=%s — запрос на %i, страница на месте", async (shown, size) => {
-      const fetchMock = await renderSignedIn({ shown }, makeMany(300));
+    ])(
+      "shown=%s — запрос на %i, страница на месте",
+      async (shown, size) => {
+        const fetchMock = await renderSignedIn({ shown }, makeMany(300));
 
-      expect(getListRequestUrls(fetchMock)).toEqual([
-        `http://localhost:3001/documents?page=1&pageSize=${String(size)}`,
-      ]);
-      expect(countTiles()).toBe(size);
-    });
+        expect(getListRequestUrls(fetchMock)).toEqual([
+          `http://localhost:3001/documents?page=1&pageSize=${String(size)}`,
+        ]);
+        expect(countTiles()).toBe(size);
+      },
+      MANY_TILES_TIMEOUT,
+    );
 
     it("с поиском предел 72: shown=240&q=x — один запрос на 72, «Show more» нет", async () => {
       const fetchMock = await renderSignedIn(
@@ -6109,18 +6120,20 @@ describe("группы по дате правки (ADR-0015, тикет document
       expect(trash).toHaveFocus();
     });
 
+    // С поиском последний шаг — 48 → 72: тот же случай на 72 плитках, а не
+    // на 240.
     it("последний шаг: ссылка уходит, фокус всё равно на первой новой", async () => {
       stubBackend(makeMany(300));
 
       const { rerender } = render(
-        await DocumentsPage(pageProperties({ shown: "216" })),
+        await DocumentsPage(pageProperties({ shown: "48", q: "x" })),
       );
 
       fireEvent.click(screen.getByRole("link", { name: "Show more" }));
-      rerender(await DocumentsPage(pageProperties({ shown: "240" })));
+      rerender(await DocumentsPage(pageProperties({ shown: "72", q: "x" })));
 
       expect(screen.queryByRole("link", { name: "Show more" })).toBeNull();
-      expect(screen.getByRole("link", { name: "Document 217" })).toHaveFocus();
+      expect(screen.getByRole("link", { name: "Document 49" })).toHaveFocus();
     });
   });
 
