@@ -838,23 +838,21 @@ describe("replies and edits", () => {
 
     mockSave("viewer");
     vi.mocked(documentCommentsListAction).mockResolvedValue(listOf([long]));
+    // The detail answers with the version the summary has: nothing changed
+    // in between, as on a real page.
     vi.mocked(documentCommentThreadGetAction).mockResolvedValue(
-      success({ ...long, version: 1 }) as never,
+      success(long) as never,
     );
     render(<Harness />);
     await openPanel();
 
     expect(screen.queryByText("Second")).toBeNull();
 
-    // Same version, so the summary is replaced only when the answer is newer:
-    // the detail of the same version is not applied over a summary of it.
-    vi.mocked(documentCommentThreadGetAction).mockResolvedValue(
-      success({ ...long, version: 2 }) as never,
-    );
     await click("Show 2 more comments");
 
     expect(screen.getByText("Second")).toBeVisible();
     expect(screen.getByText("Third")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /more comment/ })).toBeNull();
   });
 });
 
