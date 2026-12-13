@@ -185,9 +185,10 @@ describe("Google row, an account with a password", () => {
       within(connected).getByRole("button", { name: "Connect Google" }),
     );
 
-    expect((await within(connected).findByRole("alert")).textContent).toBe(
-      text,
-    );
+    // The alert may be in the tree before its text: wait for the text.
+    await waitFor(() => {
+      expect(within(connected).getByRole("alert").textContent).toBe(text);
+    });
     expect(
       (within(connected).getByLabelText("Current password") as HTMLInputElement)
         .value,
@@ -217,9 +218,9 @@ describe("Google row, an account with a password", () => {
         within(connected).getByRole("button", { name: "Connect Google" }),
       );
 
-      expect((await within(connected).findByRole("alert")).textContent).toMatch(
-        text,
-      );
+      await waitFor(() => {
+        expect(within(connected).getByRole("alert").textContent).toMatch(text);
+      });
       expect(within(connected).queryByLabelText("Current password")).toBe(null);
       expect(
         within(connected).getByRole("link", { name: "Connect Google" }),
@@ -379,9 +380,11 @@ describe("Google row, an account with Google and a password", () => {
       within(connected).getByRole("button", { name: "Disconnect Google" }),
     );
 
-    expect((await within(connected).findByRole("alert")).textContent).toBe(
-      "The current password is incorrect",
-    );
+    await waitFor(() => {
+      expect(within(connected).getByRole("alert").textContent).toBe(
+        "The current password is incorrect",
+      );
+    });
     expect(within(connected).getByText("ada@gmail.example")).toBeTruthy();
     expect(within(connected).queryByText(/Not connected/)).toBe(null);
   });
@@ -500,9 +503,11 @@ describe("An account with no password", () => {
       }),
     );
 
-    expect(
-      (await within(section("Password")).findByRole("alert")).textContent,
-    ).toBe("Too many attempts. Try again later.");
+    await waitFor(() => {
+      expect(within(section("Password")).getByRole("alert").textContent).toBe(
+        "Too many attempts. Try again later.",
+      );
+    });
   });
 
   it("Email, Delete account and Disconnect point to the Password section and have no fields", () => {
