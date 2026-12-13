@@ -57,3 +57,34 @@ the invite hint, the toolbar scrolling inside itself with its last control in th
 window, a wide table and long code, the block-type, selection and slash menus,
 the status bar). Not part of CI, the gate or `pnpm test`; every later ticket of the epic
 adds its screens.
+
+Demo data for one account (`backend/src/scripts/seed-demo-data.ts`,
+`pnpm --filter @driftless/backend db:seed-demo --user <uuid>`), for looking at
+the screens with many documents on the database `DATABASE_URL` names (the
+working one by default). In under ten seconds it gives the user 250 active
+documents, 30 archived and 20 in Trash (titles long, Ukrainian, with emoji,
+untitled, one long word, 20 sharing the prefix "Project Atlas"; notes, lists,
+tables, code, links, quotes, a few of 30–50 KB; dates spread over 18 months
+with today, yesterday and this week filled), six spaces with ten folders
+(folders do not nest; one space empty, one named with 95 characters) holding 60
+of the documents, four fake users (`seed-demo-<n>-<random>@example.com`, no
+password) who share 25 documents by link and one space with the user, 36
+comment threads with 90 comments and mentions (so the bell fills), eight named
+versions and two published pages. Documents are made by
+`DocumentService.create` from a Y.Doc state, as `POST /documents` makes them,
+so the stored Yjs state, excerpt and search columns are the app's own; sharing,
+spaces, comments, versions and publications go through their services, and
+only the timestamps are set by an UPDATE afterwards (Trash dates stay inside
+the 30 days of the purge). Every created id goes to
+`backend/.seed-demo/<userId>.json` (git-ignored) the moment its row exists,
+written through a temporary file and a rename; on SIGINT or SIGTERM the seed
+starts nothing new, lets the writes in flight finish and record their ids, and
+exits with the manifest complete (a second signal writes it as it is and exits
+at once; only SIGKILL can leave a row unrecorded). A second seed of the same
+user is refused while that file exists, and `--clean` deletes exactly those
+rows (the rest by cascade), checks that none is left and removes the file. It
+refuses, deleting nothing, while a document the seed did not make lies in a
+seeded space. The manifest is the only record of what the seed made and lives
+in the checkout that ran it: before removing that checkout or worktree, copy
+the file into `backend/.seed-demo/` of the checkout you will clean from.
+Comments stay under the limit of 30 writes a minute per user.

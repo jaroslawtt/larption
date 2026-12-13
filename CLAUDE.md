@@ -105,6 +105,7 @@ Workspace members are listed in `pnpm-workspace.yaml`. Always run
 | `pnpm --filter @driftless/backend db:migrate`                  | Apply migrations to `DATABASE_URL`           |
 | `pnpm --filter @driftless/backend db:backfill-excerpts`        | Fill `documents.excerpt` left `''` by 0004   |
 | `pnpm --filter @driftless/backend db:backfill-search-text`     | Fill the search text, hash and vector (0013) |
+| `pnpm --filter @driftless/backend db:seed-demo --user <id>`    | Demo data for one user; `--clean` removes it |
 | `pnpm --filter @driftless/backend bench:document-search-write` | Room write cost with the search columns      |
 | `pnpm --filter @driftless/backend bench:collaboration-room`    | Load benchmark of one Yjs room (no DB)       |
 | `pnpm --filter @driftless/backend bench:document-restore`      | History volume and restore time at limits    |
