@@ -6066,10 +6066,47 @@ describe("группы по дате правки (ADR-0015, тикет document
       expect(countTiles()).toBe(48);
       expect(screen.getByRole("link", { name: "Document 25" })).toHaveFocus();
 
-      // Без щелчка по «Show more» (Back, обновление) фокус не двигается.
-      rerender(await DocumentsPage(pageProperties({ shown: "72" })));
+      // Без щелчка по «Show more» фокус не двигается: Back на 24 и Forward
+      // на те же 48 его не трогают, хотя адрес тот, куда вёл щелчок.
+      const trash = screen.getAllByRole("link", { name: "Trash" })[0];
 
-      expect(screen.getByRole("link", { name: "Document 25" })).toHaveFocus();
+      act(() => {
+        trash?.focus();
+      });
+      rerender(await DocumentsPage(pageProperties()));
+      rerender(await DocumentsPage(pageProperties({ shown: "48" })));
+
+      expect(
+        screen.getByRole("link", { name: "Document 25" }),
+      ).not.toHaveFocus();
+      expect(trash).toHaveFocus();
+    });
+
+    it("щелчок, затем другая вкладка до ответа: позже Forward на shown=96 фокус не двигает", async () => {
+      stubBackend(makeMany(300), [], {
+        archived: makeMany(30).map((document) => ({
+          ...document,
+          archivedAt: document.updatedAt,
+        })),
+      });
+
+      const { rerender } = render(await DocumentsPage(pageProperties()));
+      const trash = screen.getAllByRole("link", { name: "Trash" })[0];
+
+      // Щелчок по «Show more»; ответ на /?shown=48 не приходит — пользователь
+      // уже открыл Archive.
+      fireEvent.click(screen.getByRole("link", { name: "Show more" }));
+      rerender(await DocumentsPage(pageProperties({ tab: "archived" })));
+      act(() => {
+        trash?.focus();
+      });
+      rerender(await DocumentsPage(pageProperties({ shown: "96" })));
+
+      expect(countTiles()).toBe(96);
+      expect(
+        screen.getByRole("link", { name: "Document 25" }),
+      ).not.toHaveFocus();
+      expect(trash).toHaveFocus();
     });
 
     it("последний шаг: ссылка уходит, фокус всё равно на первой новой", async () => {

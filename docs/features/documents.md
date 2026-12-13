@@ -513,9 +513,12 @@ digits only, rounded down to a multiple of 24, 24 for anything less
 its plain click (not one with a modifier key, which opens another tab)
 moves focus, once the longer list is drawn, to the link of the first new
 tile: `DocumentsShowMoreFocus`, which always stands in the card view, takes
-the request from module state, since the link itself leaves the page on the
-last step and the new tiles may open a new section; Back and a refresh move
-no focus. Every other link of the screen — a tab, a space or folder, a
+the request (the URL clicked and the index of the first new tile) from
+module state, since the link itself leaves the page on the last step and
+the new tiles may open a new section. It runs after every render of the
+card view, focuses only when the URL drawn is the one clicked, and always
+drops the request, so Back, a refresh, a Forward later, or a tab clicked
+before the server answered move no focus. Every other link of the screen — a tab, a space or folder, a
 filter, the order, a search, the other view, "Clear filters" — is built
 without `shown` and starts again from 24; the actions' return path after
 sign-in keeps it. The Recent strip is still the first six of the same

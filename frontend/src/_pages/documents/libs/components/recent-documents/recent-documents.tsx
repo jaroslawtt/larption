@@ -37,6 +37,8 @@ type Properties = {
   // the list has no more or the card view is at its most.
   shown: number;
   showMorePath: string | null;
+  // This card view's own URL, where "Show more" moves focus once drawn.
+  path: string;
   // Whether the Recent strip stands above the groups: the page decides
   // (isRecentStripShown), so the strip is in the server's HTML.
   isRecentShown: boolean;
@@ -115,6 +117,7 @@ const RecentDocuments: FC<Properties> = ({
   tablePath,
   shown,
   showMorePath,
+  path,
   isRecentShown,
 }) => {
   const sections = getSections(documents, sort);
@@ -122,7 +125,7 @@ const RecentDocuments: FC<Properties> = ({
 
   return (
     <div className="flex flex-col gap-[26px]">
-      <DocumentsShowMoreFocus shown={shown} />
+      <DocumentsShowMoreFocus path={path} />
       {isRecentShown && (
         <RecentStrip tab={tab} documents={documents} owner={owner} />
       )}

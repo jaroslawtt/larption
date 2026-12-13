@@ -4,12 +4,20 @@ import Link from "next/link";
 import { type FC, type MouseEvent, useEffect } from "react";
 import { Button } from "~/libs/components/ui/ui";
 
-// The tile "Show more" asked focus for: the index, in the order of the list,
-// of the first document it brings. Its click sets it and the card view reads
-// it once, when the longer list is drawn. It lives outside React because the
-// link itself leaves the page on the last step (240 shown) and the section
-// it stands in may be a new one (the new documents opened "Earlier").
-const pendingFocus: { index: number | null } = { index: null };
+type PendingFocus = {
+  // The URL "Show more" went to: focus moves only when the card view drawn
+  // next is that one.
+  path: string;
+  // The index, in the order of the list, of the first document it brings.
+  index: number;
+};
+
+// The focus "Show more" asked for. Its click sets it and the next render of
+// the card view reads and clears it, whatever it is. It lives outside React
+// because the link itself leaves the page on the last step (240 shown) and
+// the section it stands in may be a new one (the new documents opened
+// "Earlier").
+const pendingFocus: { current: PendingFocus | null } = { current: null };
 
 type LinkProperties = {
   // The same URL with `shown` 24 higher (getDocumentsPath).
@@ -37,7 +45,9 @@ const isPlainClick = (event: MouseEvent<HTMLAnchorElement>): boolean => {
 // layout»).
 const DocumentsShowMoreLink: FC<LinkProperties> = ({ href, shown }) => {
   const handleClick = (event: MouseEvent<HTMLAnchorElement>): void => {
-    pendingFocus.index = isPlainClick(event) ? shown : null;
+    pendingFocus.current = isPlainClick(event)
+      ? { path: href, index: shown }
+      : null;
   };
 
   return (
@@ -50,28 +60,32 @@ const DocumentsShowMoreLink: FC<LinkProperties> = ({ href, shown }) => {
 };
 
 type FocusProperties = {
-  // How many documents the card view shows.
-  shown: number;
+  // The URL of the card view on screen, as getDocumentsPath writes it.
+  path: string;
 };
 
-// Moves focus to the first tile "Show more" brought, once the longer list is
-// on screen; any other change of the count (Back, a filter) drops the
-// request. Draws nothing; it stands where the card view always has it, so it
-// sees the count change.
-const DocumentsShowMoreFocus: FC<FocusProperties> = ({ shown }) => {
+// Moves focus to the first tile "Show more" brought, once the card view of
+// the URL it went to is drawn. It runs after every render of the card view
+// and always drops the request: a render of another URL (a tab clicked
+// before the server answered, Back) cancels it, so a later Forward to a
+// longer list moves no focus. Draws nothing; it stands where the card view
+// always has it.
+const DocumentsShowMoreFocus: FC<FocusProperties> = ({ path }) => {
   useEffect(() => {
-    const { index } = pendingFocus;
+    const pending = pendingFocus.current;
 
-    pendingFocus.index = null;
+    pendingFocus.current = null;
 
-    if (index === null || index >= shown) {
+    if (pending?.path !== path) {
       return;
     }
 
-    const tile = document.querySelectorAll("[data-slot=document-tile]")[index];
+    const tile = document.querySelectorAll("[data-slot=document-tile]")[
+      pending.index
+    ];
 
     tile?.querySelector("a")?.focus();
-  }, [shown]);
+  });
 
   return null;
 };

@@ -245,6 +245,7 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
         total={list.total}
         tablePath={getDocumentsPath({ tab, view: "table", query })}
         shown={shown}
+        path={getDocumentsPath({ tab, query, shown })}
         showMorePath={
           list.total > shown && shown < getDocumentsShownMax(query.q)
             ? getDocumentsPath({
