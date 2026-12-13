@@ -12,8 +12,12 @@ const DocumentValidationRule = {
   // filters, after trim (ADR-0012, decision 1).
   LIST_TEXT_MAX_LENGTH: 200,
   // GET /documents: `pageSize` when the query has none, and its largest value.
+  // The largest is the card view's after ten "Show more" (240, ADR-0015,
+  // «Уточнение 2026-12-13»), asked for in one request; the table's pages stay
+  // at most 50 (DOCUMENTS_PAGE_SIZES, BULK_IDS_MAX), it is the frontend that
+  // keeps them there.
   PAGE_SIZE_DEFAULT: 8,
-  PAGE_SIZE_MAX: 50,
+  PAGE_SIZE_MAX: 240,
   // POST /documents: the new document's Y.Doc state in base64, in
   // characters. 1.5 MiB of base64 is 1.125 MiB of state: a Y.Doc holding
   // content up to CONTENT_MAX_BYTES is about as large as its JSON (ADR-0010:

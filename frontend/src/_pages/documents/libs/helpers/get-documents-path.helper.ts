@@ -3,6 +3,7 @@ import {
   DocumentListSort,
   getDefaultDocumentListSort,
 } from "@shared/index";
+import { DOCUMENTS_CARD_LIMIT } from "../constants/constants";
 import {
   type DocumentsQuery,
   type DocumentsTab,
@@ -16,6 +17,9 @@ type Options = {
   // The filters, the order and the search (ADR-0012, decision 5).
   query?: DocumentsQuery;
   page?: number;
+  // How many documents the card view shows ("Show more"; ADR-0015,
+  // «Уточнение 2026-12-13»); 24, the first step, is left out.
+  shown?: number;
 };
 
 const setText = (
@@ -31,19 +35,22 @@ const setText = (
 };
 
 // A URL of the Documents screen, its parameters in the order `tab`, `view`,
-// `space`, `folder`, `q`, `edited`, `title`, `sort`, `page` (the place of
+// `space`, `folder`, `q`, `edited`, `title`, `sort`, `page`, `shown` (the place of
 // ADR-0020 comes before the filters, and only on "All documents"): `/`,
 // `/?space=<id>&folder=<id>`, `/?tab=archived`,
 // `/?view=table&page=2`, `/?tab=archived&view=table&title=plan&page=2`.
 // Defaults are left out — the user's own documents, the first page, empty
-// or blank text, the tab's default order — and text is trimmed; `view` is
-// left out only when not given, so the view switch can still name the card
-// view.
+// or blank text, the tab's default order, the card view's first 24 — and text
+// is trimmed; `view` is left out only when not given, so the view switch can
+// still name the card view. Only the "Show more" link names `shown`: every
+// other link of the screen (a tab, a filter, an order, a search, the other
+// view) starts again from the first 24.
 const getDocumentsPath = ({
   tab,
   view,
   query = {},
   page = 1,
+  shown = DOCUMENTS_CARD_LIMIT,
 }: Options): string => {
   const search = new URLSearchParams();
 
@@ -86,6 +93,10 @@ const getDocumentsPath = ({
 
   if (page > 1) {
     search.set("page", String(page));
+  }
+
+  if (shown > DOCUMENTS_CARD_LIMIT) {
+    search.set("shown", String(shown));
   }
 
   const searchString = search.toString();

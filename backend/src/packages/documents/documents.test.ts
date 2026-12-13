@@ -1135,16 +1135,16 @@ describe("GET /documents", () => {
     }
   });
 
-  test("200: page 1 and 8 per page by default; 50 per page is allowed", async () => {
+  test("200: page 1 and 8 per page by default; 240 per page is allowed", async () => {
     const author = await signUp();
     await createDocuments(author, 9);
 
     const byDefault = await listBody(author);
-    const largest = await listBody(author, "?pageSize=50");
+    const largest = await listBody(author, "?pageSize=240");
 
     expect(byDefault).toMatchObject({ total: 9, page: 1, pageSize: 8 });
     expect(byDefault.items).toHaveLength(8);
-    expect(largest).toMatchObject({ total: 9, page: 1, pageSize: 50 });
+    expect(largest).toMatchObject({ total: 9, page: 1, pageSize: 240 });
     expect(largest.items).toHaveLength(9);
   });
 
@@ -1169,7 +1169,7 @@ describe("GET /documents", () => {
     "?page=1e1",
     "?page=99999999999999999999",
     "?pageSize=0",
-    "?pageSize=51",
+    "?pageSize=241",
     "?pageSize=",
     "?pageSize=8x",
     // A repeated key has no single meaning, in either order of its values.

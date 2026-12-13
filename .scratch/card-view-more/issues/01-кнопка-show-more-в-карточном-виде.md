@@ -1,7 +1,7 @@
 # 01 — Кнопка «Show more» в карточном виде (frontend, shared, backend)
 
 Type: task
-Status: open
+Status: claimed 2026-12-13T15:58Z
 Branch: card-view-more/01
 Blocked by: none
 Source: просьба владельца 2026-12-13: в карточном виде видно только первые 24 документа, остальные

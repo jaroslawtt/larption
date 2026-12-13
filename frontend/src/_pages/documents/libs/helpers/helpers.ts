@@ -16,6 +16,10 @@ export { getDocumentsPageSize } from "./get-documents-page-size.helper";
 export { getDocumentsPlace } from "./get-documents-place.helper";
 export { getDocumentsQuery } from "./get-documents-query.helper";
 export { getDocumentsSearchParameters } from "./get-documents-search-parameters.helper";
+export {
+  getDocumentsShownCount,
+  getDocumentsShownMax,
+} from "./get-documents-shown-count.helper";
 export { getDocumentsTab } from "./get-documents-tab.helper";
 export { getDocumentsView } from "./get-documents-view.helper";
 export { getHiddenDocumentColumns } from "./get-hidden-document-columns.helper";

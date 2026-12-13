@@ -359,3 +359,53 @@ test("a space with a folder: every tool, Share and Export included", async ({
 
   await context.close();
 });
+
+// Ticket card-view-more/01: "Show more" under the cards. A user of its own
+// with 30 documents: 24 tiles, then "Show more" (a 40×40 touch target)
+// brings the other six into the same groups, keeps the scroll, moves focus
+// to the first new tile and writes the count in the URL, which a reload
+// keeps.
+test("Show more adds the next tiles, keeps the scroll and moves focus", async ({
+  browser,
+}) => {
+  const many = await signUp("Ada Many");
+
+  for (let index = 1; index <= 30; index += 1) {
+    await createDocument(many, `Card ${String(index)}`);
+  }
+
+  const { context, page } = await openContext(browser, many);
+  const tiles = getMain(page).locator("[data-slot=document-tile]");
+  const more = getMain(page).getByRole("link", { name: "Show more" });
+
+  await page.goto("/");
+  await expect(tiles).toHaveCount(24);
+  await more.scrollIntoViewIfNeeded();
+  await expectInViewport(page, [more], { minTouchSize: true });
+  await expectNoSideScroll(page, "cards with Show more");
+  await shot(page, "documents-show-more");
+
+  const scrollTop = await getMain(page).evaluate((main) => main.scrollTop);
+
+  expect(scrollTop).toBeGreaterThan(0);
+  await more.tap();
+  await expect(page).toHaveURL(/[?&]shown=48$/u);
+  await expect(tiles).toHaveCount(30);
+  await expect(more).toHaveCount(0);
+  // The 25th document by the edit date, newest first: Card 6.
+  await expect(
+    tiles.nth(24).getByRole("link", { name: "Card 6" }),
+  ).toBeFocused();
+  expect(
+    await getMain(page).evaluate((main) => main.scrollTop),
+  ).toBeGreaterThan(0);
+  await expect(
+    getMain(page).getByRole("link", { name: "Show all 30 in table" }),
+  ).toBeVisible();
+  await expectNoSideScroll(page, "cards after Show more");
+
+  await page.reload();
+  await expect(tiles).toHaveCount(30);
+
+  await context.close();
+});

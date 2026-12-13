@@ -10,6 +10,10 @@ import {
 } from "../../constants/constants";
 import { type DocumentListItem, type DocumentsTab } from "../../types/types";
 import { DocumentTile } from "../document-tile/document-tile";
+import {
+  DocumentsShowMoreFocus,
+  DocumentsShowMoreLink,
+} from "../documents-show-more/documents-show-more";
 import { RecentStrip } from "../recent-strip/recent-strip";
 import { DisabledLink, SectionHeading } from "~/libs/components/components";
 import { type Collaborator } from "~/libs/types/types";
@@ -28,6 +32,13 @@ type Properties = {
   // same list, first page.
   total: number;
   tablePath: string;
+  // How many documents the card view asked for (`shown`, 24 to 240, 72 with
+  // a search) and the same list with 24 more, for "Show more"; `null` when
+  // the list has no more or the card view is at its most.
+  shown: number;
+  showMorePath: string | null;
+  // This card view's own URL, where "Show more" moves focus once drawn.
+  path: string;
   // Whether the Recent strip stands above the groups: the page decides
   // (isRecentStripShown), so the strip is in the server's HTML.
   isRecentShown: boolean;
@@ -79,8 +90,9 @@ const getSections = (
 // The card view: above everything, on "All documents" in the default order
 // with no filter and no search and with more than six documents, the "Recent"
 // strip, the first six documents of the same response (RecentStrip; ADR-0015,
-// decision 3). Then the tab's first documents in the list's order, up to 24
-// (DOCUMENTS_CARD_LIMIT), the most recently edited by default, on Trash the
+// decision 3). Then the tab's first documents in the list's order, 24
+// (DOCUMENTS_CARD_LIMIT) and 24 more for each "Show more", up to 240
+// (`shown`), the most recently edited by default, on Trash the
 // most recently deleted. Ordered by the edit date they are in groups with
 // a heading and a grid each, "Today", "Previous 7 days" and "Earlier",
 // headings without a count (ADR-0015, decisions 1 and 2); ordered by
@@ -90,9 +102,12 @@ const getSections = (
 // documents can be pinned. The documents are tiles in a grid of columns at
 // least 220px wide with a 16px gap (ADR-0015, ticket
 // documents-redesign/01): two from a window of about 768px, three from
-// 1004px, four from 1240px, one below 460px. With more documents than the
-// limit, a link under the last section opens all of them in the table with
-// the same filters, order and search.
+// 1004px, four from 1240px, one below 460px. Under the last section, while
+// the list holds more than is shown and fewer than 240 are (72 with a
+// search; the page decides), "Show more"
+// (ADR-0015, «Уточнение 2026-12-13»); with more documents than the first 24,
+// a link that opens all of them in the table with the same filters, order and
+// search.
 const RecentDocuments: FC<Properties> = ({
   tab,
   documents,
@@ -100,12 +115,17 @@ const RecentDocuments: FC<Properties> = ({
   sort,
   total,
   tablePath,
+  shown,
+  showMorePath,
+  path,
   isRecentShown,
 }) => {
   const sections = getSections(documents, sort);
+  const hasTableLink = total > DOCUMENTS_CARD_LIMIT;
 
   return (
     <div className="flex flex-col gap-[26px]">
+      <DocumentsShowMoreFocus path={path} />
       {isRecentShown && (
         <RecentStrip tab={tab} documents={documents} owner={owner} />
       )}
@@ -130,14 +150,22 @@ const RecentDocuments: FC<Properties> = ({
               />
             ))}
           </ul>
-          {index === sections.length - 1 && total > DOCUMENTS_CARD_LIMIT && (
-            <Link
-              href={tablePath}
-              className="mt-3 inline-block rounded-sm text-[12.5px] text-foreground-700 underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              {`Show all ${String(total)} in table`}
-            </Link>
-          )}
+          {index === sections.length - 1 &&
+            (showMorePath !== null || hasTableLink) && (
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                {showMorePath !== null && (
+                  <DocumentsShowMoreLink href={showMorePath} shown={shown} />
+                )}
+                {hasTableLink && (
+                  <Link
+                    href={tablePath}
+                    className="inline-block rounded-sm text-[12.5px] text-foreground-700 underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                  >
+                    {`Show all ${String(total)} in table`}
+                  </Link>
+                )}
+              </div>
+            )}
         </section>
       ))}
     </div>
