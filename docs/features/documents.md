@@ -325,7 +325,11 @@ the other columns `display: none`, add empty columns that take "Name"'s
 room. The header is two rows below 768px: the heading, then the toolbar
 (`flex-wrap`), whose buttons (Export, Share, Import, Filter, the two halves
 of Sort, Card/Table view) show their icon only (the text is `max-md:sr-only`,
-so the accessible name is unchanged) and are 40×40; the search chip is
+so the accessible name is unchanged) and are 40×40. From 768px the
+heading and the toolbar share a row while both fit (`md:flex-wrap`); with the
+sidebar open, at 768–1000px they do not, and the toolbar wraps under the
+heading rather than squeezing it to a word per line (`e2e:mobile` checks
+768, 820, 900, 1024 and 1280px); the search chip is
 `max-w-full` with the text cut by an ellipsis, and the pagination bar
 wraps. The name
 `shared-by`, from before "Owner", is unknown now: a cookie holding it
