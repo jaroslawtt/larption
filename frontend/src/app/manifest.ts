@@ -13,6 +13,15 @@ const manifest = (): MetadataRoute.Manifest => ({
   start_url: "/",
   scope: "/",
   display: "standalone",
+  // The menu of the installed app's Dock icon: a new document, in a window of
+  // its own.
+  shortcuts: [
+    {
+      name: "New document",
+      url: "/documents/new",
+      icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+    },
+  ],
   theme_color: "#ffffff",
   background_color: "#ffffff",
   icons: [
