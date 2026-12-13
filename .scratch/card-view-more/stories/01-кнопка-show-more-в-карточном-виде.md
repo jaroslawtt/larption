@@ -181,3 +181,7 @@ The table and its "Rows per page" are unchanged. "Show all N in table" stays und
 - `e2e/mobile/documents.e2e.ts`: a new test at 390 and 320 px covers the 40×40 touch target, the kept scroll, the focus, `shown=48` in the URL and a reload. 28 of 28 passed, before the 72 cap and the focus rework.
 - A browser walk-through on a throwaway account with 281 documents (seed-demo), at desktop and phone width: 9 steps from 24 to 240, with focus on the first new tile each time and no scroll jump. It ran before the 72 cap; the account and its data were removed afterwards.
 - `bench:full-text-search` at 24, 72 and 240 rows; the numbers are in the ADR-0015 amendment and `docs/features/documents.md`.
+
+## 11. What review found and what remains
+
+> VERIFIED — unchanged code; the head adds only the ticket's Code story (story-check exit 0). Review findings fixed as stated above; ci-ok pass on 648751eb.
