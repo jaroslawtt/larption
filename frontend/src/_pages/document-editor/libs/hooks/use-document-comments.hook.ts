@@ -91,7 +91,18 @@ const withThread = (
 ): ReadonlyMap<string, CommentThread> => {
   const held = threads.get(thread.id);
 
-  if (held !== undefined && held.version >= thread.version) {
+  if (held !== undefined && held.version > thread.version) {
+    return threads;
+  }
+
+  // The same version: the detail (every comment) replaces the summary of it,
+  // which is how "Show N more comments" expands a thread; a summary never
+  // folds a detail back, nor does a copy replace an equal one.
+  if (
+    held !== undefined &&
+    held.version === thread.version &&
+    ("comments" in held || !("comments" in thread))
+  ) {
     return threads;
   }
 
