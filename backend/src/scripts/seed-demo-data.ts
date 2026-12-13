@@ -1,4 +1,5 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   COLLABORATION_FRAGMENT_NAME,
@@ -116,16 +117,91 @@ const readManifest = async (userId: string): Promise<Manifest | null> => {
   }
 };
 
+// Written to a temporary file and renamed over the manifest, so a run
+// stopped at any moment leaves either the previous manifest or the new one,
+// never half of one.
 const writeManifest = async (manifest: Manifest): Promise<void> => {
+  const path = manifestPath(manifest.userId);
+  const temporary = `${path}.${process.pid}.tmp`;
+
   await mkdir(MANIFEST_DIRECTORY, { recursive: true });
-  await writeFile(
-    manifestPath(manifest.userId),
-    `${JSON.stringify(manifest, null, 2)}\n`,
-  );
+  await writeFile(temporary, `${JSON.stringify(manifest, null, 2)}\n`);
+  await rename(temporary, path);
 };
+
+// The same, synchronously: for a second Ctrl-C, which exits at once.
+const writeManifestNow = (manifest: Manifest): void => {
+  const path = manifestPath(manifest.userId);
+  const temporary = `${path}.${process.pid}.tmp`;
+
+  mkdirSync(MANIFEST_DIRECTORY, { recursive: true });
+  writeFileSync(temporary, `${JSON.stringify(manifest, null, 2)}\n`);
+  renameSync(temporary, path);
+};
+
+// One write at a time, in order: the last write holds every id pushed
+// before it was asked for.
+let saving: Promise<void> = Promise.resolve();
+
+const saveManifest = async (manifest: Manifest): Promise<void> => {
+  saving = saving
+    .catch(() => {})
+    .then(async () => {
+      await writeManifest(manifest);
+    });
+
+  await saving;
+};
+
+type IdListKey = {
+  [K in keyof Manifest]: Manifest[K] extends string[] ? K : never;
+}[keyof Manifest];
 
 const say = (line: string): void => {
   process.stdout.write(`${line}\n`);
+};
+
+// ---------------------------------------------------------------- stopping
+
+// Set by the first SIGINT or SIGTERM: no new row is started, the writes in
+// flight finish and are recorded, then the seed ends with the manifest
+// written. A second signal writes the manifest as it is and exits at once.
+let isStopRequested = false;
+
+class SeedStoppedError extends Error {}
+
+const stopIfRequested = (): void => {
+  if (isStopRequested) {
+    throw new SeedStoppedError(
+      "Stopped by a signal; every row made so far is in the manifest. Run with --clean to remove it.",
+    );
+  }
+};
+
+// Every id goes to the manifest file the moment its row exists.
+const record = async (
+  manifest: Manifest,
+  key: IdListKey,
+  id: string,
+): Promise<void> => {
+  manifest[key].push(id);
+  await saveManifest(manifest);
+  stopIfRequested();
+};
+
+const handleStopSignals = (manifest: Manifest): void => {
+  const onSignal = (signal: NodeJS.Signals): void => {
+    if (isStopRequested) {
+      writeManifestNow(manifest);
+      process.exit(1);
+    }
+
+    isStopRequested = true;
+    say(`${signal}: stopping after the writes in flight (again to exit now)`);
+  };
+
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
 };
 
 // ------------------------------------------------------------------- random
@@ -177,15 +253,29 @@ const mapLimited = async <T, R>(
 ): Promise<R[]> => {
   const results = Array.from<R>({ length: values.length });
   let next = 0;
+  // The first failure stops every worker from taking more; the actions in
+  // flight still finish (and record what they made) before it is thrown.
+  const state: { failure: null | { error: unknown } } = { failure: null };
   const worker = async (): Promise<void> => {
-    while (next < values.length) {
+    while (state.failure === null && next < values.length) {
       const index = next;
       next += 1;
-      results[index] = await action(values[index] as T, index);
+
+      try {
+        results[index] = await action(values[index] as T, index);
+      } catch (error: unknown) {
+        state.failure ??= { error };
+      }
     }
   };
 
   await Promise.all(Array.from({ length: limit }, worker));
+
+  if (state.failure !== null) {
+    const { error } = state.failure;
+
+    throw error instanceof Error ? error : new Error(String(error));
+  }
 
   return results;
 };
@@ -721,6 +811,7 @@ const createDocument = async ({
   spaceId?: string;
   spec: DocumentSpec;
 }): Promise<Created> => {
+  stopIfRequested();
   const doc = toYDoc(buildContent(spec));
   // The path of POST /documents: the state is read back, sanitized and
   // checked, and the row gets the state, content, title, excerpt and search
@@ -811,6 +902,7 @@ const createThread = async ({
   offset: number;
   text: string;
 }): Promise<string> => {
+  stopIfRequested();
   const payload = documentCommentThreadCreateValidationSchema.parse({
     requestId: crypto.randomUUID(),
     generation: await generationOf(created.id),
@@ -839,6 +931,7 @@ const reply = async ({
   text: string;
   threadId: string;
 }): Promise<void> => {
+  stopIfRequested();
   const payload = documentCommentReplyValidationSchema.parse({
     requestId: crypto.randomUUID(),
     ...(mention === undefined ? { body } : mentionBody(mention, body)),
@@ -979,20 +1072,21 @@ const seed = async (userId: string): Promise<void> => {
     notificationIds: [],
   };
 
-  // Written before the first row, so a seed that fails half-way still
-  // leaves the record `--clean` needs.
-  await writeManifest(manifest);
+  // Written before the first row, so a seed that fails or is stopped
+  // half-way still leaves the record `--clean` needs.
+  handleStopSignals(manifest);
+  await saveManifest(manifest);
 
   try {
     await seedInto({ manifest, owner });
   } finally {
     await notificationProducer.settled();
     await collectDependents(manifest);
-    await writeManifest(manifest);
+    await saveManifest(manifest);
   }
 
   manifest.finishedAt = new Date().toISOString();
-  await writeManifest(manifest);
+  await saveManifest(manifest);
   say(
     `Seeded user ${userId} in ${((performance.now() - started) / 1000).toFixed(1)} s; manifest ${manifestPath(userId)}`,
   );
@@ -1018,10 +1112,10 @@ const seedInto = async ({
     );
     const { id } = user.toObject();
     fakes.push({ fullName, id });
-    manifest.fakeUserIds.push(id);
+    await record(manifest, "fakeUserIds", id);
   }
 
-  await writeManifest(manifest);
+  await saveManifest(manifest);
   say(`fake users: ${fakes.length}`);
 
   // The user's spaces and folders.
@@ -1032,7 +1126,7 @@ const seedInto = async ({
       name: definition.name,
       ownerId: owner.id,
     });
-    manifest.spaceIds.push(space.id);
+    await record(manifest, "spaceIds", space.id);
     const folderIds: string[] = [];
 
     for (const name of definition.folders) {
@@ -1041,7 +1135,7 @@ const seedInto = async ({
         ownerId: owner.id,
         spaceId: space.id,
       });
-      manifest.folderIds.push(folder.id);
+      await record(manifest, "folderIds", folder.id);
       folderIds.push(folder.id);
     }
 
@@ -1062,7 +1156,7 @@ const seedInto = async ({
     }
   }
 
-  await writeManifest(manifest);
+  await saveManifest(manifest);
   say(
     `spaces: ${manifest.spaceIds.length}, folders: ${manifest.folderIds.length}`,
   );
@@ -1090,7 +1184,7 @@ const seedInto = async ({
         spec,
         ...placementOf.get(rank),
       });
-      manifest.documentIds.push(created.id);
+      await record(manifest, "documentIds", created.id);
 
       return created;
     },
@@ -1100,7 +1194,7 @@ const seedInto = async ({
     CREATE_CONCURRENCY,
     async (spec) => {
       const created = await createDocument({ ownerId: owner.id, spec });
-      manifest.documentIds.push(created.id);
+      await record(manifest, "documentIds", created.id);
 
       return created;
     },
@@ -1110,13 +1204,13 @@ const seedInto = async ({
     CREATE_CONCURRENCY,
     async (spec) => {
       const created = await createDocument({ ownerId: owner.id, spec });
-      manifest.documentIds.push(created.id);
+      await record(manifest, "documentIds", created.id);
 
       return created;
     },
   );
 
-  await writeManifest(manifest);
+  await saveManifest(manifest);
 
   for (const batch of chunks(archived, DocumentValidationRule.BULK_IDS_MAX)) {
     await documentService.archive({
@@ -1156,7 +1250,7 @@ const seedInto = async ({
           ukrainian: fakeIndex === 1,
         },
       });
-      manifest.fakeDocumentIds.push(created.id);
+      await record(manifest, "fakeDocumentIds", created.id);
       fakeDated.push(created.id);
       const role: DocumentRoleValue =
         index % 2 === 0 ? DocumentRole.EDITOR : DocumentRole.VIEWER;
@@ -1184,7 +1278,7 @@ const seedInto = async ({
     name: "Team Atlas (shared with you)",
     ownerId: spaceOwner.id,
   });
-  manifest.fakeSpaceIds.push(teamSpace.id);
+  await record(manifest, "fakeSpaceIds", teamSpace.id);
   const teamFolders: string[] = [];
 
   for (const name of ["Specs", "Meeting notes"]) {
@@ -1193,7 +1287,7 @@ const seedInto = async ({
       ownerId: spaceOwner.id,
       spaceId: teamSpace.id,
     });
-    manifest.folderIds.push(folder.id);
+    await record(manifest, "folderIds", folder.id);
     teamFolders.push(folder.id);
   }
 
@@ -1216,11 +1310,11 @@ const seedInto = async ({
       },
       ...(folderId === undefined ? {} : { folderId }),
     });
-    manifest.fakeDocumentIds.push(created.id);
+    await record(manifest, "fakeDocumentIds", created.id);
     fakeDated.push(created.id);
   }
 
-  await writeManifest(manifest);
+  await saveManifest(manifest);
   say(
     `fake documents: ${manifest.fakeDocumentIds.length} (25 shared by link, 6 in the shared space)`,
   );
@@ -1258,7 +1352,7 @@ const seedInto = async ({
       text: "could you take a look at this part? I am not sure it is right.",
       ...(index % 2 === 0 ? { mention: owner } : {}),
     });
-    manifest.threadIds.push(askId);
+    await record(manifest, "threadIds", askId);
 
     if (index < 8) {
       await reply({
@@ -1282,7 +1376,7 @@ const seedInto = async ({
       offset: 2,
       text: "Typo here? 🙂",
     });
-    manifest.threadIds.push(noteId);
+    await record(manifest, "threadIds", noteId);
     await reply({
       author: first.id,
       documentId: created.id,
@@ -1298,7 +1392,7 @@ const seedInto = async ({
         text: "thoughts on this wording?",
         mention: first,
       });
-      manifest.threadIds.push(ownId);
+      await record(manifest, "threadIds", ownId);
       ownThreads.push({ documentId: created.id, threadId: ownId });
       await reply({
         author: first.id,
@@ -1318,7 +1412,7 @@ const seedInto = async ({
       text: "what do you think about this section?",
       mention: owner,
     });
-    manifest.threadIds.push(threadId);
+    await record(manifest, "threadIds", threadId);
     await reply({
       author: owner.id,
       documentId: created.id,
@@ -1338,7 +1432,7 @@ const seedInto = async ({
       offset: 3,
       text: "Reminder to myself: update the dates.",
     });
-    manifest.threadIds.push(secondId);
+    await record(manifest, "threadIds", secondId);
     await reply({
       author: owner.id,
       documentId: created.id,
@@ -1376,7 +1470,7 @@ const seedInto = async ({
         payload: { name },
         userId: owner.id,
       });
-      manifest.versionIds.push(version.id);
+      await record(manifest, "versionIds", version.id);
     }
   }
 
@@ -1389,7 +1483,7 @@ const seedInto = async ({
       documentId: created.id,
       userId: owner.id,
     });
-    manifest.publishedDocumentIds.push(created.id);
+    await record(manifest, "publishedDocumentIds", created.id);
   }
 
   say(
