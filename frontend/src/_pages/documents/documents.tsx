@@ -28,6 +28,7 @@ import {
   getDocumentsPlace,
   getDocumentsQuery,
   getDocumentsShownCount,
+  getDocumentsShownMax,
   getDocumentsSort,
   getDocumentsTab,
   getDocumentsView,
@@ -113,8 +114,9 @@ const getDocumentList = async (
 // here, so the first render asks for and draws that size, and kept out of
 // the URL); anything else shows the cards:
 // the first 24 documents, in groups by the date of the last edit when the
-// order is that (ADR-0015), and 24 more for each "Show more" up to 240
-// (`&shown=48`, getDocumentsShownCount; ADR-0015, «Уточнение 2026-12-13»). A table page past the last one redirects to the
+// order is that (ADR-0015), and 24 more for each "Show more" up to 240, 72
+// with a search (`&shown=48`, getDocumentsShownCount; ADR-0015, «Уточнение
+// 2026-12-13»). A table page past the last one redirects to the
 // last page of the same tab, so the URL always names the rows on screen.
 // `edited`, `title`, `q` and `sort` filter, search and order the list
 // (ADR-0012, decision 5; getDocumentsQuery). With no documents at all, both
@@ -136,11 +138,12 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
   const view = getDocumentsView(viewParameter);
   const requestedQuery = getDocumentsQuery(searchParameters, tab);
   const page = view === "table" ? getPageNumber(pageParameter) : 1;
-  // The table has no `shown`: its pages are its own.
+  // The table has no `shown`: its pages are its own. With a search the card
+  // view stops at 72, without one at 240.
   const shown =
     view === "table"
       ? DOCUMENTS_CARD_LIMIT
-      : getDocumentsShownCount(shownParameter);
+      : getDocumentsShownCount(shownParameter, requestedQuery.q);
   // The user's own spaces come first: the place in the URL is looked up among
   // them (a deleted space is a redirect, not the backend's 404), and the
   // sidebar and "Move to…" list them.
@@ -242,11 +245,15 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
         total={list.total}
         tablePath={getDocumentsPath({ tab, view: "table", query })}
         shown={shown}
-        showMorePath={getDocumentsPath({
-          tab,
-          query,
-          shown: shown + DOCUMENTS_CARD_LIMIT,
-        })}
+        showMorePath={
+          list.total > shown && shown < getDocumentsShownMax(query.q)
+            ? getDocumentsPath({
+                tab,
+                query,
+                shown: shown + DOCUMENTS_CARD_LIMIT,
+              })
+            : null
+        }
         isRecentShown={isRecentStripShown({ tab, query, total: list.total })}
       />
     );

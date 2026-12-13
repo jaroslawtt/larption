@@ -5,7 +5,6 @@ import {
   DOCUMENT_EDITED_GROUP_LABELS,
   DOCUMENT_EDITED_GROUPS,
   DOCUMENTS_CARD_LIMIT,
-  DOCUMENTS_CARD_LIMIT_MAX,
   DOCUMENTS_SORT_KEYS,
   DOCUMENTS_SORTS,
 } from "../../constants/constants";
@@ -33,10 +32,11 @@ type Properties = {
   // same list, first page.
   total: number;
   tablePath: string;
-  // How many documents the card view asked for (`shown`, 24 to 240) and the
-  // same list with 24 more, for "Show more".
+  // How many documents the card view asked for (`shown`, 24 to 240, 72 with
+  // a search) and the same list with 24 more, for "Show more"; `null` when
+  // the list has no more or the card view is at its most.
   shown: number;
-  showMorePath: string;
+  showMorePath: string | null;
   // Whether the Recent strip stands above the groups: the page decides
   // (isRecentStripShown), so the strip is in the server's HTML.
   isRecentShown: boolean;
@@ -101,7 +101,8 @@ const getSections = (
 // least 220px wide with a 16px gap (ADR-0015, ticket
 // documents-redesign/01): two from a window of about 768px, three from
 // 1004px, four from 1240px, one below 460px. Under the last section, while
-// the list holds more than is shown and fewer than 240 are, "Show more"
+// the list holds more than is shown and fewer than 240 are (72 with a
+// search; the page decides), "Show more"
 // (ADR-0015, «Уточнение 2026-12-13»); with more documents than the first 24,
 // a link that opens all of them in the table with the same filters, order and
 // search.
@@ -117,7 +118,6 @@ const RecentDocuments: FC<Properties> = ({
   isRecentShown,
 }) => {
   const sections = getSections(documents, sort);
-  const hasMore = total > shown && shown < DOCUMENTS_CARD_LIMIT_MAX;
   const hasTableLink = total > DOCUMENTS_CARD_LIMIT;
 
   return (
@@ -147,21 +147,22 @@ const RecentDocuments: FC<Properties> = ({
               />
             ))}
           </ul>
-          {index === sections.length - 1 && (hasMore || hasTableLink) && (
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-              {hasMore && (
-                <DocumentsShowMoreLink href={showMorePath} shown={shown} />
-              )}
-              {hasTableLink && (
-                <Link
-                  href={tablePath}
-                  className="inline-block rounded-sm text-[12.5px] text-foreground-700 underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-                >
-                  {`Show all ${String(total)} in table`}
-                </Link>
-              )}
-            </div>
-          )}
+          {index === sections.length - 1 &&
+            (showMorePath !== null || hasTableLink) && (
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                {showMorePath !== null && (
+                  <DocumentsShowMoreLink href={showMorePath} shown={shown} />
+                )}
+                {hasTableLink && (
+                  <Link
+                    href={tablePath}
+                    className="inline-block rounded-sm text-[12.5px] text-foreground-700 underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                  >
+                    {`Show all ${String(total)} in table`}
+                  </Link>
+                )}
+              </div>
+            )}
         </section>
       ))}
     </div>

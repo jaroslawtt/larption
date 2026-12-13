@@ -64,7 +64,7 @@ a row of its own below the excerpt, drawn as "Shared" is (ADR-0014, decision 9; 
 screen"). A shared row has no "…" menu and no selection checkbox (ticket
 unified-documents-list/04, below) —
 the card view (a grid of tiles in groups, below), the user's first 24
-documents by default and up to 240 with "Show more", a table with row selection at `/?view=table`, paged
+documents by default and up to 240 with "Show more" (72 with a search), a table with row selection at `/?view=table`, paged
 by
 `&page=N` (links; a page past the last one redirects to the last; the bar
 with "Showing …", "Rows per page" and the page buttons stays at the bottom
@@ -172,7 +172,7 @@ the tab's empty state shows; with `total` 0 above it, `DocumentsNoResults`:
 without `q`, `edited`, `title`; `sort` and `view` stay;
 `removeDocumentsFilters`), no "New document". The card view asks for and
 shows the first 24 documents (`DOCUMENTS_CARD_LIMIT`, `pageSize=24`; 24
-more for each "Show more", up to 240, below; the
+more for each "Show more", up to 240, 72 with a `q`, below; the
 table asks for its page of 10, 25 or 50, Rows per page below), and with
 `total` over 24 a "Show all N in table"
 link under the last section to the table with the same state. Rows per
@@ -494,7 +494,9 @@ last one; the table has it). The design's "This week" is not used.
 "Show more" (owner's request of 2026-12-13; ADR-0015, «Уточнение
 2026-12-13»; ticket card-view-more/01). While the list holds more documents
 than the card view shows and it shows fewer than 240
-(`DOCUMENTS_CARD_LIMIT_MAX`), a "Show more" link (`DocumentsShowMoreLink`,
+(`DOCUMENTS_CARD_LIMIT_MAX`; 72 with a `q` that is not blank,
+`DOCUMENTS_CARD_SEARCH_LIMIT_MAX`, `getDocumentsShownMax`: each row of a
+search result costs a `ts_headline`, measured below), a "Show more" link (`DocumentsShowMoreLink`,
 `_pages/documents/libs/components/documents-show-more/`: a shadcn outline
 `Button` over a `Link`, 40px high below 768px, a touch target) stands under
 the last section, before "Show all N in table", which stays whenever
@@ -506,8 +508,8 @@ out), and the server draws that many from one request (`pageSize=48`, page
 that moved between the loads is neither repeated nor lost, and a refresh,
 Back and a sent URL show as many. `getDocumentsShownCount` reads `shown`:
 digits only, rounded down to a multiple of 24, 24 for anything less
-(letters, `0`, a repeated key) and 240 for anything more (`1000`); the
-table does not read it. The link keeps the scroll (`scroll={false}`), and
+(letters, `0`, a repeated key) and the most for anything more (`1000` is
+240, `shown=240&q=x` is 72); the table does not read it. The link keeps the scroll (`scroll={false}`), and
 its plain click (not one with a modifier key, which opens another tab)
 moves focus, once the longer list is drawn, to the link of the first new
 tile: `DocumentsShowMoreFocus`, which always stands in the card view, takes
@@ -518,7 +520,9 @@ filter, the order, a search, the other view, "Clear filters" — is built
 without `shown` and starts again from 24; the actions' return path after
 sign-in keeps it. The Recent strip is still the first six of the same
 response. `DocumentValidationRule.PAGE_SIZE_MAX` is 240 for this (it was
-50), so any caller may ask `GET /documents` for 240 rows; the table keeps
+50), so any caller may ask `GET /documents` for 240 rows, with a `q` too
+(the backend cannot tell the view; the card view asks for at most 72 then);
+the table keeps
 its 10, 25 and 50, and a selection still fits `BULK_IDS_MAX`.
 The card view is a grid of tiles (`DocumentTile`,
 `_pages/documents/libs/components/document-tile/`; ADR-0015, ticket
@@ -671,12 +675,13 @@ EXPLAIN uses `documents_search_vector_index` for the page and the count;
 `ts_headline` for 24 rows takes 3 ms on ~2 KB texts, 40 ms on ~30 KB and
 251 ms on 200 000 characters; the room's unchanged-text write costs 3 % more
 (about 1 ms on 955 KB), a changed text about 17 ms more than before.
-`FTS_BENCH_PAGE_SIZE=240` times the card view's largest page ("Show more",
-ticket card-view-more/01; 2026-12-13, beside 24 on the same machine): the
-page with `q` takes 51 ms for the word of 250 matches (28 ms at 24), 80 ms
-for the prefix (62 ms), 9 ms with no `q` (8 ms); `ts_headline` for 240 rows
-takes 26 ms on ~2 KB texts, 413 ms on ~30 KB and 1.09 s for the 100 rows of
-200 000 characters (248 ms for 24 of them). All its routes sit behind
+`FTS_BENCH_PAGE_SIZE` times other page sizes ("Show more", ticket
+card-view-more/01; 2026-12-13, 24, 72 and 240 on the same machine): the
+page with `q` takes 28, 30 and 51 ms for the word of 250 matches, 62, 56
+and 80 ms for the prefix; `ts_headline` takes 3, 9 and 26 ms on ~2 KB
+texts, 40, 120 and 413 ms on ~30 KB, 248 and 758 ms for 24 and 72 rows of
+200 000 characters and 1.09 s for the 100 there are. Hence the card view's
+72 with a `q`. All its routes sit behind
 `sessionPlugin`, `POST /documents` also behind a 2 MiB body limit (413).
 `GET /documents?page=&pageSize=&scope=&edited=&title=&q=&sort=`
 (ADR-0012; page from 1, default 1; pageSize

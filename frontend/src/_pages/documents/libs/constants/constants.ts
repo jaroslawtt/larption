@@ -11,6 +11,7 @@ export { DOCUMENT_ROLE_LABELS } from "./document-role-labels.constant";
 export {
   DOCUMENTS_CARD_LIMIT,
   DOCUMENTS_CARD_LIMIT_MAX,
+  DOCUMENTS_CARD_SEARCH_LIMIT_MAX,
 } from "./documents-card-limit.constant";
 export {
   DOCUMENTS_COLUMN_ICONS,

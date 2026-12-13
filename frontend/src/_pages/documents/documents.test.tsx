@@ -5975,6 +5975,30 @@ describe("группы по дате правки (ADR-0015, тикет document
       expect(countTiles()).toBe(size);
     });
 
+    it("с поиском предел 72: shown=240&q=x — один запрос на 72, «Show more» нет", async () => {
+      const fetchMock = await renderSignedIn(
+        { shown: "240", q: "x" },
+        makeMany(300),
+      );
+
+      expect(getListRequestUrls(fetchMock)).toEqual([
+        "http://localhost:3001/documents?page=1&pageSize=72&q=x",
+      ]);
+      expect(countTiles()).toBe(72);
+      expect(screen.queryByRole("link", { name: "Show more" })).toBeNull();
+      expect(
+        screen.getByRole("link", { name: "Show all 300 in table" }),
+      ).toHaveAttribute("href", "/?view=table&q=x");
+
+      cleanup();
+      await renderSignedIn({ shown: "48", q: "x" }, makeMany(300));
+
+      expect(screen.getByRole("link", { name: "Show more" })).toHaveAttribute(
+        "href",
+        "/?q=x&shown=72",
+      );
+    });
+
     it("таблица shown не читает: её страница своя", async () => {
       const fetchMock = await renderSignedIn(
         { view: "table", shown: "96" },

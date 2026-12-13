@@ -11,4 +11,13 @@ const DOCUMENTS_CARD_LIMIT = 24;
 // the table ("Show all N in table").
 const DOCUMENTS_CARD_LIMIT_MAX = 240;
 
-export { DOCUMENTS_CARD_LIMIT, DOCUMENTS_CARD_LIMIT_MAX };
+// The most with a search (`q`): three steps of 24. Each row of a search
+// result carries a `ts_headline` snippet, and 240 of them cost 413 ms on
+// ~30 KB texts against 40 ms for 24 (ADR-0015, «Уточнение 2026-12-13»).
+const DOCUMENTS_CARD_SEARCH_LIMIT_MAX = 72;
+
+export {
+  DOCUMENTS_CARD_LIMIT,
+  DOCUMENTS_CARD_LIMIT_MAX,
+  DOCUMENTS_CARD_SEARCH_LIMIT_MAX,
+};

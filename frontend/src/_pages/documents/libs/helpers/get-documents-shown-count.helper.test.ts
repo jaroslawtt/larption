@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { getDocumentsShownCount } from "./get-documents-shown-count.helper";
+import {
+  getDocumentsShownCount,
+  getDocumentsShownMax,
+} from "./get-documents-shown-count.helper";
 
 describe("getDocumentsShownCount", () => {
   it("кратное 24 от 24 до 240 проходит как есть", () => {
@@ -31,5 +34,21 @@ describe("getDocumentsShownCount", () => {
     expect(getDocumentsShownCount("241")).toBe(240);
     expect(getDocumentsShownCount("1000")).toBe(240);
     expect(getDocumentsShownCount("99999999999999999999")).toBe(240);
+  });
+
+  it("с поиском предел 72: 240, 1000 и 96 — 72, 48 — 48", () => {
+    expect(getDocumentsShownCount("240", "x")).toBe(72);
+    expect(getDocumentsShownCount("1000", "x")).toBe(72);
+    expect(getDocumentsShownCount("96", "x")).toBe(72);
+    expect(getDocumentsShownCount("72", "x")).toBe(72);
+    expect(getDocumentsShownCount("48", "x")).toBe(48);
+    expect(getDocumentsShownCount("abc", "x")).toBe(24);
+  });
+
+  it("пустой или пробельный q — не поиск: предел 240", () => {
+    expect(getDocumentsShownCount("240", "")).toBe(240);
+    expect(getDocumentsShownCount("240", "   ")).toBe(240);
+    expect(getDocumentsShownMax(undefined)).toBe(240);
+    expect(getDocumentsShownMax("plan")).toBe(72);
   });
 });
