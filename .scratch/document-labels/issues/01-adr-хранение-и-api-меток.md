@@ -2,6 +2,7 @@
 
 Type: task
 Status: claimed 2026-12-13T23:01Z
+PR: #363
 Branch: document-labels/01
 Blocked by: none
 Source: [спек document-labels](../spec.md), «Решения владельца» 1, 2, 5; решения 1, 2, 3, 8; тикет 01 раздела «Тикеты»; «Поправки после critic», поправка 2
