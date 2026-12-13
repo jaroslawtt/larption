@@ -127,7 +127,8 @@ class LabelService {
     userId: string;
   }): Promise<LabelDto> {
     return await this.database.transaction(async (executor) => {
-      await this.labelRepository.lockUser(userId, executor);
+      // Ownership first: someone else's label is a 404 whatever its name.
+      await this.lockOwnedLabel({ id, userId }, executor);
 
       if (
         name !== undefined &&

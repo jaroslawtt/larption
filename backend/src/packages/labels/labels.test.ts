@@ -146,7 +146,7 @@ const share = async (
 
 const lifecycle = async (
   user: User,
-  action: "purge" | "trash",
+  action: "archive" | "purge" | "restore" | "trash",
   ids: string[],
 ): Promise<void> => {
   const response = await request({
@@ -490,6 +490,26 @@ describe("someone else's label is 404", () => {
     expect(await listLabels(stranger)).toEqual([]);
     expect(await linksOf([documentId])).toEqual([]);
   });
+
+  test("PATCH of a label not the caller's is 404 even with a name the caller uses", async () => {
+    const owner = await signUp();
+    const stranger = await signUp();
+    const label = await createLabel(owner, { name: "Work" });
+    await createLabel(stranger, { name: "Mine" });
+
+    for (const id of [label.id, crypto.randomUUID()]) {
+      const response = await request({
+        method: "PATCH",
+        path: `/labels/${id}`,
+        token: stranger.token,
+        body: { name: "mine" },
+      });
+
+      expect(response.status).toBe(404);
+    }
+
+    expect(await listLabels(owner)).toMatchObject([{ name: "Work" }]);
+  });
 });
 
 describe("attach and detach (ADR-0031, decision 3)", () => {
@@ -614,6 +634,37 @@ describe("attach and detach (ADR-0031, decision 3)", () => {
 
     await share(owner, documentId, viewer, "viewer");
     expect((await listLabels(viewer))[0]?.documentCount).toBe(1);
+  });
+
+  test("documentCount leaves out a document in Trash or the Archive, for owner and member", async () => {
+    const owner = await signUp();
+    const member = await signUp();
+    const documentId = await createDocument(owner);
+    await share(owner, documentId, member, "viewer");
+    const own = await createLabel(owner, { name: "Work" });
+    const theirs = await createLabel(member, { name: "Work" });
+    expect((await attach(owner, own.id, [documentId])).status).toBe(204);
+    expect((await attach(member, theirs.id, [documentId])).status).toBe(204);
+
+    const countsOf = async (): Promise<(number | undefined)[]> => [
+      (await listLabels(owner))[0]?.documentCount,
+      (await listLabels(member))[0]?.documentCount,
+    ];
+
+    expect(await countsOf()).toEqual([1, 1]);
+
+    // A member's count must not tell that the owner trashed the document.
+    await lifecycle(owner, "trash", [documentId]);
+    expect(await countsOf()).toEqual([0, 0]);
+
+    await lifecycle(owner, "restore", [documentId]);
+    expect(await countsOf()).toEqual([1, 1]);
+
+    await lifecycle(owner, "archive", [documentId]);
+    expect(await countsOf()).toEqual([0, 0]);
+
+    // The links stay through all of it.
+    expect(await linksOf([documentId])).toHaveLength(2);
   });
 });
 
