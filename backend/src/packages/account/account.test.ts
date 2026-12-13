@@ -226,6 +226,7 @@ const build = (): Built => {
       [ApiPath.AUTH]: { routes: new Hono() },
       [ApiPath.COLLABORATION]: { routes: new Hono() },
       [ApiPath.DOCUMENTS]: { routes: new Hono() },
+      [ApiPath.LABELS]: { routes: new Hono() },
       [ApiPath.NOTIFICATIONS]: { routes: new Hono() },
       [ApiPath.SHARE_LINKS]: { routes: new Hono() },
       [ApiPath.PUBLISHED]: { routes: new Hono() },

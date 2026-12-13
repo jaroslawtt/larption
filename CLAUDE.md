@@ -16,6 +16,7 @@ Feature descriptions live in `docs/features/`, one file per area. **Before worki
 | Sessions, sign-in, reset, Google | [`docs/features/auth.md`](docs/features/auth.md) | sessions and cookie, `next`, password reset and limits, Google sign-in |
 | Account | [`docs/features/account.md`](docs/features/account.md) | mail, settings, account deletion, avatars |
 | Documents | [`docs/features/documents.md`](docs/features/documents.md) | `documents` table and API, Documents screen, filters, search, Archive and Trash |
+| Labels | [`docs/features/labels.md`](docs/features/labels.md) | personal labels, `labels` and `document_labels` tables, labels API and limits |
 | Sharing | [`docs/features/sharing.md`](docs/features/sharing.md) | share links, members, roles in the editor |
 | Real-time editing | [`docs/features/collaboration.md`](docs/features/collaboration.md) | rooms, protocol, live editing, creating a document |
 | Editor | [`docs/features/editor.md`](docs/features/editor.md) | Tiptap, blocks, links, code, tables, attachment nodes |

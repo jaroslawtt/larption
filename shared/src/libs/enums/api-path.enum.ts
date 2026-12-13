@@ -5,6 +5,8 @@ const ApiPath = {
   // The websocket endpoint of real-time editing (ADR-0010).
   COLLABORATION: "/collaboration",
   DOCUMENTS: "/documents",
+  // The caller's personal labels (ADR-0031).
+  LABELS: "/labels",
   // The caller's notifications and their preferences (ADR-0021).
   NOTIFICATIONS: "/notifications",
   // The guest's read-only web publications, no session (ADR-0029).

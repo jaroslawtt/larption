@@ -21,6 +21,7 @@ import {
 import { documentVersionController } from "~/packages/document-versions/document-versions";
 import { documentController } from "~/packages/documents/documents";
 import { googleSignInController } from "~/packages/google-sign-in/google-sign-in";
+import { labelController } from "~/packages/labels/labels";
 import { notificationController } from "~/packages/notifications/notifications";
 import { spaceController, spaceLinkController } from "~/packages/spaces/spaces";
 import { userAvatarController } from "~/packages/user-avatars/user-avatars";
@@ -47,6 +48,8 @@ const serverApp = new ServerApplication({
       documentCommentController,
       documentAttachmentController,
     ],
+    // The caller's personal labels (ADR-0031).
+    [ApiPath.LABELS]: labelController,
     // The caller's notifications and preferences (ADR-0021).
     [ApiPath.NOTIFICATIONS]: notificationController,
     // The guest's read-only publications, no session (ADR-0029).

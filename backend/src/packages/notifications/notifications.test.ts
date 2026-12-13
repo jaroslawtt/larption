@@ -1189,6 +1189,7 @@ describe("rate limits", () => {
         [ApiPath.AUTH]: { routes: new Hono() },
         [ApiPath.COLLABORATION]: { routes: new Hono() },
         [ApiPath.DOCUMENTS]: { routes: new Hono() },
+        [ApiPath.LABELS]: { routes: new Hono() },
         [ApiPath.NOTIFICATIONS]: new NotificationController({
           notificationService: new NotificationService({
             database,
