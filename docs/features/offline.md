@@ -147,7 +147,12 @@ manifest and the PNG icons were already out). `app/manifest.ts` gives the
 installable app: `Larption`, `start_url` and `scope` `/`, `standalone`, white
 theme and background, icons 192 and 512 (`any`) and a 512 `maskable`, with
 `apple-touch-icon.png` and the viewport's `themeColor` in the root layout.
-These icons and `app/favicon.ico` (16, 32 and 48 px) draw the logo: three
+One shortcut, "New document" (`/documents/new`), is the menu of the installed
+app's icon (the Dock on macOS). Installed from Chrome (the address bar's
+install button, on `http://localhost` or https) or from Safari (File → Add to
+Dock), the app opens in a window of its own with no browser bars; the title
+bar takes the `theme-color` the theme script sets, so it is dark in the dark
+theme. These icons and `app/favicon.ico` (16, 32 and 48 px) draw the logo: three
 lines of text with a caret after the last one, white on `#171717`. Its source
 is `frontend/design/logo.svg`, the same paths as the `logo` icon of the
 sidebar; the PNGs are rendered from it with `rsvg-convert`, the maskable one
