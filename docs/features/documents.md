@@ -64,7 +64,7 @@ a row of its own below the excerpt, drawn as "Shared" is (ADR-0014, decision 9; 
 screen"). A shared row has no "…" menu and no selection checkbox (ticket
 unified-documents-list/04, below) —
 the card view (a grid of tiles in groups, below), the user's first 24
-documents by default, a table with row selection at `/?view=table`, paged
+documents by default and up to 240 with "Show more", a table with row selection at `/?view=table`, paged
 by
 `&page=N` (links; a page past the last one redirects to the last; the bar
 with "Showing …", "Rows per page" and the page buttons stays at the bottom
@@ -171,7 +171,8 @@ the tab's empty state shows; with `total` 0 above it, `DocumentsNoResults`:
 "No documents match your filters" and a "Clear filters" link (the URL
 without `q`, `edited`, `title`; `sort` and `view` stay;
 `removeDocumentsFilters`), no "New document". The card view asks for and
-shows the first 24 documents (`DOCUMENTS_CARD_LIMIT`, `pageSize=24`; the
+shows the first 24 documents (`DOCUMENTS_CARD_LIMIT`, `pageSize=24`; 24
+more for each "Show more", up to 240, below; the
 table asks for its page of 10, 25 or 50, Rows per page below), and with
 `total` over 24 a "Show all N in table"
 link under the last section to the table with the same state. Rows per
@@ -475,7 +476,7 @@ one `section` per group that has documents — "Today", "Previous 7 days",
 with its own `h2` (`recent-heading-today`, …) and its own tile grid, newest
 group first for `desc` and oldest first for `asc`, the documents of a group
 in the order of the response. The heading has no count: only the first 24
-are shown, and "Earlier · 5" would be untrue. Any other key (`created`,
+to 240 are shown, and "Earlier · 5" would be untrue. Any other key (`created`,
 `title`, `deleted`) is one section, headed by the key: a group laid over an
 order the list does not have would say what the list does not. A document's
 group is `editedGroup` of `DocumentListItem`, computed on the server in
@@ -486,9 +487,39 @@ days of the filter "Edited · Last 7 days", today included; "yesterday" to
 "6 days ago"), 7 and more Earlier (a date label). A tile edited 22 hours
 ago just before midnight UTC may read "22 hours ago" in Previous 7 days:
 the groups are calendar days, as the filter is. "Activity" is in the first
-section, "Show all N in table" under the last. The card view's request is
-`pageSize=24` and its page is always 1 (no redirect for a page past the
+section, "Show more" and "Show all N in table" under the last. The card
+view's request is `pageSize=` its `shown` count (24 without one) and its
+page is always 1 (no redirect for a page past the
 last one; the table has it). The design's "This week" is not used.
+"Show more" (owner's request of 2026-12-13; ADR-0015, «Уточнение
+2026-12-13»; ticket card-view-more/01). While the list holds more documents
+than the card view shows and it shows fewer than 240
+(`DOCUMENTS_CARD_LIMIT_MAX`), a "Show more" link (`DocumentsShowMoreLink`,
+`_pages/documents/libs/components/documents-show-more/`: a shadcn outline
+`Button` over a `Link`, 40px high below 768px, a touch target) stands under
+the last section, before "Show all N in table", which stays whenever
+`total` is over 24, as before. It goes to the same URL with `shown` 24
+higher (`/?shown=48`; `getDocumentsPath` writes `shown` last and leaves 24
+out), and the server draws that many from one request (`pageSize=48`, page
+1, never pages of 24 put together): the new tiles join the same date groups
+(or the one grid of another order, "Best matches" included), a document
+that moved between the loads is neither repeated nor lost, and a refresh,
+Back and a sent URL show as many. `getDocumentsShownCount` reads `shown`:
+digits only, rounded down to a multiple of 24, 24 for anything less
+(letters, `0`, a repeated key) and 240 for anything more (`1000`); the
+table does not read it. The link keeps the scroll (`scroll={false}`), and
+its plain click (not one with a modifier key, which opens another tab)
+moves focus, once the longer list is drawn, to the link of the first new
+tile: `DocumentsShowMoreFocus`, which always stands in the card view, takes
+the request from module state, since the link itself leaves the page on the
+last step and the new tiles may open a new section; Back and a refresh move
+no focus. Every other link of the screen — a tab, a space or folder, a
+filter, the order, a search, the other view, "Clear filters" — is built
+without `shown` and starts again from 24; the actions' return path after
+sign-in keeps it. The Recent strip is still the first six of the same
+response. `DocumentValidationRule.PAGE_SIZE_MAX` is 240 for this (it was
+50), so any caller may ask `GET /documents` for 240 rows; the table keeps
+its 10, 25 and 50, and a selection still fits `BULK_IDS_MAX`.
 The card view is a grid of tiles (`DocumentTile`,
 `_pages/documents/libs/components/document-tile/`; ADR-0015, ticket
 documents-redesign/01, the design's "Recent + by date" tile), a `ul` of
@@ -639,11 +670,17 @@ about 100 ms for a word in half of the rows, against 5 ms with no `q`;
 EXPLAIN uses `documents_search_vector_index` for the page and the count;
 `ts_headline` for 24 rows takes 3 ms on ~2 KB texts, 40 ms on ~30 KB and
 251 ms on 200 000 characters; the room's unchanged-text write costs 3 % more
-(about 1 ms on 955 KB), a changed text about 17 ms more than before. All its routes sit behind
+(about 1 ms on 955 KB), a changed text about 17 ms more than before.
+`FTS_BENCH_PAGE_SIZE=240` times the card view's largest page ("Show more",
+ticket card-view-more/01; 2026-12-13, beside 24 on the same machine): the
+page with `q` takes 51 ms for the word of 250 matches (28 ms at 24), 80 ms
+for the prefix (62 ms), 9 ms with no `q` (8 ms); `ts_headline` for 240 rows
+takes 26 ms on ~2 KB texts, 413 ms on ~30 KB and 1.09 s for the 100 rows of
+200 000 characters (248 ms for 24 of them). All its routes sit behind
 `sessionPlugin`, `POST /documents` also behind a 2 MiB body limit (413).
 `GET /documents?page=&pageSize=&scope=&edited=&title=&q=&sort=`
 (ADR-0012; page from 1, default 1; pageSize
-1–50, default 8; scope `all`, `archived` or `trashed`
+1–240 (50 until ticket card-view-more/01), default 8; scope `all`, `archived` or `trashed`
 (`DocumentListScope`), absent means `all`; ADR-0013, decisions 6 and 8,
 removed the scope of the documents shared with the caller, now in `all`,
 with its owner filter, and renamed `owned` to `all`, so both old values

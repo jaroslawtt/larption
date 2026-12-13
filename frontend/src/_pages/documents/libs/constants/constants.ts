@@ -8,7 +8,10 @@ export {
   type DocumentColor,
 } from "./document-colors.constant";
 export { DOCUMENT_ROLE_LABELS } from "./document-role-labels.constant";
-export { DOCUMENTS_CARD_LIMIT } from "./documents-card-limit.constant";
+export {
+  DOCUMENTS_CARD_LIMIT,
+  DOCUMENTS_CARD_LIMIT_MAX,
+} from "./documents-card-limit.constant";
 export {
   DOCUMENTS_COLUMN_ICONS,
   DOCUMENTS_COLUMNS,

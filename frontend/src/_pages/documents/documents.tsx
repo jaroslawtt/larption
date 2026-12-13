@@ -27,6 +27,7 @@ import {
   getDocumentsPath,
   getDocumentsPlace,
   getDocumentsQuery,
+  getDocumentsShownCount,
   getDocumentsSort,
   getDocumentsTab,
   getDocumentsView,
@@ -65,19 +66,24 @@ type DocumentList = {
 // them: the user's own and shared active documents (no `scope`; ADR-0013,
 // decision 1), the user's archive or Trash (`scope=archived`,
 // `scope=trashed`), with the URL's filters, order and search. One request,
-// for the tab on screen.
+// for the tab on screen: the card view's 24 to 240 documents ("Show more")
+// come in it whole, never as pages of 24 put together.
 const getDocumentList = async (
   tab: DocumentsTab,
   view: DocumentsView,
-  { page, pageSize }: { page: number; pageSize: DocumentsPageSize },
+  {
+    page,
+    pageSize,
+    shown,
+  }: { page: number; pageSize: DocumentsPageSize; shown: number },
   query: DocumentsQuery,
 ): Promise<DocumentList> => {
   const { items, total, unfilteredTotal } = await getDocuments(
     {
       page,
-      // The cards show the first 24 documents, the table a page of the
+      // The cards show the first `shown` documents, the table a page of the
       // chosen size.
-      pageSize: view === "table" ? pageSize : DOCUMENTS_CARD_LIMIT,
+      pageSize: view === "table" ? pageSize : shown,
       ...query,
     },
     tab,
@@ -107,7 +113,8 @@ const getDocumentList = async (
 // here, so the first render asks for and draws that size, and kept out of
 // the URL); anything else shows the cards:
 // the first 24 documents, in groups by the date of the last edit when the
-// order is that (ADR-0015). A table page past the last one redirects to the
+// order is that (ADR-0015), and 24 more for each "Show more" up to 240
+// (`&shown=48`, getDocumentsShownCount; ADR-0015, «Уточнение 2026-12-13»). A table page past the last one redirects to the
 // last page of the same tab, so the URL always names the rows on screen.
 // `edited`, `title`, `q` and `sort` filter, search and order the list
 // (ADR-0012, decision 5; getDocumentsQuery). With no documents at all, both
@@ -123,11 +130,17 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
     tab: tabParameter,
     view: viewParameter,
     page: pageParameter,
+    shown: shownParameter,
   } = searchParameters;
   const tab = getDocumentsTab(tabParameter);
   const view = getDocumentsView(viewParameter);
   const requestedQuery = getDocumentsQuery(searchParameters, tab);
   const page = view === "table" ? getPageNumber(pageParameter) : 1;
+  // The table has no `shown`: its pages are its own.
+  const shown =
+    view === "table"
+      ? DOCUMENTS_CARD_LIMIT
+      : getDocumentsShownCount(shownParameter);
   // The user's own spaces come first: the place in the URL is looked up among
   // them (a deleted space is a redirect, not the backend's 404), and the
   // sidebar and "Move to…" list them.
@@ -152,11 +165,16 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
   const pageSize = getDocumentsPageSize(
     cookieStore.get(DOCUMENTS_PAGE_SIZE_COOKIE)?.value,
   );
-  const list = await getDocumentList(tab, view, { page, pageSize }, query);
+  const list = await getDocumentList(
+    tab,
+    view,
+    { page, pageSize, shown },
+    query,
+  );
   const hiddenColumns = getHiddenDocumentColumns(
     cookieStore.get(DOCUMENTS_HIDDEN_COLUMNS_COOKIE)?.value,
   );
-  // The table's pages; the card view has one, the first 24.
+  // The table's pages; the card view has one, its first `shown` documents.
   const pageCount = Math.max(1, Math.ceil(list.total / pageSize));
 
   if (view === "table" && list.items.length === 0 && page > pageCount) {
@@ -223,6 +241,12 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
         sort={getDocumentsSort(tab, query)}
         total={list.total}
         tablePath={getDocumentsPath({ tab, view: "table", query })}
+        shown={shown}
+        showMorePath={getDocumentsPath({
+          tab,
+          query,
+          shown: shown + DOCUMENTS_CARD_LIMIT,
+        })}
         isRecentShown={isRecentStripShown({ tab, query, total: list.total })}
       />
     );
@@ -263,6 +287,7 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
             ...(view === "table" ? { view } : {}),
             query,
             page,
+            shown,
           })}
         >
           {/* The table's hidden columns, for the header's Columns menu and

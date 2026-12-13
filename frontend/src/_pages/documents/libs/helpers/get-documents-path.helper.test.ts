@@ -116,4 +116,23 @@ describe("getDocumentsPath", () => {
       }),
     ).toBe("/");
   });
+
+  it("shown — после всех ключей; 24 и меньше не пишется", () => {
+    expect(getDocumentsPath({ tab: "all", shown: 48 })).toBe("/?shown=48");
+    expect(getDocumentsPath({ tab: "all", shown: 24 })).toBe("/");
+    expect(
+      getDocumentsPath({
+        tab: "archived",
+        query: { space: "s", q: "plan", sort: "title-asc" },
+        shown: 240,
+      }),
+    ).toBe("/?tab=archived&q=plan&sort=title-asc&shown=240");
+    expect(
+      getDocumentsPath({
+        tab: "all",
+        query: { space: "s", folder: "f", edited: "7d" },
+        shown: 72,
+      }),
+    ).toBe("/?space=s&folder=f&edited=7d&shown=72");
+  });
 });

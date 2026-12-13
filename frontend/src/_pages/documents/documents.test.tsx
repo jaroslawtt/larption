@@ -17,6 +17,7 @@ import { Doc } from "yjs";
 import { DocumentsPage, generateDocumentsMetadata } from "./documents";
 import {
   DOCUMENTS_CARD_LIMIT,
+  DOCUMENTS_CARD_LIMIT_MAX,
   DOCUMENTS_DEFAULT_PAGE_SIZE,
   DOCUMENTS_PAGE_SIZES,
 } from "./libs/constants/constants";
@@ -5871,9 +5872,194 @@ describe("группы по дате правки (ADR-0015, тикет document
       ]);
       expect(DOCUMENTS_DEFAULT_PAGE_SIZE).toBe(PAGE_SIZE);
       expect(CARD_LIMIT).toBe(DOCUMENTS_CARD_LIMIT);
-      expect(DOCUMENTS_CARD_LIMIT).toBeLessThanOrEqual(
+      expect(DOCUMENTS_CARD_LIMIT_MAX).toBeLessThanOrEqual(
         DocumentValidationRule.PAGE_SIZE_MAX,
       );
+      expect(DOCUMENTS_CARD_LIMIT_MAX % DOCUMENTS_CARD_LIMIT).toBe(0);
+    });
+  });
+
+  // «Show more» (card-view-more/01; ADR-0015, «Уточнение 2026-12-13»):
+  // `shown` в адресе, один запрос на отрисовку, шаг 24, предел 240.
+  describe("«Show more» в карточном виде", () => {
+    // makeDocuments даёт version 30 − index, а версия не бывает меньше 1.
+    const makeMany = (count: number): SummaryDocument[] => {
+      return makeDocuments(count).map((document) => ({
+        ...document,
+        version: 1,
+      }));
+    };
+
+    const getTileTitles = (): string[] => {
+      return [
+        ...globalThis.document.querySelectorAll("[data-slot=document-tile]"),
+      ].map((tile) => tile.querySelector("a")?.textContent ?? "");
+    };
+
+    it("300 документов — 24 плитки, «Show more» на shown=48 и «Show all» под последней секцией", async () => {
+      const fetchMock = await renderSignedIn({}, makeMany(300));
+
+      expect(getListRequestUrls(fetchMock)).toEqual([
+        "http://localhost:3001/documents?page=1&pageSize=24",
+      ]);
+      expect(countTiles()).toBe(CARD_LIMIT);
+
+      const more = screen.getByRole("link", { name: "Show more" });
+      const table = screen.getByRole("link", { name: "Show all 300 in table" });
+      const regions = screen.getAllByRole("region");
+      const last = regions.at(-1);
+
+      expect(more).toHaveAttribute("href", "/?shown=48");
+      expect(last).toContainElement(more);
+      expect(last).toContainElement(table);
+      // На телефоне — цель касания 40px (styling.md, «Phone layout»).
+      expect(more).toHaveClass("max-md:h-10");
+    });
+
+    it("shown=48 — один запрос на 48, следующие 24 в тех же группах по порядку", async () => {
+      const documents = makeMany(300);
+      const fetchMock = await renderSignedIn({ shown: "48" }, documents);
+
+      expect(getListRequestUrls(fetchMock)).toEqual([
+        "http://localhost:3001/documents?page=1&pageSize=48",
+      ]);
+      expect(getTileTitles()).toEqual(
+        documents.slice(0, 48).map(({ title }) => title),
+      );
+      expect(screen.getByRole("link", { name: "Show more" })).toHaveAttribute(
+        "href",
+        "/?shown=72",
+      );
+    });
+
+    it("shown=240 — 240 плиток, «Show more» нет, «Show all» на месте", async () => {
+      const fetchMock = await renderSignedIn({ shown: "240" }, makeMany(300));
+
+      expect(getListRequestUrls(fetchMock)).toEqual([
+        "http://localhost:3001/documents?page=1&pageSize=240",
+      ]);
+      expect(countTiles()).toBe(240);
+      expect(screen.queryByRole("link", { name: "Show more" })).toBeNull();
+      expect(
+        screen.getByRole("link", { name: "Show all 300 in table" }),
+      ).toBeInTheDocument();
+    });
+
+    it("все документы на экране — «Show more» нет", async () => {
+      await renderSignedIn({ shown: "48" }, makeMany(30));
+
+      expect(countTiles()).toBe(30);
+      expect(screen.queryByRole("link", { name: "Show more" })).toBeNull();
+      expect(
+        screen.getByRole("link", { name: "Show all 30 in table" }),
+      ).toBeInTheDocument();
+
+      cleanup();
+      await renderSignedIn({}, makeMany(24));
+
+      expect(screen.queryByRole("link", { name: "Show more" })).toBeNull();
+      expect(screen.queryByRole("link", { name: /^Show all/ })).toBeNull();
+    });
+
+    it.each([
+      ["abc", 24],
+      ["0", 24],
+      ["1000", 240],
+      ["50", 48],
+    ])("shown=%s — запрос на %i, страница на месте", async (shown, size) => {
+      const fetchMock = await renderSignedIn({ shown }, makeMany(300));
+
+      expect(getListRequestUrls(fetchMock)).toEqual([
+        `http://localhost:3001/documents?page=1&pageSize=${String(size)}`,
+      ]);
+      expect(countTiles()).toBe(size);
+    });
+
+    it("таблица shown не читает: её страница своя", async () => {
+      const fetchMock = await renderSignedIn(
+        { view: "table", shown: "96" },
+        makeMany(300),
+      );
+
+      expect(getListRequestUrls(fetchMock)).toEqual([
+        "http://localhost:3001/documents?page=1&pageSize=10",
+      ]);
+      expect(screen.queryByRole("link", { name: "Show more" })).toBeNull();
+    });
+
+    it("ссылка несёт вкладку, фильтры, порядок и поиск; остальные ссылки экрана shown сбрасывают", async () => {
+      stubBackend([], [], {
+        archived: makeMany(100).map((document) => ({
+          ...document,
+          archivedAt: document.updatedAt,
+        })),
+      });
+      render(
+        await DocumentsPage(
+          pageProperties({
+            tab: "archived",
+            shown: "48",
+            title: "Document",
+            q: "x",
+            sort: "title-asc",
+          }),
+        ),
+      );
+
+      expect(screen.getByRole("link", { name: "Show more" })).toHaveAttribute(
+        "href",
+        "/?tab=archived&q=x&title=Document&sort=title-asc&shown=72",
+      );
+      expect(
+        screen.getByRole("link", { name: "Show all 100 in table" }),
+      ).toHaveAttribute(
+        "href",
+        "/?tab=archived&view=table&q=x&title=Document&sort=title-asc",
+      );
+
+      const hrefs = screen
+        .getAllByRole("link")
+        .filter((link) => link.textContent !== "Show more")
+        .map((link) => link.getAttribute("href") ?? "");
+
+      expect(hrefs.filter((href) => href.includes("shown="))).toEqual([]);
+    });
+
+    it("после «Show more» фокус на первой новой плитке", async () => {
+      const documents = makeMany(300);
+
+      stubBackend(documents);
+
+      const { rerender } = render(await DocumentsPage(pageProperties()));
+      const more = screen.getByRole("link", { name: "Show more" });
+
+      act(() => {
+        more.focus();
+      });
+      fireEvent.click(more);
+      rerender(await DocumentsPage(pageProperties({ shown: "48" })));
+
+      expect(countTiles()).toBe(48);
+      expect(screen.getByRole("link", { name: "Document 25" })).toHaveFocus();
+
+      // Без щелчка по «Show more» (Back, обновление) фокус не двигается.
+      rerender(await DocumentsPage(pageProperties({ shown: "72" })));
+
+      expect(screen.getByRole("link", { name: "Document 25" })).toHaveFocus();
+    });
+
+    it("последний шаг: ссылка уходит, фокус всё равно на первой новой", async () => {
+      stubBackend(makeMany(300));
+
+      const { rerender } = render(
+        await DocumentsPage(pageProperties({ shown: "216" })),
+      );
+
+      fireEvent.click(screen.getByRole("link", { name: "Show more" }));
+      rerender(await DocumentsPage(pageProperties({ shown: "240" })));
+
+      expect(screen.queryByRole("link", { name: "Show more" })).toBeNull();
+      expect(screen.getByRole("link", { name: "Document 217" })).toHaveFocus();
     });
   });
 

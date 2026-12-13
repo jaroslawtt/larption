@@ -37,7 +37,10 @@ const OWN = 2000;
 const SHARED = 500;
 const OTHER_USERS = 50;
 const BATCH = 5000;
-const PAGE_SIZE = 24;
+// The card view's first page; FTS_BENCH_PAGE_SIZE=240 times its largest,
+// after ten "Show more" (ADR-0015, «Уточнение 2026-12-13»). The budgets below
+// are written for 24.
+const PAGE_SIZE = Number(process.env["FTS_BENCH_PAGE_SIZE"] ?? 24);
 const RUNS = 30;
 const label = crypto.randomUUID().slice(0, 8);
 const emailPattern = `bench-fts-${label}-%@example.com`;
@@ -137,8 +140,8 @@ const seed = async (reader: string, others: string[]) => {
 
   // The reader is a member of the documents numbered OWN+1 … OWN+SHARED.
   await database.client.execute(sql`
-    insert into ${documentMemberModel} (document_id, user_id, role)
-    select id, ${reader}::uuid, 'viewer' from documents
+    insert into ${documentMemberModel} (document_id, user_id, role, direct_role)
+    select id, ${reader}::uuid, 'viewer', 'viewer' from documents
     where owner_id = any(${uuidArray(others)})
       and split_part(title, ' ', 2)::int between ${OWN + 1} and ${OWN + SHARED}
   `);
@@ -275,20 +278,22 @@ const measure = async (reader: string, users: string[]) => {
 
   const groups = [
     [
-      "24 small documents (~2 KB of text, budget ≤ 100 ms)",
+      `${PAGE_SIZE} small documents (~2 KB of text, budget for 24 ≤ 100 ms)`,
       sql`search_text <> '' and split_part(title, ' ', 2)::int % 100 = 1`,
     ],
     [
-      "24 medium documents (~30 KB of text, budget ≤ 100 ms)",
+      `${PAGE_SIZE} medium documents (~30 KB of text, budget for 24 ≤ 100 ms)`,
       sql`split_part(title, ' ', 2)::int % 50 = 7 and split_part(title, ' ', 2)::int % 1000 <> 3`,
     ],
     [
-      "24 large documents (~200 000 characters, budget ≤ 350 ms)",
+      `${PAGE_SIZE} large documents (~200 000 characters, budget for 24 ≤ 350 ms)`,
       sql`split_part(title, ' ', 2)::int % 1000 = 3`,
     ],
   ] as const;
 
-  console.log("\nts_headline for a page of 24 (findSnippetHeadlines):");
+  console.log(
+    `\nts_headline for a page of ${PAGE_SIZE} (findSnippetHeadlines):`,
+  );
 
   for (const [what, condition] of groups) {
     const ids = await idsOf(users, condition);
