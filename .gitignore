@@ -34,3 +34,6 @@ e2e/**/results/
 # Local documents
 /diploma/
 frontend/public/sw.js
+
+# Manifests of `db:seed-demo` (ids of the rows it made, per user)
+backend/.seed-demo/
