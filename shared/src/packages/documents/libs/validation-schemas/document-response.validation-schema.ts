@@ -2,6 +2,7 @@ import { z } from "zod";
 import { DocumentAccess } from "../enums/enums";
 import { sanitizeDocumentContent } from "../helpers/sanitize-document-content/sanitize-document-content.helper";
 import { documentContent } from "./document-content.validation-schema";
+import { documentLabels } from "./document-labels.validation-schema";
 import { documentSpace } from "./document-space.validation-schema";
 
 // What the backend answers to create, read and update. Content that passes
@@ -28,6 +29,8 @@ const documentResponse = z.object({
   // as null, so a frontend deployed before the backend still parses. A missing key reads
   // as null, so a frontend deployed before the backend still parses.
   space: documentSpace.nullable().default(null),
+  // The caller's own labels (ADR-0031): the editor's ⋯ menu shows them.
+  labels: documentLabels,
 });
 
 export { documentResponse };

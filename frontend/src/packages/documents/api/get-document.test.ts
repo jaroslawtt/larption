@@ -32,6 +32,7 @@ const DOCUMENT = {
   trashedAt: null,
   access: "owner",
   space: null,
+  labels: [],
 };
 
 const stubFetch = (status: number, body: unknown): ReturnType<typeof vi.fn> => {

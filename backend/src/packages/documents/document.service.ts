@@ -70,6 +70,7 @@ type Constructor = {
     | "findLifecycleForUpdate"
     | "findOwnedPage"
     | "findOwnedPlaces"
+    | "findOwnLabels"
     | "findSnippetHeadlines"
     | "updateLifecycle"
     | "updatePlacement"
@@ -106,11 +107,13 @@ type AccessedDocument = {
 
 // `live` is the document's open collaboration room, when it holds changes
 // the row has not got yet: its content, title and last change win.
+// `labels` are the caller's own (ADR-0031).
 const toDocumentResponse = (
   document: DocumentEntity,
   access: DocumentAccessValue,
   live: LiveDocumentObject | null = null,
   space: DocumentSpaceDto | null = null,
+  labels: DocumentResponseDto["labels"] = [],
 ): DocumentResponseDto => {
   const {
     archivedAt,
@@ -137,6 +140,7 @@ const toDocumentResponse = (
     trashedAt: trashedAt?.toISOString() ?? null,
     access,
     space,
+    labels,
   };
 };
 
@@ -157,7 +161,7 @@ const NO_LIFECYCLE_LISTENER: IDocumentLifecycleListener = {
 };
 
 // A list row as the API sends it: ISO dates, the stored excerpt, the owner
-// and the caller's access.
+// and the caller's access and own labels.
 const toDocumentSummary = (
   {
     access,
@@ -172,6 +176,7 @@ const toDocumentSummary = (
     ...summary
   }: DocumentSummaryObject,
   snippet: DocumentSummaryDto["snippet"],
+  labels: DocumentSummaryDto["labels"],
 ): DocumentSummaryDto => {
   return {
     ...summary,
@@ -186,6 +191,7 @@ const toDocumentSummary = (
       avatarVersion: ownerAvatarVersion,
     },
     access,
+    labels,
     snippet,
   };
 };
@@ -645,8 +651,8 @@ class DocumentService {
       (value) => value !== undefined,
     );
 
-    const [documents, total, unfilteredTotal, headlines] = await this.readPage(
-      async (executor) => {
+    const [documents, total, unfilteredTotal, headlines, labels] =
+      await this.readPage(async (executor) => {
         if (space !== undefined) {
           if (
             (await this.spaceRepository.findAccessibleOne(
@@ -687,6 +693,12 @@ class DocumentService {
                 { ids: page.map(({ id }) => id), q: filters.q },
                 executor,
               );
+        // The caller's own labels on the page, by the same ids in the same
+        // snapshot (ADR-0031, ticket document-labels/02).
+        const labels = await this.documentRepository.findOwnLabels(
+          { ids: page.map(({ id }) => id), userId },
+          executor,
+        );
 
         return [
           page,
@@ -698,9 +710,9 @@ class DocumentService {
               )
             : filtered,
           headlines,
+          labels,
         ] as const;
-      },
-    );
+      });
 
     return {
       items: documents.map((document) => {
@@ -709,6 +721,7 @@ class DocumentService {
         return toDocumentSummary(
           document,
           headline === undefined ? null : parseSnippet(headline),
+          labels.get(document.id) ?? [],
         );
       }),
       total,
@@ -726,12 +739,18 @@ class DocumentService {
     }
 
     // Read after the access check: the room is per document, not per
-    // caller.
+    // caller. The labels are the caller's own (ADR-0031).
+    const labels = await this.documentRepository.findOwnLabels({
+      ids: [accessed.id],
+      userId: accessed.userId,
+    });
+
     return toDocumentResponse(
       found.document,
       found.access,
       this.liveDocuments.findLive(accessed.id),
       found.space,
+      labels.get(accessed.id) ?? [],
     );
   }
 

@@ -41,6 +41,9 @@ const getOfflineListItems = (
         },
         access: head.access,
         space: head.space,
+        // Labels are not in a snapshot (ADR-0031, decision 4): no chips
+        // offline.
+        labels: [],
         snippet: null,
       }),
     );

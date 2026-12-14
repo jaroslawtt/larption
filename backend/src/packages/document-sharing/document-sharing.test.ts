@@ -412,6 +412,7 @@ describe("GET /documents?scope=", () => {
           snippet: null,
           // The place is the owner's alone (ADR-0020, decision 3).
           space: null,
+          labels: [],
         },
       ],
       total: 1,

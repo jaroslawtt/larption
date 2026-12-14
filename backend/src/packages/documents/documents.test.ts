@@ -65,6 +65,7 @@ type DocumentBody = {
   content: unknown;
   createdAt: string;
   id: string;
+  labels: unknown[];
   space: null | object;
   title: string;
   trashedAt: null | string;
@@ -297,6 +298,7 @@ describe("POST /documents", () => {
       trashedAt: null,
       access: "owner",
       space: null,
+      labels: [],
     });
     expect(Object.keys(body)).not.toContain("ownerId");
 
@@ -1071,6 +1073,7 @@ describe("GET /documents", () => {
       access: "owner",
       snippet: null,
       space: null,
+      labels: [],
     });
     expect(documentListResponseValidationSchema.safeParse(body).success).toBe(
       true,

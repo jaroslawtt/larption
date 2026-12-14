@@ -4,6 +4,8 @@ import {
   type DocumentSpaceDto,
   DocumentEditedWithin,
   type DocumentEditedWithinValue,
+  type DocumentLabelDto,
+  DocumentLabelMatch,
   DocumentListScope,
   type DocumentListScopeValue,
   DocumentListSort,
@@ -34,6 +36,8 @@ import {
   DocumentVersionError,
   ensureDocumentBaseline,
 } from "../document-versions/document-versions";
+import { documentLabelModel } from "../labels/document-label.model";
+import { labelModel } from "../labels/label.model";
 import { spaceFolderModel } from "../spaces/space-folder.model";
 import { spaceMemberModel } from "../spaces/space-member.model";
 import { spaceModel } from "../spaces/space.model";
@@ -277,6 +281,33 @@ const listOrderOf = (sort: DocumentListSortValue, q?: string): SQL[] => {
   return [direction(key), direction(documentModel.id)];
 };
 
+// The documents carrying the caller's labels (ADR-0031, ticket
+// document-labels/02): with `any` (also when absent) one of them, with `all`
+// every one. The ids are an array under `= any(...)`, as memberDocumentOf's,
+// so the list keeps its plan; the primary key (label_id, document_id)
+// serves the subquery. `user_id = caller` is the privacy boundary: a label
+// of someone else, or one deleted, matches no link and the list is empty,
+// with no extra query and no 404 that would tell the id exists.
+const labeledWith = ({
+  labelMatch,
+  labels,
+  userId,
+}: {
+  labelMatch: DocumentListFilters["labelMatch"];
+  labels: string[];
+  userId: string;
+}): SQL => {
+  const links = sql`select ${documentLabelModel.documentId} from ${documentLabelModel} where ${documentLabelModel.userId} = ${userId} and ${inArray(documentLabelModel.labelId, labels)}`;
+  // The schema refuses a repeated id, so `count(*)` reaching the number of
+  // labels means the document carries each one.
+  const subquery =
+    labelMatch === DocumentLabelMatch.ALL
+      ? sql`${links} group by ${documentLabelModel.documentId} having count(*) = ${labels.length}`
+      : links;
+
+  return sql`${documentModel.id} = any(array(${subquery}))`;
+};
+
 // `%text%` with the user's text matched literally (ADR-0012, decision 2).
 const containing = (text: string): string => {
   return `%${escapeLikePattern(text)}%`;
@@ -293,15 +324,17 @@ const containing = (text: string): string => {
 // the second branch keeps what was found by a part of a word, `a_b` or
 // `50%`, and the rows with no vector before the backfill. The trigram
 // indexes serve the `ILIKE` branch for the patterns they served; no new one
-// is added.
-const listFiltersOf = ({
-  edited,
-  folder,
-  q,
-  space,
-  title,
-}: DocumentListFilters): SQL[] => {
+// is added. `labels` keeps the documents carrying the caller's labels
+// (labeledWith).
+const listFiltersOf = (
+  { edited, folder, labelMatch, labels, q, space, title }: DocumentListFilters,
+  userId: string,
+): SQL[] => {
   const conditions: SQL[] = [];
+
+  if (labels !== undefined) {
+    conditions.push(labeledWith({ labelMatch, labels, userId }));
+  }
 
   // The place filter (ADR-0020, decision 3): the documents of the space the
   // caller may list, which the service checked (owner or member). The list's
@@ -378,6 +411,17 @@ const listedFor = (
   return scope === DocumentListScope.ALL
     ? or(owned, memberDocumentOf(userId))
     : owned;
+};
+
+// The rows of the caller's "All documents" list with no filter: their own
+// and those they are a member of, neither archived nor in Trash. A label's
+// documentCount counts by it, so the count equals that list's `total` with
+// the label as its filter (ADR-0031, ticket document-labels/02).
+const listedInAll = (userId: string): SQL | undefined => {
+  return and(
+    listedFor(DocumentListScope.ALL, userId),
+    LIST_STATE[DocumentListScope.ALL],
+  );
 };
 
 // The caller's access, next to a left join of their membership: `owner`
@@ -847,7 +891,7 @@ class DocumentRepository implements Pick<
         and(
           listedFor(scope, userId),
           LIST_STATE[scope],
-          ...listFiltersOf(filters),
+          ...listFiltersOf(filters, userId),
         ),
       )
       .orderBy(...listOrderOf(sort, filters.q))
@@ -888,6 +932,52 @@ class DocumentRepository implements Pick<
     return new Map(rows.map(({ headline, id }) => [id, headline]));
   }
 
+  // The caller's own labels on these documents (ADR-0031, ticket
+  // document-labels/02), by name case aside, then id; a document with none
+  // is absent. A second query for the ids of a page, as
+  // findSnippetHeadlines, so the page's own query gets no join or group by;
+  // the index (document_id, user_id) serves it. Only ids the caller was
+  // already given by an access-checked read. `user_id = caller` keeps
+  // anyone else's labels out.
+  public async findOwnLabels(
+    { ids, userId }: { ids: string[]; userId: string },
+    executor: DatabaseExecutor = this.client,
+  ): Promise<Map<string, DocumentLabelDto[]>> {
+    if (ids.length === 0) {
+      return new Map();
+    }
+
+    const rows = await executor
+      .select({
+        documentId: documentLabelModel.documentId,
+        id: labelModel.id,
+        name: labelModel.name,
+        color: labelModel.color,
+      })
+      .from(documentLabelModel)
+      .innerJoin(labelModel, eq(labelModel.id, documentLabelModel.labelId))
+      .where(
+        and(
+          inArray(documentLabelModel.documentId, ids),
+          eq(documentLabelModel.userId, userId),
+        ),
+      )
+      .orderBy(asc(labelModel.nameKey), asc(labelModel.id));
+    const labels = new Map<string, DocumentLabelDto[]>();
+
+    for (const { documentId, ...label } of rows) {
+      const found = labels.get(documentId);
+
+      if (found === undefined) {
+        labels.set(documentId, [label]);
+      } else {
+        found.push(label);
+      }
+    }
+
+    return labels;
+  }
+
   // The rows findOwnedPage pages through with the same filters; with none,
   // the whole list in that state. One count over the documents: the two
   // sets never overlap, and summing a count per set measured the same
@@ -911,7 +1001,7 @@ class DocumentRepository implements Pick<
         and(
           listedFor(scope, userId),
           LIST_STATE[scope],
-          ...listFiltersOf(filters),
+          ...listFiltersOf(filters, userId),
         ),
       );
 
@@ -1199,4 +1289,4 @@ class DocumentRepository implements Pick<
   }
 }
 
-export { DocumentRepository, readableBy };
+export { DocumentRepository, listedInAll, readableBy };

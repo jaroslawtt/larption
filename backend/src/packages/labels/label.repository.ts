@@ -1,8 +1,8 @@
 import { type LabelColor } from "@shared/index";
-import { and, asc, count, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, inArray, ne, sql } from "drizzle-orm";
 import { documentMemberModel } from "../document-sharing/document-member.model";
 import { documentModel } from "../documents/document.model";
-import { readableBy } from "../documents/document.repository";
+import { listedInAll, readableBy } from "../documents/document.repository";
 import { documentLabelModel } from "./document-label.model";
 import { LabelEntity } from "./label.entity";
 import { labelModel } from "./label.model";
@@ -15,25 +15,50 @@ type OwnedLabel = { id: string; userId: string };
 // collation.
 const toNameKey = (name: string): string => name.normalize("NFC").toLowerCase();
 
-// The active documents with this label that its owner reads in "All
-// documents": theirs, or one they are a member of (ADR-0013, decision 1).
-// A link to a document the owner lost access to stays and is not counted
-// (ADR-0031, decision 1). Ticket document-labels/02 measures this.
-// The names are written out: in a query over one table drizzle leaves a
-// column unqualified, and inside this subquery a bare "id" would be the
-// document's, not the label's.
-const documentCountOf = (userId: string): SQL<number> => {
-  return sql<number>`(select count(*)::int from document_labels dl inner join documents d on d.id = dl.document_id where dl.label_id = "labels"."id" and d.archived_at is null and d.trashed_at is null and (d.owner_id = ${userId} or d.id = any(array(select dm.document_id from document_members dm where dm.user_id = ${userId}))))`;
+// How many documents of the user's "All documents" list carry each of
+// their labels (or only `labelId`): theirs or one they are a member of,
+// neither archived nor in Trash (ADR-0013, decision 1), by the list's own
+// condition (listedInAll), so a count equals the list's `total` with that
+// label as its filter. A link to a document the user lost access to stays
+// and is not counted (ADR-0031, decision 1). One grouped join for the whole
+// set rather than a count per label: per label, 100 labels cost about
+// 30 ms and PostgreSQL's JIT on top (bench:document-labels, ADR-0031,
+// «Замер»). A label with no counted document has no row here.
+const documentCountsOf = (
+  { labelId, userId }: { labelId?: string; userId: string },
+  executor: DatabaseExecutor,
+) => {
+  return executor
+    .select({
+      labelId: documentLabelModel.labelId,
+      documentCount: sql<number>`count(*)::int`.as("document_count"),
+    })
+    .from(documentLabelModel)
+    .innerJoin(
+      documentModel,
+      eq(documentModel.id, documentLabelModel.documentId),
+    )
+    .where(
+      and(
+        eq(documentLabelModel.userId, userId),
+        labelId === undefined
+          ? undefined
+          : eq(documentLabelModel.labelId, labelId),
+        listedInAll(userId),
+      ),
+    )
+    .groupBy(documentLabelModel.labelId)
+    .as("label_document_counts");
 };
 
-const labelColumns = (userId: string) => ({
+const labelColumns = (counts: ReturnType<typeof documentCountsOf>) => ({
   id: labelModel.id,
   userId: labelModel.userId,
   name: labelModel.name,
   color: labelModel.color,
   createdAt: labelModel.createdAt,
   updatedAt: labelModel.updatedAt,
-  documentCount: documentCountOf(userId),
+  documentCount: sql<number>`coalesce(${counts.documentCount}, 0)`,
 });
 
 // Every read and write of a label is scoped by its owner as well as by id
@@ -138,9 +163,11 @@ class LabelRepository {
     userId: string,
     executor: DatabaseExecutor = this.client,
   ): Promise<LabelEntity[]> {
+    const counts = documentCountsOf({ userId }, executor);
     const rows = await executor
-      .select(labelColumns(userId))
+      .select(labelColumns(counts))
       .from(labelModel)
+      .leftJoin(counts, eq(counts.labelId, labelModel.id))
       .where(eq(labelModel.userId, userId))
       .orderBy(asc(labelModel.nameKey), asc(labelModel.id));
 
@@ -152,9 +179,11 @@ class LabelRepository {
     { id, userId }: OwnedLabel,
     executor: DatabaseExecutor = this.client,
   ): Promise<LabelEntity | null> {
+    const counts = documentCountsOf({ labelId: id, userId }, executor);
     const [row] = await executor
-      .select(labelColumns(userId))
+      .select(labelColumns(counts))
       .from(labelModel)
+      .leftJoin(counts, eq(counts.labelId, labelModel.id))
       .where(and(eq(labelModel.id, id), eq(labelModel.userId, userId)));
 
     return row ? LabelEntity.initialize(row) : null;
