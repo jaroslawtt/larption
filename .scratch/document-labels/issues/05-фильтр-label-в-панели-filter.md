@@ -1,7 +1,8 @@
 # 05 — Фильтр «Label» в панели Filter: флажки меток, «Match: Any / All», чип фильтра, «Clear filters» (frontend, e2e, docs)
 
 Type: task
-Status: claimed 2026-12-14T17:02Z
+Status: done 2026-12-14T19:52Z
+PR: #372
 Branch: document-labels/05
 Blocked by: 04 (document-labels/04)
 Source: [спек document-labels](../spec.md), «Решения владельца» 3, 4, 6; решения 4, 5 (фильтр «Label», адрес), 8 (поиск); тикет 05 раздела «Тикеты»; «Поправки после critic», поправка 1
