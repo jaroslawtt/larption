@@ -309,7 +309,10 @@ box for it); and the panel, the chip row and the list in both themes at
 1280 and 390 px (no sideways scroll, the chip row whole in the window, the
 contrast walk in dark). `e2e/mobile/documents.e2e.ts` opens the panel with
 twelve labels at 390 and 320 px: the panel inside the window, the rows,
-"Match" and "Find a label" 40 px touch targets.
+"Match" and "Find a label" 40 px touch targets. Ticket 06 adds the drawer
+of a user with 100 labels at 390 and 320 px: the sidebar's middle part
+scrolls inside itself, the footer stays inside the window, the last label
+is a 40 px target and nothing scrolls sideways.
 
 **Bench.** `pnpm --filter @driftless/backend bench:document-labels` (on
 `TEST_DATABASE_URL`; 100 000 documents, a user with 2000 own and 500 shared,
