@@ -7263,3 +7263,115 @@ describe("пространства: раздел, экран места, «Move 
     });
   });
 });
+
+describe("labels: the sidebar section and the URL keys (document-labels/03)", () => {
+  const WORK = {
+    id: "0b8f2c1e-5d4a-4f3b-9c2d-1e0f9a8b7c6d",
+    name: "Work",
+    color: "red",
+    documentCount: 3,
+  };
+  const GONE = "3f1c2b8e-8f3a-4d2e-9b7a-1c2d3e4f5a6b";
+
+  // The page's backend with GET /labels answering `labels()`.
+  const renderWithLabels = async (
+    searchParameters: SearchParameters,
+    labels: () => Response,
+  ): Promise<FetchMock> => {
+    const fetchMock = stubBackend(makeDocuments(12));
+    const listAnswer = fetchMock.getMockImplementation();
+
+    fetchMock.mockImplementation((url: string) =>
+      url.endsWith("/labels")
+        ? Promise.resolve(labels())
+        : (listAnswer?.(url) ?? Promise.reject(new Error("no stub"))),
+    );
+    render(await DocumentsPage(pageProperties(searchParameters)));
+
+    return fetchMock;
+  };
+
+  const getLabelsSection = (): HTMLElement =>
+    screen.getByRole("navigation", { name: "Labels" });
+
+  it("the section lists GET /labels under Spaces; a label's link opens its list", async () => {
+    await renderWithLabels({ view: "table" }, () =>
+      Response.json({ items: [WORK] }),
+    );
+
+    const section = getLabelsSection();
+
+    expect(
+      within(section).getByRole("link", { name: "Work, 3" }),
+    ).toHaveAttribute("href", `/?view=table&labels=${WORK.id}`);
+    expect(
+      within(section).getByRole("button", { name: "Manage labels" }),
+    ).toBeInTheDocument();
+    expect(
+      screen
+        .getByRole("navigation", { name: "Spaces" })
+        .compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("?labels= with an id GET /labels does not name: dropped from the list request; the label left is current", async () => {
+    const fetchMock = await renderWithLabels(
+      { labels: `${WORK.id},${GONE}`, labelMatch: "all" },
+      () => Response.json({ items: [WORK] }),
+    );
+
+    const [listUrl] = getListRequestUrls(fetchMock);
+
+    expect(new URL(listUrl ?? "").searchParams.get("labels")).toBe(WORK.id);
+    expect(new URL(listUrl ?? "").searchParams.get("labelMatch")).toBe("all");
+    expect(
+      within(getLabelsSection()).getByRole("link", { current: "page" }),
+    ).toHaveAccessibleName("Work, 3");
+    // A filter: the heading counts "N of M".
+    expect(screen.getByText("12 of 12 documents")).toBeInTheDocument();
+  });
+
+  it("only unknown ids: no label filter at all", async () => {
+    const fetchMock = await renderWithLabels({ labels: GONE }, () =>
+      Response.json({ items: [WORK] }),
+    );
+
+    const [listUrl] = getListRequestUrls(fetchMock);
+
+    expect(new URL(listUrl ?? "").searchParams.has("labels")).toBe(false);
+    expect(
+      within(getLabelsSection()).queryByRole("link", { current: "page" }),
+    ).toBeNull();
+  });
+
+  it("GET /labels fails: the section is empty, the page lives, the ids go to the list as they are", async () => {
+    const fetchMock = await renderWithLabels({ labels: GONE }, () =>
+      Response.json({ message: "Boom" }, { status: 500 }),
+    );
+
+    expect(
+      within(getLabelsSection()).getByRole("button", { name: "New label" }),
+    ).toBeInTheDocument();
+    expect(within(getLabelsSection()).queryByRole("link")).toBeNull();
+
+    const [listUrl] = getListRequestUrls(fetchMock);
+
+    expect(new URL(listUrl ?? "").searchParams.get("labels")).toBe(GONE);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "All documents" }),
+    ).toBeInTheDocument();
+  });
+
+  it("a malformed ?labels= is no value: the list is asked without it", async () => {
+    const fetchMock = await renderWithLabels(
+      { labels: "not-a-uuid", labelMatch: "all" },
+      () => Response.json({ items: [WORK] }),
+    );
+
+    const [listUrl] = getListRequestUrls(fetchMock);
+    const search = new URL(listUrl ?? "").searchParams;
+
+    expect(search.has("labels")).toBe(false);
+    expect(search.has("labelMatch")).toBe(false);
+  });
+});
