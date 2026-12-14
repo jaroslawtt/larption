@@ -325,6 +325,35 @@ describe("DocumentsFilter: раздел Label (document-labels/05)", () => {
     }
   });
 
+  it("метка снята и снова поставлена до адреса: Back к адресу без неё отменяет текст, ждущий паузы", () => {
+    vi.useFakeTimers();
+
+    try {
+      const { setQuery } = renderFilter({ labels: [WORK.id] });
+
+      openFilter();
+      fireEvent.click(getBox("Work"));
+      fireEvent.click(getBox("Work"));
+      fireEvent.change(
+        screen.getByRole("combobox", { name: "Filter by title" }),
+        { target: { value: "x" } },
+      );
+      replace.mockClear();
+
+      // The URL never changed; Back goes to the list without labels, which
+      // is not this screen's own navigation: replacing it would overwrite
+      // that history entry.
+      setQuery({});
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+
+      expect(replace).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("labelMatch=all без labels — не фильтр меток: такой адрес не снимает флажок, ещё идущий в адрес", () => {
     const { setQuery } = renderFilter({});
 
