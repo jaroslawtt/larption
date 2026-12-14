@@ -1,5 +1,9 @@
 "use client";
 import { type FC, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  getIsCommentsPanelWide,
+  subscribeToCommentsPanelWidth,
+} from "../../helpers/comments-panel-width.helper";
 import { handFocusToMoreOptions } from "../../helpers/helpers";
 import { CommentField } from "./comment-field";
 import { CommentThreadCard, PANEL_HEADING_ID } from "./comment-thread-card";
@@ -21,31 +25,6 @@ import {
   TabsList,
   TabsTrigger,
 } from "~/libs/components/ui/ui";
-
-// From this width the panel sits beside the text; below it, a Sheet.
-const WIDE_QUERY = "(min-width: 1024px)";
-
-const subscribeToWidth = (onChange: () => void): (() => void) => {
-  if (typeof window.matchMedia !== "function") {
-    return (): void => undefined;
-  }
-
-  const query = window.matchMedia(WIDE_QUERY);
-
-  query.addEventListener("change", onChange);
-
-  return (): void => {
-    query.removeEventListener("change", onChange);
-  };
-};
-
-// A browser without matchMedia (jsdom) is wide. The server renders the
-// panel closed, so the snapshot is not drawn before the client knows.
-const getIsWide = (): boolean => {
-  return typeof window.matchMedia !== "function"
-    ? true
-    : window.matchMedia(WIDE_QUERY).matches;
-};
 
 type ContentProperties = {
   comments: DocumentCommentsContext;
@@ -398,7 +377,11 @@ const CommentsPanelContent: FC<ContentProperties> = ({ comments, isSheet }) => {
  */
 const DocumentCommentsPanel: FC = () => {
   const comments = useDocumentCommentsContext();
-  const isWide = useSyncExternalStore(subscribeToWidth, getIsWide, () => true);
+  const isWide = useSyncExternalStore(
+    subscribeToCommentsPanelWidth,
+    getIsCommentsPanelWide,
+    () => true,
+  );
 
   if (comments === null || !comments.isOpen) {
     return null;

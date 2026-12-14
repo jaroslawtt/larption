@@ -335,7 +335,16 @@ Text and panel are linked both ways: a caret in an anchor, a click on one
 or focus inside a thread makes it current (`aria-current="true"` on its
 `article`, scrolled into view in the panel); the quote of a thread with a
 place is a button, "Show “…” in the text", which selects the text in the
-editor and scrolls to it (no focus move); Mod-Alt-J (`code` `KeyJ`, only
+editor and scrolls to it (no focus move). A plain primary-button click on a
+highlight (`span.comment-anchor[data-thread-id]`) also opens the closed panel
+from 1024 px, with that thread current and scrolled into view; focus and the
+caret stay in the text, so typing in the commented text goes on. Below 1024 px
+(the panel is a sheet over the text) a tap opens it only when the editor is
+not editable (a viewer); for someone who can edit it only makes the thread
+current, so "Comments" in "More options" then shows that thread current. A
+click that ends a text selection (the selection is not collapsed) or holds
+Shift, Alt, Ctrl or Meta does not open the panel; the width is the panel's
+own (`comments-panel-width.helper.ts`). Mod-Alt-J (`code` `KeyJ`, only
 while focus is in the editor and the caret is in an anchor) opens the panel
 and focuses that thread, Escape inside a thread puts the caret back at the
 start of its text. A polite `aria-live` line of the provider says "New

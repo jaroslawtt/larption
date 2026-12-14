@@ -1098,6 +1098,7 @@ const makeAnchorEditor = () => {
   };
   const editor = {
     storage: { documentCommentAnchors: { store } },
+    isEditable: true,
     state,
     view: { dom },
     chain,
@@ -1291,6 +1292,134 @@ describe("anchors in the text", () => {
 
     fireEvent.focus(screen.getByRole("textbox", { name: /Quote 1/u }));
     expect(current()).toBe("Thread on “Quote 1”");
+  });
+
+  describe("a click on a highlight", () => {
+    let attached: HTMLElement | null = null;
+    const narrow = (): void => {
+      vi.stubGlobal("matchMedia", () => ({
+        addEventListener: (): void => undefined,
+        matches: false,
+        removeEventListener: (): void => undefined,
+      }));
+    };
+    const highlight = (
+      anchors: ReturnType<typeof makeAnchorEditor>,
+    ): HTMLElement => {
+      const span = document.createElement("span");
+
+      span.className = "comment-anchor";
+      span.dataset["threadId"] = threads[1]?.id ?? "";
+      span.textContent = "commented words";
+      anchors.dom.append(span);
+
+      return span;
+    };
+    const renderClosed = async (
+      access: Access,
+      isEditable: boolean,
+    ): Promise<ReturnType<typeof makeAnchorEditor>> => {
+      const anchors = makeAnchorEditor();
+
+      Reflect.set(anchors.editor, "isEditable", isEditable);
+      mockSave(access);
+      mockAllThreads(threads);
+      render(<AnchorHarness editor={anchors.editor} />);
+      // The page's sync reads the open threads while the panel is closed.
+      await act(async () => {
+        listener({ type: "resync" });
+        await Promise.resolve();
+      });
+      await flush();
+      document.body.append(anchors.dom);
+      attached = anchors.dom;
+
+      return anchors;
+    };
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      window.getSelection()?.removeAllRanges();
+      attached?.remove();
+      attached = null;
+    });
+
+    it("opens the closed panel at desktop width with that thread current, and keeps focus in the text", async () => {
+      const anchors = await renderClosed("editor", true);
+      const span = highlight(anchors);
+      const input = document.createElement("div");
+
+      input.tabIndex = 0;
+      anchors.dom.append(input);
+      input.focus();
+
+      expect(screen.queryByRole("complementary")).toBeNull();
+
+      fireEvent.click(span);
+      await flush();
+
+      expect(
+        screen.getByRole("complementary", { name: "Comments" }),
+      ).toBeVisible();
+      expect(screen.getByRole("article", { name: /Quote 2/u })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+      expect(document.activeElement).toBe(input);
+    });
+
+    it("scrolls the current thread into view when the panel opens", async () => {
+      const anchors = await renderClosed("editor", true);
+      const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+
+      fireEvent.click(highlight(anchors));
+      await flush();
+
+      expect(scroll).toHaveBeenCalled();
+      scroll.mockRestore();
+    });
+
+    it("opens the sheet below 1024px for a viewer", async () => {
+      narrow();
+
+      const anchors = await renderClosed("viewer", false);
+
+      fireEvent.click(highlight(anchors));
+      await flush();
+
+      expect(screen.getByRole("dialog", { name: "Comments" })).toBeVisible();
+    });
+
+    it("only makes the thread current below 1024px for someone who can edit", async () => {
+      narrow();
+
+      const anchors = await renderClosed("editor", true);
+
+      fireEvent.click(highlight(anchors));
+      await flush();
+
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(anchors.store.setActive).toHaveBeenLastCalledWith(threads[1]?.id);
+    });
+
+    it("does not open after a drag selection or with a modifier key", async () => {
+      const anchors = await renderClosed("editor", true);
+      const span = highlight(anchors);
+      const range = document.createRange();
+
+      range.selectNodeContents(span);
+      window.getSelection()?.addRange(range);
+      fireEvent.click(span);
+      window.getSelection()?.removeAllRanges();
+
+      for (const modifier of ["shiftKey", "altKey", "ctrlKey", "metaKey"]) {
+        fireEvent.click(span, { [modifier]: true });
+      }
+
+      await flush();
+
+      expect(screen.queryByRole("complementary")).toBeNull();
+    });
   });
 
   it("selects the text of a thread chosen in the panel and scrolls to it", async () => {

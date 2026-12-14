@@ -14,6 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { type CommentDraftMention } from "../../helpers/comment-mentions.helper";
+import { getIsCommentsPanelWide } from "../../helpers/comments-panel-width.helper";
 import { getCommentAnchor } from "../../helpers/get-comment-anchor.helper";
 import {
   type CommentAnchorPositions,
@@ -290,6 +291,24 @@ const DocumentCommentsProvider: FC<Properties> = ({
     anchors?.setActive(activeThreadId);
   }, [anchors, activeThreadId]);
 
+  const setOpen = useCallback(
+    (next: boolean): void => {
+      if (next === isOpenRef.current) {
+        return;
+      }
+
+      isOpenRef.current = next;
+      setIsOpen(next);
+
+      if (next) {
+        openComments();
+      } else {
+        closeComments();
+      }
+    },
+    [openComments, closeComments],
+  );
+
   // A caret in an anchor, or a click on one, makes its thread current.
   useEffect(() => {
     if (editor === null || anchors === null || !isEnabled) {
@@ -309,8 +328,25 @@ const DocumentCommentsProvider: FC<Properties> = ({
         target instanceof Element ? target.closest("[data-thread-id]") : null;
       const id = mark?.getAttribute("data-thread-id") ?? null;
 
-      if (id !== null) {
-        setActiveThreadId(id);
+      if (id === null) {
+        return;
+      }
+
+      setActiveThreadId(id);
+
+      // A click that ends a selection, or holds a modifier, only reads the
+      // text. Below 1024px the panel is a sheet over the text: it opens by a
+      // tap only where the text cannot be edited, so editing is not broken.
+      const isPlainClick =
+        event.button === 0 &&
+        !event.shiftKey &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        (window.getSelection()?.isCollapsed ?? true);
+
+      if (isPlainClick && (getIsCommentsPanelWide() || !editor.isEditable)) {
+        setOpen(true);
       }
     };
     const dom = editor.view.dom;
@@ -322,25 +358,7 @@ const DocumentCommentsProvider: FC<Properties> = ({
       editor.off("selectionUpdate", onSelection);
       dom.removeEventListener("click", onClick);
     };
-  }, [editor, anchors, isEnabled]);
-
-  const setOpen = useCallback(
-    (next: boolean): void => {
-      if (next === isOpenRef.current) {
-        return;
-      }
-
-      isOpenRef.current = next;
-      setIsOpen(next);
-
-      if (next) {
-        openComments();
-      } else {
-        closeComments();
-      }
-    },
-    [openComments, closeComments],
-  );
+  }, [editor, anchors, isEnabled, setOpen]);
 
   const startThread = useCallback((): void => {
     const current = editorRef.current;
