@@ -1,7 +1,7 @@
 # 01 — ADR меток, таблицы и миграция, контракты `shared`, CRUD меток, повесить и снять (backend, shared, docs)
 
 Type: task
-Status: claimed 2026-12-13T23:01Z
+Status: done 2026-12-14T00:05Z
 PR: #363
 Branch: document-labels/01
 Blocked by: none
