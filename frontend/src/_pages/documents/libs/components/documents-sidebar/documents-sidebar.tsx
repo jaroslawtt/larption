@@ -74,6 +74,17 @@ const DocumentsSidebar: FC<Properties> = ({
   place,
   labels,
 }) => {
+  // A label's item is current on its own list: "All documents", no place,
+  // filtered by exactly that label, which the section lists.
+  const [onlyLabelId] = query.labels ?? [];
+  const currentLabelId =
+    tab === DocumentListScope.ALL &&
+    place === null &&
+    query.labels?.length === 1 &&
+    labels.some(({ id }) => id === onlyLabelId)
+      ? (onlyLabelId ?? null)
+      : null;
+
   return (
     <AppSidebar
       userId={userId}
@@ -92,8 +103,9 @@ const DocumentsSidebar: FC<Properties> = ({
         <ul className="flex flex-col gap-px">
           {SIDEBAR_NAV_ITEMS.map((item) => {
             // Inside a space or a folder that place is the current one, not
-            // "All documents" (ADR-0020).
-            const isActive = item.tab === tab && place === null;
+            // "All documents" (ADR-0020); on a label's list, that label.
+            const isActive =
+              item.tab === tab && place === null && currentLabelId === null;
             const content = (
               <>
                 <Icon
@@ -158,13 +170,7 @@ const DocumentsSidebar: FC<Properties> = ({
         labels={labels}
         // A label's item is current on its own list: "All documents", no
         // place, filtered by exactly that label.
-        currentLabelId={
-          tab === DocumentListScope.ALL &&
-          place === null &&
-          query.labels?.length === 1
-            ? (query.labels[0] ?? null)
-            : null
-        }
+        currentLabelId={currentLabelId}
         {...(view === "table" ? { view } : {})}
         refreshesPage
       />

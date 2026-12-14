@@ -7334,6 +7334,41 @@ describe("labels: the sidebar section and the URL keys (document-labels/03)", ()
     expect(screen.getByText("12 of 12 documents")).toBeInTheDocument();
   });
 
+  it("the Filter panel keeps labels and labelMatch=all when it changes the period", async () => {
+    await renderWithLabels({ labels: WORK.id, labelMatch: "all" }, () =>
+      Response.json({ items: [WORK] }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
+
+    const panel = await screen.findByRole("dialog", {
+      name: "Filter documents",
+    });
+
+    fireEvent.click(within(panel).getByRole("option", { name: "Last 7 days" }));
+    expect(router.replace).toHaveBeenLastCalledWith(
+      `/?edited=7d&labels=${WORK.id}&labelMatch=all`,
+      { scroll: false },
+    );
+  });
+
+  it("on a label's list the label is the current place, not “All documents”", async () => {
+    await renderWithLabels({ labels: WORK.id }, () =>
+      Response.json({ items: [WORK] }),
+    );
+
+    const allDocuments = within(
+      screen.getByRole("navigation", { name: "Documents" }),
+    ).getByRole("link", { name: "All documents" });
+
+    expect(allDocuments).not.toHaveAttribute("aria-current");
+    expect(
+      [...document.querySelectorAll("[aria-current='page']")].map((element) =>
+        element.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Work, 3"]);
+  });
+
   it("only unknown ids: no label filter at all", async () => {
     const fetchMock = await renderWithLabels({ labels: GONE }, () =>
       Response.json({ items: [WORK] }),

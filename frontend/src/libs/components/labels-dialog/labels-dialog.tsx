@@ -122,6 +122,8 @@ const LabelRow: FC<RowProperties> = ({ label, send, setLabels, onDelete }) => {
   const [seenName, setSeenName] = useState(label.name);
   const [error, setError] = useState<string | null>(null);
   const isSaving = useRef(false);
+  // The colour the backend last accepted: what a refusal falls back to.
+  const savedColor = useRef(label.color);
 
   // During render, as React advises for state that follows a prop: a saved
   // name is the field's new value.
@@ -164,10 +166,13 @@ const LabelRow: FC<RowProperties> = ({ label, send, setLabels, onDelete }) => {
       }
 
       setError(null);
+      // A new name can move the label: the list keeps GET /labels' order.
       setLabels((labels) =>
-        labels.map((item) =>
-          item.id === label.id ? { ...item, name: result.data.name } : item,
-        ),
+        labels
+          .map((item) =>
+            item.id === label.id ? { ...item, name: result.data.name } : item,
+          )
+          .toSorted(compareLabels),
       );
     } finally {
       isSaving.current = false;
@@ -185,8 +190,6 @@ const LabelRow: FC<RowProperties> = ({ label, send, setLabels, onDelete }) => {
   };
 
   const changeColor = async (color: LabelColor): Promise<void> => {
-    const previous = label.color;
-
     // The swatch shows the choice at once; a refusal puts the old one back.
     setLabels((labels) =>
       labels.map((item) => (item.id === label.id ? { ...item, color } : item)),
@@ -194,10 +197,17 @@ const LabelRow: FC<RowProperties> = ({ label, send, setLabels, onDelete }) => {
 
     const result = await send(() => labelUpdateAction(label.id, { color }));
 
-    if (result.status === "error") {
+    if (result.status === "success") {
+      savedColor.current = result.data.color;
+    } else {
+      // Only while the swatch still shows this request's colour: arrow keys
+      // send one request per step, and a later choice that went through must
+      // not be undone by an earlier one that failed.
       setLabels((labels) =>
         labels.map((item) =>
-          item.id === label.id ? { ...item, color: previous } : item,
+          item.id === label.id && item.color === color
+            ? { ...item, color: savedColor.current }
+            : item,
         ),
       );
       toast.error(getFailureMessage(result.reason, result.message, label.name));

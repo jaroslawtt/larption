@@ -372,4 +372,172 @@ describe("LabelsDialog (ticket document-labels/03)", () => {
       "You have 100 labels, the most there can be",
     );
   });
+
+  it("Delete answered 404: the label is gone already, the row leaves without an error", async () => {
+    vi.mocked(labelDeleteAction).mockResolvedValue({
+      status: "error",
+      reason: "not-found",
+      message: "Label not found",
+    });
+    render(<Harness initial={[THESIS, WORK]} />);
+
+    fireEvent.click(
+      within(getDialog()).getByRole("button", { name: "Delete Work" }),
+    );
+
+    const confirm = await screen.findByRole("alertdialog");
+
+    await act(async () => {
+      fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+    expect(
+      within(getDialog()).queryByRole("textbox", { name: "Name of Work" }),
+    ).toBeNull();
+    expect(screen.queryByText("Label not found")).toBeNull();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("requests go one at a time: a colour change waits for the rename before it", async () => {
+    let finishRename: (value: unknown) => void = () => {};
+
+    vi.mocked(labelUpdateAction)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishRename = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({
+        status: "success",
+        data: { ...WORK, name: "Job", color: "teal" },
+      });
+    render(<Harness initial={[WORK]} />);
+
+    const field = getName("Work");
+
+    fireEvent.change(field, { target: { value: "Job" } });
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" });
+    });
+    await act(async () => {
+      fireEvent.click(within(getDialog()).getByRole("radio", { name: "Teal" }));
+    });
+
+    expect(labelUpdateAction).toHaveBeenCalledTimes(1);
+    expect(labelUpdateAction).toHaveBeenLastCalledWith(WORK.id, {
+      name: "Job",
+    });
+
+    await act(async () => {
+      finishRename({ status: "success", data: { ...WORK, name: "Job" } });
+    });
+
+    await waitFor(() => {
+      expect(labelUpdateAction).toHaveBeenCalledTimes(2);
+    });
+    expect(labelUpdateAction).toHaveBeenLastCalledWith(WORK.id, {
+      color: "teal",
+    });
+  });
+
+  it("a failed colour does not undo a later one that went through", async () => {
+    let failTeal: (value: unknown) => void = () => {};
+
+    vi.mocked(labelUpdateAction)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            failTeal = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({
+        status: "success",
+        data: { ...WORK, color: "blue" },
+      });
+    render(<Harness initial={[WORK]} />);
+
+    const group = within(getDialog()).getByRole("radiogroup", {
+      name: "Color of Work",
+    });
+
+    await act(async () => {
+      fireEvent.click(within(group).getByRole("radio", { name: "Teal" }));
+    });
+    await act(async () => {
+      fireEvent.click(within(group).getByRole("radio", { name: "Blue" }));
+    });
+    await act(async () => {
+      failTeal({ status: "error", reason: "error", message: "Boom" });
+    });
+
+    await waitFor(() => {
+      expect(labelUpdateAction).toHaveBeenCalledTimes(2);
+    });
+    expect(toast.error).toHaveBeenCalledWith("Boom");
+    expect(within(group).getByRole("radio", { name: "Blue" })).toBeChecked();
+  });
+
+  it("two colours in a row both refused: back to the one the backend holds", async () => {
+    let failTeal: (value: unknown) => void = () => {};
+
+    vi.mocked(labelUpdateAction)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            failTeal = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({
+        status: "error",
+        reason: "error",
+        message: "Boom",
+      });
+    render(<Harness initial={[WORK]} />);
+
+    const group = within(getDialog()).getByRole("radiogroup", {
+      name: "Color of Work",
+    });
+
+    await act(async () => {
+      fireEvent.click(within(group).getByRole("radio", { name: "Teal" }));
+    });
+    await act(async () => {
+      fireEvent.click(within(group).getByRole("radio", { name: "Blue" }));
+    });
+    await act(async () => {
+      failTeal({ status: "error", reason: "error", message: "Boom" });
+    });
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledTimes(2);
+    });
+    expect(within(group).getByRole("radio", { name: "Red" })).toBeChecked();
+  });
+
+  it("a rename moves the label to its place in the order", async () => {
+    vi.mocked(labelUpdateAction).mockResolvedValue({
+      status: "success",
+      data: { ...WORK, name: "Archive" },
+    });
+    render(<Harness initial={[THESIS, WORK]} />);
+
+    const field = getName("Work");
+
+    fireEvent.change(field, { target: { value: "Archive" } });
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" });
+    });
+
+    await waitFor(() => {
+      expect(
+        within(getDialog())
+          .getAllByRole("textbox", { name: /^Name of / })
+          .map((input) => input.getAttribute("aria-label")),
+      ).toEqual(["Name of Archive", "Name of Thesis"]);
+    });
+  });
 });
