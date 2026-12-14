@@ -13,6 +13,7 @@
     "e2e:attachments": "playwright test -c e2e/attachments/playwright.config.ts",
     "e2e:full-text-search": "playwright test -c e2e/full-text-search/playwright.config.ts",
     "e2e:spaces": "playwright test -c e2e/spaces/playwright.config.ts",
+    "e2e:document-labels": "playwright test -c e2e/document-labels/playwright.config.ts",
     "e2e:notifications": "playwright test -c e2e/notifications/playwright.config.ts",
     "e2e:account": "playwright test -c e2e/account/playwright.config.ts",
     "e2e:google-sign-in": "playwright test -c e2e/google-sign-in/playwright.config.ts",

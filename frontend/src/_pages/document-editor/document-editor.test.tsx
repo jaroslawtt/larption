@@ -630,7 +630,7 @@ describe("DocumentEditorPage", () => {
   it.each([
     [
       "answers",
-      () =>
+      (): Response =>
         Response.json({
           items: [
             {
@@ -643,7 +643,11 @@ describe("DocumentEditorPage", () => {
         }),
       ["Work3"],
     ],
-    ["fails", () => Response.json({ message: "Boom" }, { status: 500 }), []],
+    [
+      "fails",
+      (): Response => Response.json({ message: "Boom" }, { status: 500 }),
+      [],
+    ],
   ] as const)(
     "the sidebar's Labels section (document-labels/03): GET /labels %s, the document is open",
     async (_, labelsResponse, links) => {

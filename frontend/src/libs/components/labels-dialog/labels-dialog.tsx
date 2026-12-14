@@ -246,7 +246,7 @@ const LabelRow: FC<RowProperties> = ({ label, send, setLabels, onDelete }) => {
       <RadioGroup
         value={label.color}
         aria-label={`Color of ${label.name}`}
-        className="flex flex-wrap gap-1.5"
+        className="flex flex-wrap gap-1.5 max-md:gap-1"
         onValueChange={(value) => {
           const color = LABEL_COLORS.find((item) => item === value);
 
