@@ -1,6 +1,6 @@
 # Labels
 
-> Personal labels on documents: storage, API, limits and refusal codes, the list filter and the labels of a row. The epic is `.scratch/document-labels/`; the decisions are ADR-0031. The screens come in tickets document-labels/03–05.
+> Personal labels on documents: storage, API, limits and refusal codes, the list filter and the labels of a row, the sidebar's Labels section, the Labels dialog, the label colours and the URL keys. The epic is `.scratch/document-labels/`; the decisions are ADR-0031. Chips, the column and the picker come in ticket document-labels/04, the Filter panel's Label section in 05.
 
 Labels storage and API (ADR-0031; ticket document-labels/01;
 `backend/src/packages/labels/`, `shared/src/packages/labels/`; migration
@@ -111,6 +111,92 @@ query gets no join and no `group by`. A member who lost access sees the
 document neither in the filtered list nor in `documentCount`; with the access
 back, the label is there again. `GET /published/:token` carries no labels.
 
+**The frontend package** (ticket document-labels/03;
+`frontend/src/packages/labels/`, after `packages/spaces/`). `api/` holds
+`getLabels` (GET /labels, cached for the request) and `getLabelsOrEmpty`,
+which turns a failure into `{ status: "error", labels: [] }` so a page
+lives without its labels (Next's redirects still pass through). The
+barrel `labels.ts` holds the server actions `labelCreateAction`,
+`labelUpdateAction` (`{ name?, color? }`) and `labelDeleteAction`, each
+checking the body with the shared schema and the id as a UUID before
+anything is sent; a refusal comes back with a reason (`label-limit`,
+`label-name-taken`, `not-found`, `invalid`, `error`, `unreachable`). It
+also holds `LABEL_COLOR_STYLES`: per colour its name ("Red"), the dot's
+class `bg-label-<color>` and the chip's `bg-label-<color>-bg
+text-label-<color>-fg` (ticket 04 draws chips).
+
+**The sidebar's Labels section** (`LabelsNav`,
+`frontend/src/libs/components/labels-nav/`; spec, decision 7). Under
+"Spaces" on the Documents screen and in the editor (the document and the
+draft); both pages read GET /labels alongside the spaces, and a failed
+read leaves the section empty while the page works. The heading "Labels"
+has an icon button "Manage labels". Each label is a link: a colour dot
+(`aria-hidden`), the name (truncated) and its `documentCount` on the right,
+named "Work, 3" for a screen reader; it opens `/?labels=<id>`, "All
+documents" with every other filter, the search and the place left behind,
+the view kept on the Documents screen (`/?view=table&labels=<id>`). The
+item is `aria-current="page"` on "All documents" without a place with
+`labels` exactly that label. With no labels the section is a "New label"
+row that opens the dialog with the name field ready. The sidebar's middle
+part (between the search and the user's footer, in `AppSidebar`) scrolls
+when 100 labels do not fit. Below 768 px "Manage labels" and the items are
+40×40 or more. The section keeps its own copy of the labels, which the
+dialog changes as the backend accepts each change; on the Documents screen
+closing the dialog after a change calls `router.refresh()` (the list, its
+counts and an URL id of a deleted label follow), in the editor it does not
+(a refresh there would draw the [id] page in place of a just-created
+draft).
+
+**The Labels dialog** (`LabelsDialog`,
+`frontend/src/libs/components/labels-dialog/`), the one place to create,
+rename, recolour and delete. "New label" opens a name field: Enter or
+"Create" creates (the backend picks the colour) and the field stays ready
+for the next; Escape or Cancel closes the form, not the dialog. Each label
+has its name field (saved on Enter and when focus leaves; Escape in an
+edited field puts the saved name back and keeps the dialog open, Escape in
+a clean one closes it; a taken name is the field's error "You already have
+a label named “X”", a blank or over-long one "A label's name is 1 to 40
+characters"), a `RadioGroup` "Color of <name>" of the 8 colours, each
+named by its colour (the checked one also has a ring and a centre dot,
+not colour alone; a choice is shown at once and undone with a toast on a
+refusal), and "Delete" ("Delete <name>"), which asks "Delete “Work”? It
+comes off N documents. The documents stay." first. At 100 labels "New
+label" is `aria-disabled` and described by "You have 100 labels, the most
+there can be", which a 409 `label-limit` shows too. Requests go one after
+another in the order they were made. Below 768 px the dialog takes the
+whole screen, its controls are 40 px high, and the list scrolls inside it.
+
+**Colours.** Theme tokens in `globals.css` (`:root`, `.dark` and the print
+block), each with a Tailwind colour: `--label-<color>` (the dot) and the
+chip's pair `--label-<color>-bg` / `--label-<color>-fg`; see `styling.md`.
+`theme-contrast.test.ts` checks in both themes the chip's text on its fill
+(4.5:1) and the dot (3:1) on the chip's fill, the sidebar, its hover fill,
+the dialog and the page, and pins the chip figures.
+
+**The URL** (`documents.md`): `labels` and `labelMatch` are read and
+written by `getDocumentsQuery` and `getDocumentsPath` with the API's
+names and rules, and passed to GET /documents; the page drops the ids
+GET /labels does not name. The Filter panel, "Any / All" and the chip are
+ticket 05.
+
+**Verification.** `pnpm e2e:document-labels` (`e2e/document-labels/`,
+Playwright, not part of `pnpm test`, the gate or CI; frontend 3100 and
+backend 3101 unless `E2E_FRONTEND_PORT` / `E2E_BACKEND_PORT` say
+otherwise, `next dev`, `driftless_test` migrated first, users
+`e2e-document-labels-<tag>-…` deleted at the end by
+`backend/src/scripts/e2e-document-labels-database.ts`; screenshots in
+`e2e/document-labels/results/screenshots/`). It creates three labels from
+the empty section, sees "work" refused next to "Work", renames one (Escape
+first puts the old name back), recolours one (the sidebar's dot follows),
+deletes one after the question; puts labels on documents through the API
+and checks the counts; follows a label's link to `/?labels=<id>` (the
+list filtered, "2 of 3 documents", the item current, the table view kept);
+deletes a label on a document (the document stays) and opens a link to it
+(the whole list); sees the section in the editor; runs the contrast walk of
+`e2e/dark-theme/contrast.ts` over the sidebar and the dialog in the dark
+theme, and at 390 px in both themes checks the 40×40 controls and the
+dialog's full width. Tickets 04 and 05 add to it.
+
 **Bench.** `pnpm --filter @driftless/backend bench:document-labels` (on
 `TEST_DATABASE_URL`; 100 000 documents, a user with 2000 own and 500 shared,
 100 labels, 20 on each own document, 40 000 links). The numbers and
@@ -128,4 +214,14 @@ with their totals, `q`, Archive, Trash and a space, someone else's and a
 deleted label, the 422 keys, each user's own labels on a row and on
 `GET /documents/:id`, access lost and back, `documentCount` against the
 list's `total`, the order and `updatedAt` unchanged, and no labels on the
-public page).
+public page). The frontend's (vitest, ticket document-labels/03):
+`frontend/src/packages/labels/libs/actions/labels-actions.test.ts` (the
+requests and refusal reasons, `getLabelsOrEmpty` on a failure),
+`labels-nav.test.tsx` (counts, links and `view`, `aria-current`, "New
+label", the refresh on close), `labels-dialog.test.tsx` (Escape, Enter and
+leaving the field, the 409s, the colours, Delete's question, the 100th
+label), `get-documents-query.helper.test.ts` and
+`get-documents-path.helper.test.ts` (the URL keys), `documents.test.tsx`
+and `document-editor.test.tsx` (the section on both pages, unknown ids
+dropped, a failed GET /labels) and `app/theme-contrast.test.ts` (the
+colours).

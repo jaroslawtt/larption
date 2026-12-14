@@ -6,7 +6,7 @@ E2E backend start (ticket debt-cleanup/03; `backend/src/scripts/e2e-backend.ts`)
 A starting backend runs the retention purges and the attachment sweeper at once
 over every row of the shared `driftless_test`, and the tests of those cleaners
 seed such rows under session-level advisory locks. The `webServer` command of
-all 13 `e2e/*/playwright.config.ts` is therefore `bun run
+all 14 `e2e/*/playwright.config.ts` is therefore `bun run
 src/scripts/e2e-backend.ts`, not `bun run src/index.ts`: on a connection of its
 own to `DATABASE_URL` (which must end in `_test`) it takes `pg_advisory_lock`
 5005004, 5005003 and 5005002 in that order (the process tests' order), starts
@@ -57,6 +57,17 @@ the invite hint, the toolbar scrolling inside itself with its last control in th
 window, a wide table and long code, the block-type, selection and slash menus,
 the status bar). Not part of CI, the gate or `pnpm test`; every later ticket of the epic
 adds its screens.
+
+`pnpm e2e:document-labels` (epic document-labels, ticket 03; tickets 04 and
+05 add to it; `e2e/document-labels/`). One Chromium user against its own
+servers, as `e2e:spaces`: frontend 3100 and backend 3101 unless
+`E2E_FRONTEND_PORT` and `E2E_BACKEND_PORT` say otherwise, `next dev`,
+`driftless_test` migrated first, throwaway users
+`e2e-document-labels-<tag>-…` deleted by `global-teardown.ts` through
+`backend/src/scripts/e2e-document-labels-database.ts`. It imports the
+contrast walk of `e2e/dark-theme/contrast.ts` and `expectInViewport` of
+`e2e/mobile/layout-checks.ts`, and waits for running animations to end
+before it measures an opening dialog. The scenario is in `labels.md`.
 
 Demo data for one account (`backend/src/scripts/seed-demo-data.ts`,
 `pnpm --filter @driftless/backend db:seed-demo --user <uuid>`), for looking at
