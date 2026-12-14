@@ -90,7 +90,7 @@ const getLabelPath = (id: string, view: "table" | undefined): string => {
 - Risks and test gaps: the section keeps its own copy of the labels while the dialog changes them; on the Documents screen closing the dialog after a change calls `router.refresh()`, in the editor it does not (a refresh there would draw the `[id]` page over a just-created draft, the reason `SpacesNav` gives), so the editor's counts can lag until the next navigation.
 
 ## 5. Escape in an edited field puts the old value back instead of closing the dialog
-Code: `frontend/src/libs/components/labels-dialog/labels-dialog.tsx:479-488` · key lines: 482, 483, 485
+Code: `frontend/src/libs/components/labels-dialog/labels-dialog.tsx:489-498` · key lines: 492, 493, 495
 ```tsx
         onEscapeKeyDown={(event) => {
           // Escape in a field with an unsaved edit puts the old value back
@@ -154,4 +154,6 @@ Code: `frontend/src/libs/components/app-sidebar/app-sidebar.tsx:76-82` · key li
 No chips, no "Labels" column, no picker and no "Labels…" menu item (ticket 04); no Label section in the Filter panel, no "Any / All", no filter chip (ticket 05). The tab links still drop every filter, labels included. The backend and the shared contracts are untouched. `GET /documents` now sends `labels` and `labelMatch` (`packages/documents/api/get-documents.ts`, outside the file list) because the page has to pass the URL's filter on.
 
 ## 9. How it was checked
+After review: a refused colour now falls back to the colour the backend last accepted, and only while the swatch still shows that request's colour; a rename re-sorts the list; on a label's list "All documents" is no longer `aria-current`. New tests cover these, a delete answered 404, the one-at-a-time request queue and the Filter panel keeping `labels` and `labelMatch=all`. Three mutations each turned one of them red (exit 1): the 404 branch removed, the queue replaced by `Promise.resolve()`, and `labels` dropped from `withFilters`. With the old dialog and sidebar code, four of the new tests failed (exit 1).
+
 Red first: the helper tests (10 failed) and the contrast test (122 failed) before the code. Three mutations, each turned a test red (exit 1): the Escape guard of the dialog, the page's `keepKnownLabels` call, and `labels` in `hasDocumentsFilters`. `pnpm lint`, `pnpm typecheck` and `pnpm test` exit 0, the gate (fast) green. `pnpm e2e:document-labels` (6 tests) exit 0 on ports 3130/3131: three labels created from the empty section, "work" refused beside "Work", a rename with Escape first, a recolour followed by the sidebar's dot, a delete after the question, the counts after labelling documents through the API, the label's link to `/?labels=<id>` with "2 of 3 documents" and `aria-current`, a used label deleted with its documents kept, the section in the editor, the contrast walk over the sidebar and the dialog in the dark theme, and at 390 px in both themes 40×40 controls and a dialog as wide as the window.
