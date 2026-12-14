@@ -399,6 +399,25 @@ test("two clients: a thread appears live, follows the text, detaches, resolves, 
 
   expect(restored.status).toBe(204);
 
+  // Desktop width: a click on a highlight with the panel closed opens it with
+  // that thread current and in view, and the caret stays in the text.
+  const wide = await openContext(browser, owner);
+
+  await wide.page.goto(documentUrl);
+  await expect(editorOf(wide.page)).toContainText("alpha");
+  await expect.poll(() => anchoredText(wide.page)).toBe("alpha");
+  await expect(panelOf(wide.page)).toHaveCount(0);
+  await wide.page.locator("span.comment-anchor").first().click();
+  await expect(panelOf(wide.page)).toBeVisible();
+  await expect(threadOf(wide.page).first()).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(threadOf(wide.page).first()).toBeInViewport();
+  await expect(editorOf(wide.page)).toBeFocused();
+  await shot(wide.page, "06b-click-opens-the-panel");
+  await wide.context.close();
+
   // Ticket version-history-view/01: below 1024 px the sheet is the 420 px the
   // panel asks for, not the Sheet's own default of min(75vw, 384px); in a
   // window narrower than that it fills the window.
