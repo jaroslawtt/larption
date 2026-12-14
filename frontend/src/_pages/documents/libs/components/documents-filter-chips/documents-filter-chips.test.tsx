@@ -74,6 +74,14 @@ describe("DocumentsFilterChips: чип меток (document-labels/05)", () => {
     expect(getChipTexts()).toEqual(["Labels: 2 labels"]);
   });
 
+  it("известный id называется, неизвестный считается: «Work, 1 label»", () => {
+    renderChips({
+      labels: [WORK.id, "00000000-0000-4000-8000-000000000099"],
+    });
+
+    expect(getChipTexts()).toEqual(["Labels: Work, 1 label"]);
+  });
+
   it("«Remove label filter» убирает labels и labelMatch, прочее остаётся", () => {
     renderChips({
       title: "plan",

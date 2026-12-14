@@ -149,11 +149,13 @@ const DocumentsFilterProvider: FC<Properties> = ({
     timeoutId: ReturnType<typeof setTimeout>;
     query: DocumentsQuery;
   } | null>(null);
-  // The last URL this provider asked for and its query, to tell its own
-  // navigation from another one when the URL's query changes, and to build
-  // the next change on it while the URL has not caught up yet.
+  // The URLs this provider asked for that the screen has not moved past, the
+  // last one last, and the query of the last one: to tell its own navigation
+  // from another one when the URL's query changes (quick changes arrive one
+  // by one: each of them is its own), and to build the next change on the
+  // last one while the URL has not caught up yet.
   const requestedReference = useRef<{
-    path: string;
+    paths: readonly string[];
     query: DocumentsQuery;
   } | null>(null);
 
@@ -183,17 +185,41 @@ const DocumentsFilterProvider: FC<Properties> = ({
   // (page 1, defaults left out), so its own navigation compares equal.
   const currentPath = getPath(query);
 
+  // The URL on screen for navigate, which a timeout may call from an older
+  // render.
+  const shownPathReference = useRef(currentPath);
+
   useEffect(() => {
-    if (currentPath !== requestedReference.current?.path) {
+    shownPathReference.current = currentPath;
+
+    const requested = requestedReference.current;
+    const index = requested?.paths.lastIndexOf(currentPath) ?? -1;
+
+    if (requested === null || index === -1) {
       cancelPending();
       requestedReference.current = null;
+
+      return;
     }
+
+    // The URLs asked for before this one will not come any more.
+    requestedReference.current = {
+      ...requested,
+      paths: requested.paths.slice(index),
+    };
   }, [cancelPending, currentPath]);
 
   const navigate = (nextQuery: DocumentsQuery): void => {
     const path = getPath(nextQuery);
+    const paths = requestedReference.current?.paths ?? [];
 
-    requestedReference.current = { path, query: nextQuery };
+    // Back at the URL on screen, the screen will not move: the URLs asked
+    // for before it will not come, and one of them coming later (Back) is
+    // not this provider's.
+    requestedReference.current = {
+      paths: path === shownPathReference.current ? [path] : [...paths, path],
+      query: nextQuery,
+    };
     router.replace(path, { scroll: false });
   };
 

@@ -373,8 +373,15 @@ const DocumentsFilterPanel: FC<PanelProperties> = ({
       labelMatch: selected.length > 1 ? labelMatch : undefined,
     };
 
+    const sentKey = getLabelsKey(next);
+
     setFilters(next);
-    setSentLabelsKeys([...sentLabelsKeys, getLabelsKey(next)]);
+    // Back at the labels on screen, the URL's key will not change: the keys
+    // sent before will not come, and one of them coming later (Back) is not
+    // this panel's.
+    setSentLabelsKeys(
+      sentKey === labelsKey ? [] : [...sentLabelsKeys, sentKey],
+    );
     onApply(next);
   };
   const optionCount = DOCUMENTS_EDITED_OPTIONS.length;

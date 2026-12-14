@@ -1,5 +1,5 @@
 import { type LabelDto, LabelRule } from "@shared/index";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type DocumentsQuery, type DocumentsView } from "../../types/types";
 import { DocumentsFilterProvider } from "../documents-filter-provider/documents-filter-provider";
@@ -278,6 +278,62 @@ describe("DocumentsFilter: раздел Label (document-labels/05)", () => {
     // Then Back takes the URL to the first click's labels: the panel follows.
     setQuery({ labels: [WORK.id] });
     expect(getBox("Thesis")).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("метка снята и снова поставлена до адреса: Back к адресу без неё снимает флажок, период её не возвращает", () => {
+    const { setQuery } = renderFilter({ labels: [WORK.id] });
+    const dialog = openFilter();
+
+    fireEvent.click(getBox("Work"));
+    fireEvent.click(getBox("Work"));
+    expect(getLastPath()).toBe(`/?labels=${WORK.id}`);
+
+    // Only the last replace committed, so the URL never changed; Back then
+    // goes to the list without labels.
+    setQuery({});
+    expect(getBox("Work")).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(within(dialog).getByRole("option", { name: "Today" }));
+    expect(getLastPath()).toBe("/?edited=today");
+  });
+
+  it("текст, ждущий паузы, переживает адрес первого из двух быстрых щелчков", () => {
+    vi.useFakeTimers();
+
+    try {
+      const { setQuery } = renderFilter({});
+
+      openFilter();
+      fireEvent.click(getBox("Work"));
+      fireEvent.click(getBox("Thesis"));
+      fireEvent.change(
+        screen.getByRole("combobox", { name: "Filter by title" }),
+        { target: { value: "x" } },
+      );
+      replace.mockClear();
+
+      // The URL of the first click arrives while the text waits.
+      setQuery({ labels: [WORK.id] });
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+
+      expect(replace).toHaveBeenCalledTimes(1);
+      expect(getLastPath()).toBe(`/?title=x&labels=${WORK.id}%2C${THESIS.id}`);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("labelMatch=all без labels — не фильтр меток: такой адрес не снимает флажок, ещё идущий в адрес", () => {
+    const { setQuery } = renderFilter({});
+
+    openFilter();
+    fireEvent.click(getBox("Work"));
+
+    // A URL with no label filter arrives before the click's own.
+    setQuery({ labelMatch: "all" });
+    expect(getBox("Work")).toHaveAttribute("aria-checked", "true");
   });
 
   it(`при ${String(LabelRule.FILTER_LABELS_MAX)} выбранных прочие флажки недоступны`, () => {

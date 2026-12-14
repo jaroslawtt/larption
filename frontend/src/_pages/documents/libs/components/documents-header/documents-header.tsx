@@ -45,10 +45,8 @@ type Properties = {
   userId: string;
   // The user's own labels (GET /labels), for the Filter panel's Label
   // section and the label chip (ticket document-labels/05).
-  labels?: readonly LabelDto[];
+  labels: readonly LabelDto[];
 };
-
-const NO_LABELS: readonly LabelDto[] = [];
 
 const getCountLabel = (count: number): string => {
   return `${String(count)} ${count === 1 ? "document" : "documents"}`;
@@ -70,7 +68,7 @@ const DocumentsHeader: FC<Properties> = ({
   unfilteredCount,
   place,
   userId,
-  labels = NO_LABELS,
+  labels,
 }) => {
   return (
     <DocumentsFilterProvider
