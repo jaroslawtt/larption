@@ -157,3 +157,14 @@ No chips, no "Labels" column, no picker and no "Labels…" menu item (ticket 04)
 After review: a refused colour now falls back to the colour the backend last accepted, and only while the swatch still shows that request's colour; a rename re-sorts the list; on a label's list "All documents" is no longer `aria-current`. New tests cover these, a delete answered 404, the one-at-a-time request queue and the Filter panel keeping `labels` and `labelMatch=all`. Three mutations each turned one of them red (exit 1): the 404 branch removed, the queue replaced by `Promise.resolve()`, and `labels` dropped from `withFilters`. With the old dialog and sidebar code, four of the new tests failed (exit 1).
 
 Red first: the helper tests (10 failed) and the contrast test (122 failed) before the code. Three mutations, each turned a test red (exit 1): the Escape guard of the dialog, the page's `keepKnownLabels` call, and `labels` in `hasDocumentsFilters`. `pnpm lint`, `pnpm typecheck` and `pnpm test` exit 0, the gate (fast) green. `pnpm e2e:document-labels` (6 tests) exit 0 on ports 3130/3131: three labels created from the empty section, "work" refused beside "Work", a rename with Escape first, a recolour followed by the sidebar's dot, a delete after the question, the counts after labelling documents through the API, the label's link to `/?labels=<id>` with "2 of 3 documents" and `aria-current`, a used label deleted with its documents kept, the section in the editor, the contrast walk over the sidebar and the dialog in the dark theme, and at 390 px in both themes 40×40 controls and a dialog as wide as the window.
+
+## 10. What review found and what remains
+
+> VERIFIED — Labels sidebar section, manage dialog, label colour tokens, URL keys (document-labels/03) at ef6e7d3e.
+>
+> - URL keys `labels`/`labelMatch` read through the shared schema; bad or repeated values count as absent; `labelMatch` written only for `all`; tab links drop labels; unknown ids dropped only after a successful GET /labels.
+> - Server actions validate with shared schemas; no API URL reaches the browser; a failed GET /labels keeps the page alive.
+> - Chip text contrast ≥ 6.38:1 (light) and ≥ 6.92:1 (dark) for all 8 colours; dots ≥ 3:1 on every surface (theme-contrast.test.ts).
+> - Rework after review (34d1f0e2 → ef6e7d3e): tests for delete-404-as-deleted, one request at a time, Filter panel keeping labels — each mutation now red (exit 1); colour rollback only while the swatch still shows the refused colour, back to the last accepted one; rename re-sorts; only the label link is `aria-current` on a label's list — each new test red on the old code.
+> - Screenshots checked (sidebar and dialog, light/dark, desktop and 390 px).
+> - Checks: e2e:document-labels 6 passed, e2e:dark-theme 6, e2e:mobile 85, e2e:spaces 1 (before rework, which touches dialog state and aria-current only); gate fast green; CI ci-ok pass.
