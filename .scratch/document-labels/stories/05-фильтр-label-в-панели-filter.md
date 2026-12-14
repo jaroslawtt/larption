@@ -252,3 +252,12 @@ Code: `frontend/src/_pages/documents/libs/components/documents-filter-chips/docu
 ## 11. How it was checked
 `pnpm typecheck` and `pnpm lint` exited 0. New vitest files are `documents-filter.test.tsx` (18 tests) and `documents-filter-chips.test.tsx` (7 tests); the tests under `frontend/src/_pages/documents` pass. Each mutation named above failed at least one test, except the one in step 3, which does not change behaviour. `pnpm e2e:document-labels` gained seven tests: two labels on top of a search with Any and All giving different counts, Back to the list before the search, the chip and "Filter · 1", "Remove label filter" and "Clear all", the filter inside a space, a link naming a deleted label, and the panel, the chip row and the list in both themes at 1280 and 390 px with no sideways scroll. `pnpm e2e:mobile` opens the panel with twelve labels at 390 and 320 px. `pnpm e2e:dark-theme` passed.
 - Requirement: [Acceptance criteria](../issues/05-фильтр-label-в-панели-filter.md#критерии-приёмки)
+
+## 12. What review found and what remains
+
+> NARROW: VERIFIED — rework of document-labels/05 (f09809fc → 485d4962) against the review findings.
+>
+> - Panel sent keys: a change that brings the labels back to the URL's key clears the sent list (documents-filter.tsx:376-384); test 'label unchecked and rechecked before the URL: Back without it unchecks, the period does not bring it back' fails on the old code.
+> - Provider: remembers every URL it asked for that the screen has not moved past; asking for the URL on screen resets it (documents-filter-provider.tsx:188-224); tests for the first of two quick clicks and for Back to a left URL fail on the old code.
+> - Nits: mixed known/unknown chip test, `?labelMatch=all` without labels case, `labels` required on DocumentsHeader (removing it → tsc exit 2).
+> - Mutations R1–R5 each vitest exit 1. Gate fast green at 485d4962; e2e:document-labels 26 passed; story-check 0; CI ci-ok pass.
