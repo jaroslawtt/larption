@@ -239,8 +239,38 @@ the dialog and the page, and pins the chip figures.
 **The URL** (`documents.md`): `labels` and `labelMatch` are read and
 written by `getDocumentsQuery` and `getDocumentsPath` with the API's
 names and rules, and passed to GET /documents; the page drops the ids
-GET /labels does not name. The Filter panel, "Any / All" and the chip are
-ticket 05.
+GET /labels does not name.
+
+**The Filter panel's Label section** (ticket 05; `documents-filter.tsx`,
+`DocumentsLabelFilter`). After "Edited", when the user has labels, a
+heading "Label" and a `role="group"` named by it: a shadcn `Checkbox` per
+label of GET /labels (the page reads them for the sidebar; passed through
+`DocumentsHeader` into `DocumentsFilterProvider`), each in a `<label>` row
+with its colour dot (`aria-hidden`) and name, 32 px high, 40 px below
+768 px; the list scrolls inside the panel (`max-h-56`). From ten labels a
+field "Find a label" (`type="search"`) above the list narrows the boxes
+by name, case aside ("No labels match" when none), and never the URL.
+From two picked labels "Match:" with a `RadioGroup` "Any" / "All". A box
+writes `labels` (the ids in the order picked: a new one goes last), "All"
+writes `labelMatch=all` and "Any" removes it; below two labels the panel
+drops `labelMatch` with the switch (a URL's own `labelMatch=all` beside one
+label stays while other filters change). At 20 picked labels
+(`LabelRule.FILTER_LABELS_MAX`) the other boxes are disabled. Every change
+is `router.replace` with page 1, as the other filters are, so Back leaves
+the screen's history as it was before the filter. The boxes follow the URL
+when it changes by other means (the chip's ×, Back); the URLs of the
+panel's own quick clicks arriving one by one leave them alone (the panel
+keeps the keys it sent until the URL shows them). The labels count as one
+filter in "Filter · N", whatever their number and match; the panel's
+"Clear" is enabled by them too and drops them. Users without labels get
+no section; the offline list's Filter stays disabled (ADR-0025).
+
+**The chip** (`DocumentsFilterChips`): "Labels: Work, Thesis" in the URL's
+order, with "· all" when `labelMatch=all`, and × "Remove label filter",
+which drops `labels` and `labelMatch` and keeps every other key. Ids
+GET /labels did not name (only when that read failed) are counted
+instead ("2 labels"). "Clear all", the panel's "Clear" and the empty
+result's "Clear filters" drop the labels too (`removeDocumentsFilters`).
 
 **Verification.** `pnpm e2e:document-labels` (`e2e/document-labels/`,
 Playwright, not part of `pnpm test`, the gate or CI; frontend 3100 and
@@ -268,7 +298,18 @@ and "+2" on one line, and "Labels" hidden in Columns across a reload; then
 screenshots of tiles, the table and the picker from "…", the editor and the
 selection bar, light and dark, at 1280 and 390 px, with the contrast walk in
 dark. `e2e/mobile/documents.e2e.ts` checks a tile with chips and the picker
-as a bottom sheet at 390 and 320 px. Ticket 05 adds to it.
+as a bottom sheet at 390 and 320 px. Ticket 05 adds, with a user of its
+own: two labels picked in the Filter panel on top of a search `q`, "Any"
+and "All" giving different lists ("N of M documents" as GET /documents
+counts the same query), the chip and "Filter · 1", Back to the list before
+the search (the filter changes are `replace`), "Remove label filter" and
+"Clear all"; the filter inside a space ("1 of 2 documents" for All); a link
+naming a deleted label (the chip names only the live one, the panel has no
+box for it); and the panel, the chip row and the list in both themes at
+1280 and 390 px (no sideways scroll, the chip row whole in the window, the
+contrast walk in dark). `e2e/mobile/documents.e2e.ts` opens the panel with
+twelve labels at 390 and 320 px: the panel inside the window, the rows,
+"Match" and "Find a label" 40 px touch targets.
 
 **Bench.** `pnpm --filter @driftless/backend bench:document-labels` (on
 `TEST_DATABASE_URL`; 100 000 documents, a user with 2000 own and 500 shared,
