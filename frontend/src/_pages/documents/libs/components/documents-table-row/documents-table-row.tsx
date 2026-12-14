@@ -6,13 +6,14 @@ import {
   DOCUMENT_ACCESS_LABELS,
   DOCUMENTS_TAB_ACTIONS,
 } from "../../constants/constants";
-import { getDocumentsPath } from "../../helpers/helpers";
+import { getDocumentsPath, hasDocumentRowMenu } from "../../helpers/helpers";
 import {
   type DocumentListItem,
   type DocumentsColumn,
   type DocumentsTab,
 } from "../../types/types";
 import { DocumentRowMenu } from "../document-row-menu/document-row-menu";
+import { LabelChips } from "../label-chips/label-chips";
 import { SharedBadge } from "../shared-badge/shared-badge";
 import { UnsentChangesBadge } from "../unsent-changes-badge/unsent-changes-badge";
 import { CollaboratorAvatars, Icon } from "~/libs/components/components";
@@ -229,6 +230,16 @@ const DocumentsTableRow: FC<Properties> = ({
           )}
         </TableCell>
       )}
+      {columns.includes("labels") && (
+        <TableCell className={cn(CELL_CLASS, PHONE_HIDDEN_CLASS)}>
+          {/* One line: the chips shrink and cut their names, "+N" stays. */}
+          <LabelChips
+            labels={document.labels}
+            isCompact
+            className="overflow-hidden"
+          />
+        </TableCell>
+      )}
       {columns.includes("versions") && (
         <TableCell
           className={cn(TEXT_CELL_CLASS, PHONE_HIDDEN_CLASS, "text-right")}
@@ -263,7 +274,7 @@ const DocumentsTableRow: FC<Properties> = ({
               on hover, on keyboard focus, while its menu is open, and
               always on a device that cannot hover (touch), where hover
               would never reveal it. */}
-          {isOwn && (
+          {hasDocumentRowMenu(tab, document) && (
             <DocumentRowMenu
               tab={tab}
               document={document}

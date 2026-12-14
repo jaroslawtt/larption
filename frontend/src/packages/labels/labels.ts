@@ -5,6 +5,8 @@
 export {
   labelCreateAction,
   labelDeleteAction,
+  labelDocumentsAddAction,
+  labelDocumentsRemoveAction,
   labelUpdateAction,
 } from "./libs/actions/actions";
 export { LABEL_COLOR_STYLES } from "./libs/constants/constants";

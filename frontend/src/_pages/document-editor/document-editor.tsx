@@ -223,6 +223,12 @@ const DocumentEditorPage: FC<Properties> = async ({ params }) => {
                     ? { spaces, space: document.space, title: document.title }
                     : undefined
                 }
+                // Any reader labels the document (ADR-0031), a viewer too.
+                labels={{
+                  items: labels,
+                  documentLabels: document.labels,
+                  isRefreshedOnClose: true,
+                }}
               />
               {document.trashedAt === null ? (
                 <CollaborativeDocumentWorkspace
@@ -364,7 +370,16 @@ const NewDocumentEditorPage: FC<NewDocumentProperties> = async ({
             }
           >
             <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <EditorTopBar title={<DraftDocumentTitle />} />
+              {/* The draft carries no label yet; the page is never read
+                  again from here (it would draw the [id] page). */}
+              <EditorTopBar
+                title={<DraftDocumentTitle />}
+                labels={{
+                  items: labels,
+                  documentLabels: [],
+                  isRefreshedOnClose: false,
+                }}
+              />
               <NewDocumentWorkspace />
             </main>
           </AppFrame>

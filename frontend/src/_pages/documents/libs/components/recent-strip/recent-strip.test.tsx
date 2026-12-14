@@ -17,6 +17,7 @@ import { AvatarTone } from "~/libs/enums/enums";
 // The menu reads the screen's actions from DocumentActionsProvider; here
 // they are spies, so a test sees which action a menu item asked for.
 const actions = vi.hoisted(() => ({
+  labels: [],
   isPending: false as boolean,
   runAction: vi.fn(() => Promise.resolve(true)),
   openMove: vi.fn(),
@@ -67,6 +68,7 @@ const makeDocument = (id: string): DocumentListItem => ({
   sharing: null,
   trash: null,
   space: null,
+  labels: [],
 });
 
 const OWNER = { initials: "GH", tone: AvatarTone.DARK, avatar: null } as const;
@@ -99,6 +101,24 @@ describe("RecentStrip", () => {
       }
     },
   );
+
+  it("плитки полосы не рисуют чипов меток, даже когда у документа они есть (ADR-0015, решение 3; ADR-0031)", () => {
+    const labelled: DocumentListItem = {
+      ...makeDocument("00000000-0000-4000-8000-000000000001"),
+      labels: [
+        {
+          id: "1a000000-0000-4000-8000-000000000001",
+          name: "Work",
+          color: "red",
+        },
+      ],
+    };
+
+    render(<RecentStrip tab="all" documents={[labelled]} owner={OWNER} />);
+
+    expect(screen.queryByRole("list", { name: "Labels" })).toBeNull();
+    expect(screen.queryByText("Work")).toBeNull();
+  });
 
   describe("меню «…» своей плитки (documents-redesign/06)", () => {
     const OWN = makeDocument("00000000-0000-4000-8000-000000000001");
@@ -137,7 +157,7 @@ describe("RecentStrip", () => {
       return await screen.findByRole("menu");
     };
 
-    it("своя плитка: кнопка «More options for <title>» вне ссылки, с действиями вкладки All documents; у чужой кнопки нет", async () => {
+    it("своя плитка: кнопка «More options for <title>» вне ссылки, с действиями вкладки All documents", async () => {
       render(<RecentStrip tab="all" documents={[OWN, SHARED]} owner={OWNER} />);
 
       const button = within(getTile("Plan")).getByRole("button", {
@@ -145,7 +165,6 @@ describe("RecentStrip", () => {
       });
 
       expect(button.closest("a")).toBeNull();
-      expect(within(getTile("Shared plan")).queryByRole("button")).toBeNull();
 
       const menu = await openMenu(button);
 
@@ -153,7 +172,25 @@ describe("RecentStrip", () => {
         within(menu)
           .getAllByRole("menuitem")
           .map((item) => item.textContent),
-      ).toEqual(["Move to…", "Archive", "Move to Trash"]);
+      ).toEqual(["Labels…", "Move to…", "Archive", "Move to Trash"]);
+    });
+
+    it("чужая плитка: «…» вне ссылки с одним «Labels…» (ADR-0031, поправка к ADR-0013, решению 5)", async () => {
+      render(<RecentStrip tab="all" documents={[OWN, SHARED]} owner={OWNER} />);
+
+      const button = within(getTile("Shared plan")).getByRole("button", {
+        name: "More options for Shared plan",
+      });
+
+      expect(button.closest("a")).toBeNull();
+
+      const menu = await openMenu(button);
+
+      expect(
+        within(menu)
+          .getAllByRole("menuitem")
+          .map((item) => item.textContent),
+      ).toEqual(["Labels…"]);
     });
 
     it("название — единственная ссылка плитки и её имя", () => {

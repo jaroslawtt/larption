@@ -94,6 +94,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
       ["Owner", "true"],
       ["Access", "true"],
       ["Space", "true"],
+      ["Labels", "true"],
       ["Versions", "true"],
       ["Created", "false"],
       ["Last edited", "true"],
@@ -157,6 +158,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
     const menu = await openMenu(renderMenu("archived", []));
 
     expect(getItems(menu)).toEqual([
+      ["Labels", "true"],
       ["Versions", "true"],
       ["Created", "true"],
       ["Last edited", "true"],
@@ -167,6 +169,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
     const menu = await openMenu(renderMenu("trashed", ["edited"]));
 
     expect(getItems(menu)).toEqual([
+      ["Labels", "true"],
       ["Versions", "true"],
       ["Created", "true"],
       ["Deleted", "false"],
@@ -201,6 +204,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
       ["Owner", "true"],
       ["Access", "true"],
       ["Space", "true"],
+      ["Labels", "true"],
       ["Versions", "true"],
       ["Created", "true"],
       ["Last edited", "true"],
@@ -250,6 +254,16 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
 
     fireEvent.keyDown(space, { key: "ArrowDown" });
 
+    const labels = within(menu).getByRole("menuitemcheckbox", {
+      name: "Labels",
+    });
+
+    await waitFor(() => {
+      expect(labels).toHaveFocus();
+    });
+
+    fireEvent.keyDown(labels, { key: "ArrowDown" });
+
     const versions = within(menu).getByRole("menuitemcheckbox", {
       name: "Versions",
     });
@@ -287,21 +301,21 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
     ]);
   });
 
-  it("счётчик на кнопке считает и Name: 6/7 на All documents по умолчанию, 3/4 на Archive и Trash", () => {
+  it("счётчик на кнопке считает и Name: 7/8 на All documents по умолчанию, 4/5 на Archive и Trash", () => {
     const all = renderMenu("all", ["created"]);
 
-    expect(all).toHaveAccessibleName("Columns, 6 of 7 shown");
-    expect(all).toHaveTextContent("Columns6/7");
+    expect(all).toHaveAccessibleName("Columns, 7 of 8 shown");
+    expect(all).toHaveTextContent("Columns7/8");
     cleanup();
 
     expect(renderMenu("archived", ["created"])).toHaveAccessibleName(
-      "Columns, 3 of 4 shown",
+      "Columns, 4 of 5 shown",
     );
     cleanup();
 
     // Owner скрыта на All documents, на Trash её нет — не считается.
     expect(renderMenu("trashed", ["owner", "created"])).toHaveTextContent(
-      "3/4",
+      "4/5",
     );
   });
 
@@ -309,12 +323,12 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
     const trigger = renderMenu("all", []);
     const menu = await openMenu(trigger);
 
-    expect(trigger).toHaveAccessibleName("Columns, 7 of 7 shown");
+    expect(trigger).toHaveAccessibleName("Columns, 8 of 8 shown");
     fireEvent.click(
       within(menu).getByRole("menuitemcheckbox", { name: "Owner" }),
     );
-    expect(trigger).toHaveAccessibleName("Columns, 6 of 7 shown");
-    expect(trigger).toHaveTextContent("6/7");
+    expect(trigger).toHaveAccessibleName("Columns, 7 of 8 shown");
+    expect(trigger).toHaveTextContent("7/8");
   });
 
   it("подпись Show in table; Name — первая строка, отмечена, недоступна, с замком и объяснением", async () => {
@@ -347,6 +361,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
         ["Owner", "user"],
         ["Access", "key"],
         ["Space", "layers"],
+        ["Labels", "tag"],
         ["Versions", "hash"],
         ["Created", "calendar"],
         ["Last edited", "clock"],
@@ -355,6 +370,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
     [
       "archived",
       [
+        ["Labels", "tag"],
         ["Versions", "hash"],
         ["Created", "calendar"],
         ["Last edited", "clock"],
@@ -364,6 +380,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
     [
       "trashed",
       [
+        ["Labels", "tag"],
         ["Versions", "hash"],
         ["Created", "calendar"],
         ["Deleted", "clock"],
@@ -407,6 +424,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
     expect(getCookieValues()).toEqual(["documents-hidden-columns=owner"]);
     expect(screen.getByRole("menu", { name: /^Columns, / })).toBeVisible();
     expect(getItems(menu)).toEqual([
+      ["Labels", "true"],
       ["Versions", "true"],
       ["Created", "true"],
       ["Last edited", "true"],
@@ -435,7 +453,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
 
     expect(getCookieValues()).toEqual(["documents-hidden-columns=created"]);
     expect(screen.getByRole("menu", { name: /^Columns, / })).toBeVisible();
-    expect(trigger).toHaveAccessibleName("Columns, 6 of 7 shown");
+    expect(trigger).toHaveAccessibleName("Columns, 7 of 8 shown");
     expect(reset).toHaveAttribute("aria-disabled", "true");
   });
 
@@ -453,14 +471,14 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
   it("клавиатура: стрелки доходят до Show all и Reset, Enter срабатывает и меню остаётся", async () => {
     const trigger = renderMenu("archived", ["versions"]);
     const menu = await openMenu(trigger, "ArrowDown");
-    const versions = within(menu).getByRole("menuitemcheckbox", {
-      name: "Versions",
+    const labels = within(menu).getByRole("menuitemcheckbox", {
+      name: "Labels",
     });
 
     await waitFor(() => {
-      expect(versions).toHaveFocus();
+      expect(labels).toHaveFocus();
     });
-    fireEvent.keyDown(versions, { key: "End" });
+    fireEvent.keyDown(labels, { key: "End" });
 
     const reset = within(menu).getByRole("menuitem", { name: "Reset" });
 
@@ -478,10 +496,10 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
 
     expect(getCookieValues()).toEqual(["documents-hidden-columns="]);
     expect(screen.getByRole("menu", { name: /^Columns, / })).toBeVisible();
-    expect(trigger).toHaveAccessibleName("Columns, 4 of 4 shown");
+    expect(trigger).toHaveAccessibleName("Columns, 5 of 5 shown");
     // Show all is disabled now; focus moves to the first column's row.
     await waitFor(() => {
-      expect(versions).toHaveFocus();
+      expect(labels).toHaveFocus();
     });
   });
 
@@ -492,7 +510,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
 
     await waitFor(() => {
       expect(
-        within(menu).getByRole("menuitemcheckbox", { name: "Versions" }),
+        within(menu).getByRole("menuitemcheckbox", { name: "Labels" }),
       ).toHaveFocus();
     });
     fireEvent.keyDown(document.activeElement ?? menu, { key: "End" });
@@ -504,11 +522,11 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
     expect(getCookieValues()).toEqual([
       "documents-hidden-columns=owner%2Ccreated",
     ]);
-    expect(trigger).toHaveAccessibleName("Columns, 3 of 4 shown");
+    expect(trigger).toHaveAccessibleName("Columns, 4 of 5 shown");
     expect(reset).toHaveAttribute("aria-disabled", "true");
     await waitFor(() => {
       expect(
-        within(menu).getByRole("menuitemcheckbox", { name: "Versions" }),
+        within(menu).getByRole("menuitemcheckbox", { name: "Labels" }),
       ).toHaveFocus();
     });
   });

@@ -572,6 +572,7 @@ describe("DocumentsPage", () => {
       "Owner",
       "Access",
       "Space",
+      "Labels",
       "Versions",
       "Last edited",
       "Actions",
@@ -650,7 +651,7 @@ describe("DocumentsPage", () => {
       "aria-disabled",
     );
     expect(
-      screen.getByRole("button", { name: "Columns, 6 of 7 shown" }),
+      screen.getByRole("button", { name: "Columns, 7 of 8 shown" }),
     ).not.toHaveAttribute("aria-disabled");
     // Меню сортировки — в обоих видах (document-filters/03).
     expect(
@@ -1019,6 +1020,7 @@ describe("DocumentsPage", () => {
         "Owner",
         "Access",
         "Space",
+        "Labels",
         "Versions",
         "Last edited",
         "Actions",
@@ -1246,7 +1248,7 @@ describe("DocumentsPage", () => {
         within(table)
           .getAllByRole("columnheader")
           .map((header) => header.textContent),
-      ).toEqual(["", "Name", "Versions", "Last edited", "Actions"]);
+      ).toEqual(["", "Name", "Labels", "Versions", "Last edited", "Actions"]);
       expect(within(table).getByText(getEditedLabel(0))).toBeVisible();
       expect(within(table).queryByText(/· You/)).toBeNull();
 
@@ -1458,7 +1460,7 @@ describe("DocumentsPage", () => {
         within(head)
           .getAllByRole("columnheader")
           .map((header) => header.textContent),
-      ).toEqual(["", "Name", "Versions", "Deleted", "Actions"]);
+      ).toEqual(["", "Name", "Labels", "Versions", "Deleted", "Actions"]);
       expect(
         within(head).getByRole("columnheader", { name: "Deleted" }),
       ).toHaveAttribute("aria-sort", "descending");
@@ -1923,23 +1925,23 @@ describe("действия архива и корзины", () => {
   // Сколько кнопок «…» на экране: карточный вид держит все документы
   // вкладки (до 24), таблица — страницу в 10.
   it.each([
-    [{}, "Document 1", ["Move to…", "Archive", "Move to Trash"], 12],
+    [{}, "Document 1", ["Labels…", "Move to…", "Archive", "Move to Trash"], 12],
     [
       { view: "table" },
       "Document 1",
-      ["Move to…", "Archive", "Move to Trash"],
+      ["Labels…", "Move to…", "Archive", "Move to Trash"],
       PAGE_SIZE,
     ],
     [
       { tab: "archived" },
       "Archived document 1",
-      ["Unarchive", "Move to Trash"],
+      ["Labels…", "Unarchive", "Move to Trash"],
       10,
     ],
     [
       { tab: "archived", view: "table" },
       "Archived document 1",
-      ["Unarchive", "Move to Trash"],
+      ["Labels…", "Unarchive", "Move to Trash"],
       PAGE_SIZE,
     ],
     [
@@ -1997,19 +1999,36 @@ describe("действия архива и корзины", () => {
       );
     })();
 
-    it("карточки: у чужой плитки нет «…» и заглушки, у своей есть", async () => {
+    it("карточки: у чужой плитки «…» только с «Labels…» (ADR-0031), без заглушки; у своей — действия", async () => {
       await renderTab({}, MIXED);
 
       expect(
         screen.getAllByRole("button", { name: /^More options for / }),
-      ).toHaveLength(3);
+      ).toHaveLength(5);
       expect(getRowMenuButton("Document 2")).toBeVisible();
 
       for (const title of ["Shared document 1", "Shared document 2"]) {
         const row = screen.getByRole("link", { name: title }).closest("li");
 
         expect(row).not.toBeNull();
-        expect(within(row ?? document.body).queryByRole("button")).toBeNull();
+
+        const trigger = within(row ?? document.body).getByRole("button", {
+          name: `More options for ${title}`,
+        });
+
+        act(() => {
+          trigger.focus();
+        });
+        fireEvent.keyDown(trigger, { key: "Enter" });
+        expect(
+          within(await screen.findByRole("menu"))
+            .getAllByRole("menuitem")
+            .map((item) => item.textContent),
+        ).toEqual(["Labels…"]);
+        fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+        await waitFor(() => {
+          expect(screen.queryByRole("menu")).toBeNull();
+        });
         // Время правки больше не стоит в колонке: заглушка места под
         // кнопку не нужна (ADR-0015, тикет documents-redesign/01).
         expect(
@@ -2018,14 +2037,14 @@ describe("действия архива и корзины", () => {
       }
     });
 
-    it("таблица: у чужой строки нет «…» и флажка, Select all и панель — только свои", async () => {
+    it("таблица: у чужой строки «…» без действий владельца и нет флажка, Select all и панель — только свои", async () => {
       await renderTab({ view: "table" }, MIXED);
 
       expect(
-        screen.queryByRole("button", {
+        screen.getByRole("button", {
           name: "More options for Shared document 1",
         }),
-      ).toBeNull();
+      ).toBeInTheDocument();
       expect(
         screen.queryByRole("checkbox", { name: "Select Shared document 1" }),
       ).toBeNull();
@@ -2382,12 +2401,15 @@ describe("действия архива и корзины", () => {
 
       const buttons = within(getSelectionBar()).getAllByRole("button");
 
-      // «Move to…» стоит первой, перед ещё неактивным Share (spaces/04).
+      // «Labels…» — первой, кроме Trash (ADR-0031, document-labels/04).
+      const labels = tab === "trashed" ? [] : ["Labels…"];
+      // «Move to…» стоит перед ещё неактивным Share (spaces/04).
       const moves = tab === "all" ? ["Move to…"] : [];
       // «Export…» — на всех вкладках, кроме Trash (export-import/04).
       const exports = tab === "trashed" ? [] : ["Export…"];
 
       expect(buttons.map((button) => button.textContent)).toEqual([
+        ...labels,
         ...moves,
         ...exports,
         ...inert,
@@ -4684,6 +4706,7 @@ describe("Columns: показать и скрыть колонки таблиц�
       "Owner",
       "Access",
       "Space",
+      "Labels",
       "Versions",
       "Last edited",
       "Actions",
@@ -4708,6 +4731,7 @@ describe("Columns: показать и скрыть колонки таблиц�
       "Owner",
       "Access",
       "Space",
+      "Labels",
       "Versions",
       "Last edited",
       "Actions",
@@ -4736,6 +4760,7 @@ describe("Columns: показать и скрыть колонки таблиц�
       "Owner",
       "Access",
       "Space",
+      "Labels",
       "Versions",
       "Created",
       "Last edited",
@@ -4811,6 +4836,7 @@ describe("Columns: показать и скрыть колонки таблиц�
       "Owner",
       "Access",
       "Space",
+      "Labels",
       "Created",
       "Last edited",
       "Actions",
@@ -4827,8 +4853,8 @@ describe("Columns: показать и скрыть колонки таблиц�
     await renderList({ view: "table" }, "owner,versions");
 
     expect(
-      screen.getByRole("button", { name: "Columns, 5 of 7 shown" }),
-    ).toHaveTextContent("5/7");
+      screen.getByRole("button", { name: "Columns, 6 of 8 shown" }),
+    ).toHaveTextContent("6/8");
 
     const menu = await openColumnsMenu();
 
@@ -4844,13 +4870,14 @@ describe("Columns: показать и скрыть колонки таблиц�
       "Owner",
       "Access",
       "Space",
+      "Labels",
       "Versions",
       "Last edited",
       "Actions",
     ]);
     expect(
-      screen.getByRole("button", { name: "Columns, 6 of 7 shown" }),
-    ).toHaveTextContent("6/7");
+      screen.getByRole("button", { name: "Columns, 7 of 8 shown" }),
+    ).toHaveTextContent("7/8");
 
     const reopened = await openColumnsMenu();
 
@@ -4864,7 +4891,7 @@ describe("Columns: показать и скрыть колонки таблиц�
 
     expect(getHeaderNames()).toContain("Created");
     expect(
-      screen.getByRole("button", { name: "Columns, 7 of 7 shown" }),
+      screen.getByRole("button", { name: "Columns, 8 of 8 shown" }),
     ).toBeVisible();
   });
 
@@ -4876,6 +4903,7 @@ describe("Columns: показать и скрыть колонки таблиц�
       "Name",
       "Access",
       "Space",
+      "Labels",
       "Versions",
       "Last edited",
       "Actions",
@@ -4898,6 +4926,7 @@ describe("Columns: показать и скрыть колонки таблиц�
     expect(getHeaderNames()).toEqual([
       "",
       "Name",
+      "Labels",
       "Versions",
       "Deleted",
       "Actions",
@@ -4907,7 +4936,7 @@ describe("Columns: показать и скрыть колонки таблиц�
       within(menu)
         .getAllByRole("menuitemcheckbox")
         .map((item) => item.textContent),
-    ).toEqual(["Name", "Versions", "Created", "Deleted"]);
+    ).toEqual(["Name", "Labels", "Versions", "Created", "Deleted"]);
   });
 
   it("cookie access скрывает Access, Owner на месте; старая cookie versions,created читается как раньше", async () => {
@@ -4918,6 +4947,7 @@ describe("Columns: показать и скрыть колонки таблиц�
       "Name",
       "Owner",
       "Space",
+      "Labels",
       "Versions",
       "Last edited",
       "Actions",
@@ -4932,6 +4962,7 @@ describe("Columns: показать и скрыть колонки таблиц�
       "Owner",
       "Access",
       "Space",
+      "Labels",
       "Last edited",
       "Actions",
     ]);
@@ -5079,7 +5110,7 @@ describe("плитки карточного вида (ADR-0015, тикет docum
     expect(menu).toHaveClass("z-10");
   });
 
-  it("название не уходит под «…»: у своей плитки строка названия оставляет ему место", async () => {
+  it("название не уходит под «…»: строка названия оставляет ему место у своей и у чужой плитки (ADR-0031)", async () => {
     const [own] = makeDocuments(1);
     const [shared] = makeSharedDocuments(1);
 
@@ -5093,7 +5124,7 @@ describe("плитки карточного вида (ADR-0015, тикет docum
     const sharedTitle = screen.getByRole("link", { name: shared.title });
 
     expect(ownTitle.parentElement).toHaveClass("pr-[18px]");
-    expect(sharedTitle.parentElement).not.toHaveClass("pr-[18px]");
+    expect(sharedTitle.parentElement).toHaveClass("pr-[18px]");
   });
 
   it("свой документ: аватар пользователя в подписи, время справа, без Shared", async () => {
@@ -5206,7 +5237,7 @@ describe("плитки карточного вида (ADR-0015, тикет docum
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual(["Unarchive", "Move to Trash"]);
+    ).toEqual(["Labels…", "Unarchive", "Move to Trash"]);
   });
 });
 
@@ -6370,7 +6401,7 @@ describe("полоса Recent (documents-redesign/03)", () => {
     }
   });
 
-  it("документ другого владельца в полосе: скрытый текст «Shared by …», имя ссылки — название, без «…»", async () => {
+  it("документ другого владельца в полосе: скрытый текст «Shared by …», имя ссылки — название, «…» с одним «Labels…» (ADR-0031)", async () => {
     const shared = makeSharedDocuments(12);
 
     await renderSignedIn({}, shared);
@@ -6394,9 +6425,10 @@ describe("полоса Recent (documents-redesign/03)", () => {
     // Аватар владельца, не пользователя.
     expect(within(strip).getAllByText("O1")).not.toHaveLength(0);
     expect(within(strip).queryByText("GH")).toBeNull();
+    // Every shared tile of the strip has its "…", one per tile.
     expect(
-      within(strip).queryByRole("button", { name: /More options for/ }),
-    ).toBeNull();
+      within(strip).getAllByRole("button", { name: /More options for/ }),
+    ).toHaveLength(within(strip).getAllByRole("link").length);
   });
 
   it.each([

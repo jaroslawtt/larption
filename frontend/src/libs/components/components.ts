@@ -8,6 +8,11 @@ export {
   type ExportRequest,
 } from "./export-documents-dialog/export-documents-dialog";
 export { Icon, type IconName } from "./icon/icon";
+export {
+  LabelPicker,
+  type LabelPickerDocument,
+  type LabelPickerState,
+} from "./label-picker/label-picker";
 export { LabelsDialog } from "./labels-dialog/labels-dialog";
 export { LabelsNav } from "./labels-nav/labels-nav";
 export { MoveDocumentsDialog } from "./move-documents-dialog/move-documents-dialog";

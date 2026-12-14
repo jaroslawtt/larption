@@ -35,6 +35,7 @@ const makeDocument = (
   sharing,
   trash: null,
   space: null,
+  labels: [],
 });
 
 const SHARED: DocumentListItem["sharing"] = {

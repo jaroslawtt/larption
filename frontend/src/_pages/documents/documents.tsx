@@ -310,6 +310,7 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
             where a rejected session returns after sign-in. */}
         <DocumentActionsProvider
           spaces={spaces}
+          labels={labelsRead.labels}
           path={getDocumentsPath({
             tab,
             ...(view === "table" ? { view } : {}),

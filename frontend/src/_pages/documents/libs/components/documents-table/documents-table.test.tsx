@@ -21,6 +21,10 @@ import { DocumentsTable } from "./documents-table";
 import { stubAvatarImages } from "~/libs/components/user-avatar/user-avatar.test-helpers";
 import { AvatarTone } from "~/libs/enums/enums";
 import { documentsTrashAction } from "~/packages/documents/documents";
+import {
+  labelDocumentsAddAction,
+  labelDocumentsRemoveAction,
+} from "~/packages/labels/labels";
 
 const router = vi.hoisted(() => ({
   replace: vi.fn(),
@@ -40,6 +44,17 @@ vi.mock("~/packages/documents/documents", () => ({
   documentsRestoreAction: vi.fn(),
   documentsTrashAction: vi.fn(),
   documentsUnarchiveAction: vi.fn(),
+}));
+
+// «Labels…» панели выбора (ADR-0031): запросы — шпионы.
+vi.mock("~/packages/labels/labels", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/packages/labels/labels")>()),
+  labelDocumentsAddAction: vi.fn(() =>
+    Promise.resolve({ status: "success", data: null }),
+  ),
+  labelDocumentsRemoveAction: vi.fn(() =>
+    Promise.resolve({ status: "success", data: null }),
+  ),
 }));
 
 // Путь строки «New document»: его строит сервер и передаёт свойством.
@@ -84,6 +99,7 @@ const makeItems = (tab: DocumentsTab, hasSpace = false): DocumentListItem[] => {
             folder: { id: FOLDER_ID, name: "Q4" },
           }
         : null,
+    labels: [],
   }));
 };
 
@@ -367,6 +383,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Owner",
       "Access",
       "Space",
+      "Labels",
       "Versions",
       "Last edited",
       "Actions",
@@ -383,6 +400,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Owner",
       "Access",
       "Space",
+      "Labels",
       "Versions",
       "Created",
       "Last edited",
@@ -393,6 +411,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Document 1Open",
       "GHYou",
       "Owner",
+      "",
       "",
       "1",
       "1 Sep",
@@ -428,6 +447,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
         "Owner",
         "Access",
         "Space",
+        "Labels",
         "Created",
         "Last edited",
         "Actions",
@@ -441,13 +461,14 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
         "Owner",
         "Access",
         "Space",
+        "Labels",
         "Versions",
         "Created",
         "Actions",
       ],
     ],
     [
-      ["owner", "access", "space", "versions", "created", "edited"],
+      ["owner", "access", "space", "labels", "versions", "created", "edited"],
       ["", "Name", "Actions"],
     ],
   ] as const)(
@@ -493,6 +514,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Name",
       "Access",
       "Space",
+      "Labels",
       "Versions",
       "Last edited",
       "Actions",
@@ -501,6 +523,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "",
       "Document 2SharedOpen",
       "Can edit",
+      "",
       "",
       "2",
       "2 hours ago",
@@ -518,6 +541,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Name",
       "Owner",
       "Space",
+      "Labels",
       "Versions",
       "Last edited",
       "Actions",
@@ -526,6 +550,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "",
       "Document 1Open",
       "GHYou",
+      "",
       "",
       "1",
       "1 hours ago",
@@ -543,6 +568,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Owner",
       "Access",
       "Space",
+      "Labels",
       "Last edited",
       "Actions",
     ]);
@@ -565,6 +591,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
     expect(getHeaderNames()).toEqual([
       "",
       "Name",
+      "Labels",
       "Versions",
       "Created",
       "Actions",
@@ -573,29 +600,83 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
   });
 
   it.each([
-    // Выбор 29 + Name не уже 160 + видимые колонки (+ Actions 52).
-    ["all", ["created"], 29 + 160 + 190 + 120 + 150 + 90 + 170 + 52],
-    ["all", ["owner", "created"], 29 + 160 + 120 + 150 + 90 + 170 + 52],
-    ["all", ["access", "created"], 29 + 160 + 190 + 150 + 90 + 170 + 52],
-    ["trashed", [], 29 + 160 + 90 + 120 + 200 + 52],
-    ["all", [], 29 + 160 + 190 + 120 + 150 + 90 + 120 + 170 + 52],
-    ["archived", ["versions", "created", "edited"], 29 + 160 + 52],
+    // Выбор 29 + Name не уже 160 + видимые колонки (+ Actions 52): узкие
+    // ширины от 768px, широкие от 1536px.
+    [
+      "all",
+      ["created"],
+      29 + 160 + 130 + 100 + 110 + 120 + 80 + 130 + 52,
+      29 + 160 + 190 + 120 + 150 + 200 + 90 + 170 + 52,
+    ],
+    [
+      "all",
+      ["owner", "created"],
+      29 + 160 + 100 + 110 + 120 + 80 + 130 + 52,
+      29 + 160 + 120 + 150 + 200 + 90 + 170 + 52,
+    ],
+    [
+      "all",
+      ["access", "created"],
+      29 + 160 + 130 + 110 + 120 + 80 + 130 + 52,
+      29 + 160 + 190 + 150 + 200 + 90 + 170 + 52,
+    ],
+    [
+      "trashed",
+      [],
+      29 + 160 + 120 + 80 + 110 + 150 + 52,
+      29 + 160 + 200 + 90 + 120 + 200 + 52,
+    ],
+    [
+      "all",
+      [],
+      29 + 160 + 130 + 100 + 110 + 120 + 80 + 110 + 130 + 52,
+      29 + 160 + 190 + 120 + 150 + 200 + 90 + 120 + 170 + 52,
+    ],
+    [
+      "archived",
+      ["versions", "created", "edited"],
+      29 + 160 + 120 + 52,
+      29 + 160 + 200 + 52,
+    ],
+    [
+      "archived",
+      ["labels", "versions", "created", "edited"],
+      29 + 160 + 52,
+      29 + 160 + 52,
+    ],
   ] as const)(
-    "%s, скрыты %j — min-width таблицы %ipx: при узком окне она прокручивается, а не режет колонки",
-    (tab, hidden, width) => {
+    "%s, скрыты %j — min-width таблицы %ipx (от 1536px — %ipx): при узком окне она прокручивается, а не режет колонки",
+    (tab, hidden, width, wideWidth) => {
       renderTable(tab, {}, hidden);
 
       const table = screen.getByRole("table");
 
-      // Не встроенный `min-width`: классом `md:min-w-(--table-min-width)`
-      // он действует от 768px, а ниже таблица `w-full` без минимума.
+      // Не встроенный `min-width`: классами `md:` и `2xl:` он действует от
+      // 768px, а ниже таблица `w-full` без минимума.
       expect(table.style.minWidth).toBe("");
       expect(table.style.getPropertyValue("--table-min-width")).toBe(
         `${String(width)}px`,
       );
-      expect(table).toHaveClass("md:min-w-(--table-min-width)");
+      expect(table.style.getPropertyValue("--table-min-width-wide")).toBe(
+        `${String(wideWidth)}px`,
+      );
+      expect(table).toHaveClass(
+        "md:min-w-(--table-min-width)",
+        "2xl:min-w-(--table-min-width-wide)",
+      );
     },
   );
+
+  it("по умолчанию на All documents при 1280px (968px справа от панели) Name получает не меньше 200px", () => {
+    renderTable("all", {}, ["created"]);
+
+    const width = Number.parseInt(
+      screen.getByRole("table").style.getPropertyValue("--table-min-width"),
+    );
+
+    // NAME_MIN_WIDTH (160) входит в минимум; остальное — колонки.
+    expect(968 - (width - 160)).toBeGreaterThanOrEqual(200);
+  });
 
   it.each([
     ["all", ["created"]],
@@ -646,9 +727,10 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       expect(header.style.width).toBe("");
     }
 
-    const [, , , , , , , edited, actions] = screen.getAllByRole("columnheader");
+    const [, , , , , , , , edited, actions] =
+      screen.getAllByRole("columnheader");
 
-    expect(edited).toHaveClass("w-[110px]", "md:w-[170px]");
+    expect(edited).toHaveClass("w-[110px]", "md:w-[130px]", "2xl:w-[170px]");
     expect(actions).toHaveClass("w-11", "md:w-[52px]");
   });
 });
@@ -906,8 +988,8 @@ describe("DocumentsTable: колонки Owner и Access, бейдж Shared (ADR
   it("«Last edited» — только время, у своей строки и у чужой, без «· You»", () => {
     renderTable();
 
-    expect(getCell("Document 1", 6)).toHaveTextContent(/^1 hours ago$/);
-    expect(getCell("Document 2", 6)).toHaveTextContent(/^2 hours ago$/);
+    expect(getCell("Document 1", 7)).toHaveTextContent(/^1 hours ago$/);
+    expect(getCell("Document 2", 7)).toHaveTextContent(/^2 hours ago$/);
     expect(screen.queryByText(/· You/)).toBeNull();
   });
 
@@ -1053,17 +1135,49 @@ describe("DocumentsTable: действия только над своими ст
     }));
   };
 
-  it("чужая строка — без флажка и без «…», ячейки на месте; своя — с обоими", () => {
+  it("чужая строка — без флажка, её «…» только с «Labels…» (ADR-0031); своя — с флажком и «Labels…» первым", async () => {
     renderTable();
 
     const shared = getRow("Document 2");
     const own = getRow("Document 1");
 
     expect(within(shared).queryByRole("checkbox")).toBeNull();
-    expect(within(shared).queryByRole("button")).toBeNull();
+
+    const sharedMenu = within(shared).getByRole("button", {
+      name: "More options for Document 2",
+    });
+
+    act(() => {
+      sharedMenu.focus();
+    });
+    fireEvent.keyDown(sharedMenu, { key: "Enter" });
     expect(
-      screen.queryByRole("button", { name: "More options for Document 2" }),
-    ).toBeNull();
+      within(await screen.findByRole("menu"))
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Labels…"]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+
+    const ownMenu = within(own).getByRole("button", {
+      name: "More options for Document 1",
+    });
+
+    act(() => {
+      ownMenu.focus();
+    });
+    fireEvent.keyDown(ownMenu, { key: "Enter" });
+    expect(
+      within(await screen.findByRole("menu"))
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Labels…", "Move to…", "Archive", "Move to Trash"]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
     expect(within(shared).getAllByRole("cell")).toHaveLength(
       within(own).getAllByRole("cell").length,
     );
@@ -1128,9 +1242,10 @@ describe("DocumentsTable: действия только над своими ст
     expect(selectAll).toBeDisabled();
     expect(selectAll).toHaveAttribute("data-state", "unchecked");
     expect(screen.getAllByRole("checkbox")).toEqual([selectAll]);
+    // Each shared row has its "…" with "Labels…" alone (ADR-0031).
     expect(
-      screen.queryByRole("button", { name: /^More options for / }),
-    ).toBeNull();
+      screen.getAllByRole("button", { name: /^More options for / }),
+    ).toHaveLength(makeSharedItems().length);
     // Колонка действий остаётся: шапка не меняется от страницы к странице.
     expect(getHeaderNames()).toContain("Actions");
 
@@ -1451,4 +1566,210 @@ describe("DocumentsTable: «Open», флажок при наведении, ст
       ).toHaveAttribute("href", NEW_DOCUMENT_PATH);
     });
   });
+});
+
+describe("DocumentsTable: метки (ADR-0031, document-labels/04)", () => {
+  const WORK = {
+    id: "1a000000-0000-4000-8000-000000000001",
+    name: "Work",
+    color: "red",
+  } as const;
+  const THESIS = {
+    id: "1a000000-0000-4000-8000-000000000002",
+    name: "Thesis",
+    color: "blue",
+  } as const;
+  const FIRST_ID = "00000000-0000-4000-8000-000000000001";
+  const THIRD_ID = "00000000-0000-4000-8000-000000000003";
+
+  // Document 1 несёт Thesis и Work, Document 3 — только Work; Document 2 —
+  // общий, без меток.
+  const makeLabelledItems = (tab: DocumentsTab = "all"): DocumentListItem[] =>
+    makeItems(tab).map((item, index) => ({
+      ...item,
+      labels: index === 0 ? [THESIS, WORK] : index === 2 ? [WORK] : [],
+    }));
+
+  const renderLabelled = (
+    tab: DocumentsTab = "all",
+    hiddenColumns: readonly DocumentsColumn[] = ["created"],
+  ): void => {
+    setColumnsCookie(hiddenColumns);
+    render(
+      <DocumentActionsProvider path="/?view=table" labels={[THESIS, WORK]}>
+        <DocumentsColumnsProvider hiddenColumns={hiddenColumns}>
+          <DocumentsTable
+            tab={tab}
+            documents={makeLabelledItems(tab)}
+            owner={{ initials: "GH", tone: AvatarTone.DARK, avatar: null }}
+            query={{}}
+            page={1}
+            newDocumentPath={NEW_DOCUMENT_PATH}
+          />
+        </DocumentsColumnsProvider>
+      </DocumentActionsProvider>,
+    );
+  };
+
+  const getRow = (title: string): HTMLElement => {
+    const row = screen.getByRole("link", { name: title }).closest("tr");
+
+    if (row === null) {
+      throw new Error(`no row of ${title}`);
+    }
+
+    return row;
+  };
+
+  const getBar = (): HTMLElement =>
+    screen.getByRole("group", { name: "Selected documents" });
+
+  it("колонка Labels после Space: чипы строки в одну линию, у строки без меток ячейка пуста; скрыта до 768px", () => {
+    renderLabelled();
+
+    const headers = getHeaderNames();
+    const labelsIndex = headers.indexOf("Labels");
+
+    expect(headers[labelsIndex - 1]).toBe("Space");
+    expect(getHeader("Labels")).toHaveClass("max-md:hidden");
+    // 120px below 1536 px (one chip and "+N"), 200px from there.
+    expect(getHeader("Labels")).toHaveClass("md:w-[120px]", "2xl:w-[200px]");
+
+    const cell = within(getRow("Document 1")).getAllByRole("cell")[labelsIndex];
+    const list = within(cell ?? document.body).getByRole("list", {
+      name: "Labels",
+    });
+
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Thesis", "Work", "+11 more: Work"]);
+    // The narrow column (below 1536 px): one chip and "+1".
+    expect(within(list).getByText("Work")).toHaveClass("truncate");
+    expect(within(list).getByText("Work").parentElement).toHaveClass(
+      "max-2xl:hidden",
+    );
+    expect(cell).toHaveClass("max-md:hidden");
+    const sharedCells = within(getRow("Document 2")).getAllByRole("cell");
+
+    expect(sharedCells[labelsIndex]?.querySelector("ul")).toBeNull();
+  });
+
+  it("cookie labels скрывает колонку в шапке и строках", () => {
+    renderLabelled("all", ["created", "labels"]);
+
+    expect(getHeaderNames()).not.toContain("Labels");
+    expect(screen.queryByRole("list", { name: "Labels" })).toBeNull();
+  });
+
+  it("Archive и Trash тоже показывают колонку Labels", () => {
+    renderLabelled("archived");
+    expect(getHeaderNames()).toContain("Labels");
+    cleanup();
+    renderLabelled("trashed");
+    expect(getHeaderNames()).toContain("Labels");
+  });
+
+  it("панель выбора: «Labels…» с тремя состояниями; каждый выбор — один запрос на все выбранные строки", async () => {
+    renderLabelled();
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Select Document 1" }),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Select Document 3" }),
+    );
+
+    const button = within(getBar()).getByRole("button", { name: "Labels…" });
+
+    act(() => {
+      button.focus();
+    });
+    fireEvent.click(button);
+
+    const group = await screen.findByRole("group", { name: "Labels" });
+
+    expect(
+      within(group)
+        .getAllByRole("checkbox")
+        .map((item) => [item.textContent, item.getAttribute("aria-checked")]),
+    ).toEqual([
+      ["Thesis", "mixed"],
+      ["Work", "true"],
+    ]);
+
+    // «mixed» вешает на обе строки одним запросом.
+    fireEvent.click(within(group).getByRole("checkbox", { name: "Thesis" }));
+    await waitFor(() => {
+      expect(labelDocumentsAddAction).toHaveBeenCalledExactlyOnceWith(
+        THESIS.id,
+        [FIRST_ID, THIRD_ID],
+      );
+    });
+
+    // На всех — снимает со всех одним запросом.
+    fireEvent.click(within(group).getByRole("checkbox", { name: "Work" }));
+    await waitFor(() => {
+      expect(labelDocumentsRemoveAction).toHaveBeenCalledExactlyOnceWith(
+        WORK.id,
+        [FIRST_ID, THIRD_ID],
+      );
+    });
+    expect(
+      within(group).getByRole("checkbox", { name: "Work" }),
+    ).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.keyDown(group, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("group", { name: "Labels" })).toBeNull();
+    });
+    expect(
+      within(getBar()).getByRole("button", { name: "Labels…" }),
+    ).toHaveFocus();
+    await waitFor(() => {
+      expect(router.refresh).toHaveBeenCalledOnce();
+    });
+    // Выбор строк остаётся: следующий «Labels…» начнёт с ответа списка.
+    expect(screen.getByRole("status")).toHaveTextContent("2 selected");
+  });
+
+  it("в Trash у панели выбора нет «Labels…»", () => {
+    renderLabelled("trashed");
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Select Document 1" }),
+    );
+
+    expect(
+      within(getBar()).queryByRole("button", { name: "Labels…" }),
+    ).toBeNull();
+    expect(
+      within(getBar()).getByRole("button", { name: "Restore" }),
+    ).toBeVisible();
+  });
+
+  it.each([
+    ["archived", ["Labels…", "Unarchive", "Move to Trash"]],
+    ["trashed", ["Restore", "Delete forever"]],
+  ] as const)(
+    "«…» своей строки на вкладке %s: «Labels…» первым в архиве, в корзине его нет",
+    async (tab, items) => {
+      renderLabelled(tab);
+
+      const trigger = within(getRow("Document 1")).getByRole("button", {
+        name: "More options for Document 1",
+      });
+
+      act(() => {
+        trigger.focus();
+      });
+      fireEvent.keyDown(trigger, { key: "Enter" });
+      expect(
+        within(await screen.findByRole("menu"))
+          .getAllByRole("menuitem")
+          .map((item) => item.textContent),
+      ).toEqual(items);
+    },
+  );
 });

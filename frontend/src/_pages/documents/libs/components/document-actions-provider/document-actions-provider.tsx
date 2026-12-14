@@ -1,5 +1,5 @@
 "use client";
-import { type SpaceDto } from "@shared/index";
+import { type DocumentLabelDto, type SpaceDto } from "@shared/index";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import {
   createContext,
@@ -258,6 +258,9 @@ type MoveRequest = {
 };
 
 type DocumentActionsContextValue = {
+  // The user's own labels (GET /labels), for "Labels…" of a row and of the
+  // selection bar (ADR-0031).
+  labels: readonly DocumentLabelDto[];
   // A request is out, or the list it changed is being read again.
   isPending: boolean;
   // Resolves to whether the backend took it.
@@ -271,6 +274,8 @@ type DocumentActionsContextValue = {
   ) => void;
 };
 
+const NO_LABELS: readonly DocumentLabelDto[] = [];
+
 const DocumentActionsContext =
   createContext<DocumentActionsContextValue | null>(null);
 
@@ -280,6 +285,7 @@ type Properties = {
   path: string;
   // The user's own spaces with their folders, for "Move to…".
   spaces?: readonly SpaceDto[];
+  labels?: readonly DocumentLabelDto[];
   children: ReactNode;
 };
 
@@ -310,6 +316,7 @@ type Properties = {
 const DocumentActionsProvider: FC<Properties> = ({
   path,
   spaces = [],
+  labels = NO_LABELS,
   children,
 }) => {
   const router = useRouter();
@@ -590,8 +597,8 @@ const DocumentActionsProvider: FC<Properties> = ({
   );
 
   const value = useMemo(
-    () => ({ isPending, runAction, openMove }),
-    [isPending, runAction, openMove],
+    () => ({ labels, isPending, runAction, openMove }),
+    [labels, isPending, runAction, openMove],
   );
 
   return (

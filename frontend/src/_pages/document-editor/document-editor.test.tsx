@@ -1,6 +1,7 @@
 import {
   COLLABORATION_FRAGMENT_NAME,
   decodeCollaborationState,
+  type DocumentLabelDto,
   yXmlFragmentToDocumentContent,
 } from "@shared/index";
 import {
@@ -56,6 +57,10 @@ import {
   documentsTrashAction,
   documentsUnarchiveAction,
 } from "~/packages/documents/documents";
+import {
+  labelDocumentsAddAction,
+  labelDocumentsRemoveAction,
+} from "~/packages/labels/labels";
 import { userSignOutAction } from "~/packages/users/users";
 
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
@@ -136,6 +141,17 @@ vi.mock("~/packages/documents/documents", () => ({
 // in publish-to-web-button.test.tsx; here, that the page reads it on the
 // client and what Move to Trash does to it. Off (the backend's 404) unless a test
 // says otherwise.
+// «Labels…» в меню ⋯ (ADR-0031): запросы — шпионы.
+vi.mock("~/packages/labels/labels", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/packages/labels/labels")>()),
+  labelDocumentsAddAction: vi.fn(() =>
+    Promise.resolve({ status: "success", data: null }),
+  ),
+  labelDocumentsRemoveAction: vi.fn(() =>
+    Promise.resolve({ status: "success", data: null }),
+  ),
+}));
+
 vi.mock("~/packages/document-publications/document-publications", () => ({
   documentPublicationGetAction: vi.fn(() =>
     Promise.resolve({
@@ -3255,6 +3271,7 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
 
     expect(getMoreOptions()).toHaveAttribute("aria-haspopup", "menu");
     expect(getMenuItems(await openMenu())).toEqual([
+      "Labels…",
       "Move to…",
       ...EXPORT_ITEMS,
       "Archive",
@@ -3313,6 +3330,7 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
       within(screen.getByRole("banner")).getByText("Archived"),
     ).toBeVisible();
     expect(getMenuItems(await openMenu())).toEqual([
+      "Labels…",
       "Move to…",
       ...EXPORT_ITEMS,
       "Unarchive",
@@ -3344,6 +3362,7 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
       ).toBeNull();
     });
     expect(getMenuItems(await openMenu())).toEqual([
+      "Labels…",
       "Move to…",
       ...EXPORT_ITEMS,
       "Archive",
@@ -3369,6 +3388,7 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
     expect(router.refresh).not.toHaveBeenCalled();
     expect(getMoreOptions()).not.toHaveAttribute("aria-disabled");
     expect(getMenuItems(await openMenu())).toEqual([
+      "Labels…",
       "Move to…",
       ...EXPORT_ITEMS,
       "Archive",
@@ -3388,6 +3408,7 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
     // Правится как обычно.
     expect(screen.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
     expect(getMenuItems(await openMenu())).toEqual([
+      "Labels…",
       "Move to…",
       ...EXPORT_ITEMS,
       "Unarchive",
@@ -3414,7 +3435,7 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
   });
 
   it.each(["editor", "viewer"] as const)(
-    "участник (%s): меню открывается и содержит только Export; бейдж архива виден",
+    "участник (%s): меню открывается и содержит только Labels… и Export (ADR-0031); бейдж архива виден",
     async (access) => {
       await renderDocument({
         access,
@@ -3426,7 +3447,10 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
         within(screen.getByRole("banner")).getByText("Archived"),
       ).toBeVisible();
       expect(getMoreOptions()).not.toHaveAttribute("aria-disabled");
-      expect(getMenuItems(await openMenu())).toEqual(EXPORT_ITEMS);
+      expect(getMenuItems(await openMenu())).toEqual([
+        "Labels…",
+        ...EXPORT_ITEMS,
+      ]);
     },
   );
 
@@ -3446,6 +3470,8 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
       });
 
     expect(hints).toEqual([
+      // «Labels…» has no hint.
+      null,
       "Underline, highlights, alignment and table layout aren't kept.",
       "Keeps formatting. A document with pictures or files downloads as a .zip.",
       "Opens the print dialog; choose Save as PDF.",
@@ -3869,6 +3895,7 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
       expect(getMoreOptions()).not.toHaveAttribute("aria-disabled");
     });
     expect(getMenuItems(await openMenu())).toEqual([
+      "Labels…",
       ...EXPORT_ITEMS,
       "Archive",
       "Move to Trash",
@@ -4559,5 +4586,199 @@ describe("верхняя полоса на телефоне (mobile-layout/03)",
       expect(screen.queryByRole("dialog")).toBeNull();
     });
     expect(button).toHaveFocus();
+  });
+});
+
+describe("Labels… в меню ⋯ (ADR-0031, document-labels/04)", () => {
+  const WORK = {
+    id: "1a000000-0000-4000-8000-000000000001",
+    name: "Work",
+    color: "red",
+  } as const;
+  const THESIS = {
+    id: "1a000000-0000-4000-8000-000000000002",
+    name: "Thesis",
+    color: "blue",
+  } as const;
+
+  const getMoreOptions = (): HTMLElement =>
+    within(screen.getByRole("banner")).getByRole("button", {
+      name: "More options",
+    });
+
+  it.each(["owner", "editor", "viewer"] as const)(
+    "%s: «Labels…» открывает выбор с метками документа; выбор — один запрос по этому документу; Escape возвращает фокус на More options",
+    async (access) => {
+      stubFetch((url) => {
+        if (url.endsWith("/auth/me")) {
+          return Response.json({ user: USER });
+        }
+
+        if (url.endsWith("/labels")) {
+          return Response.json({
+            items: [
+              { ...THESIS, documentCount: 0 },
+              { ...WORK, documentCount: 1 },
+            ],
+          });
+        }
+
+        return url.includes("/documents?")
+          ? Response.json(getRecentList({ withCurrent: false }))
+          : Response.json({ ...getBackendDocument(), access, labels: [WORK] });
+      });
+      render(await DocumentEditorPage(pageProperties(DOCUMENT_ID)));
+      await screen.findByRole("textbox");
+
+      act(() => {
+        getMoreOptions().focus();
+      });
+      fireEvent.keyDown(getMoreOptions(), { key: "Enter" });
+      fireEvent.click(
+        within(await screen.findByRole("menu")).getByRole("menuitem", {
+          name: "Labels…",
+        }),
+      );
+
+      const group = await screen.findByRole("group", { name: "Labels" });
+
+      expect(
+        within(group)
+          .getAllByRole("checkbox")
+          .map((item) => [item.textContent, item.getAttribute("aria-checked")]),
+      ).toEqual([
+        ["Thesis", "false"],
+        ["Work", "true"],
+      ]);
+
+      fireEvent.click(within(group).getByRole("checkbox", { name: "Thesis" }));
+      await waitFor(() => {
+        expect(labelDocumentsAddAction).toHaveBeenCalledExactlyOnceWith(
+          THESIS.id,
+          [DOCUMENT_ID],
+        );
+      });
+      expect(labelDocumentsRemoveAction).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(group, { key: "Escape" });
+      await waitFor(() => {
+        expect(screen.queryByRole("group", { name: "Labels" })).toBeNull();
+      });
+      expect(getMoreOptions()).toHaveFocus();
+      // The [id] page is read again: the sidebar's counts follow.
+      await waitFor(() => {
+        expect(router.refresh).toHaveBeenCalled();
+      });
+    },
+  );
+
+  const openPicker = async (): Promise<HTMLElement> => {
+    act(() => {
+      getMoreOptions().focus();
+    });
+    fireEvent.keyDown(getMoreOptions(), { key: "Enter" });
+    fireEvent.click(
+      within(await screen.findByRole("menu")).getByRole("menuitem", {
+        name: "Labels…",
+      }),
+    );
+
+    return await screen.findByRole("group", { name: "Labels" });
+  };
+
+  const closePicker = async (group: HTMLElement): Promise<void> => {
+    fireEvent.keyDown(group, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("group", { name: "Labels" })).toBeNull();
+    });
+  };
+
+  const getStates = (group: HTMLElement): (string | null)[][] =>
+    within(group)
+      .getAllByRole("checkbox")
+      .map((item) => [item.textContent, item.getAttribute("aria-checked")]);
+
+  it("reopened after a change, the picker starts from what it left, though the page was not read again", async () => {
+    stubFetch((url) => {
+      if (url.endsWith("/auth/me")) {
+        return Response.json({ user: USER });
+      }
+
+      if (url.endsWith("/labels")) {
+        return Response.json({
+          items: [
+            { ...THESIS, documentCount: 0 },
+            { ...WORK, documentCount: 1 },
+          ],
+        });
+      }
+
+      return url.includes("/documents?")
+        ? Response.json(getRecentList({ withCurrent: false }))
+        : Response.json({ ...getBackendDocument(), labels: [WORK] });
+    });
+    render(await DocumentEditorPage(pageProperties(DOCUMENT_ID)));
+    await screen.findByRole("textbox");
+
+    const group = await openPicker();
+
+    fireEvent.click(within(group).getByRole("checkbox", { name: "Thesis" }));
+    fireEvent.click(within(group).getByRole("checkbox", { name: "Work" }));
+    await waitFor(() => {
+      expect(labelDocumentsRemoveAction).toHaveBeenCalledOnce();
+    });
+    await closePicker(group);
+    await waitFor(() => {
+      expect(router.refresh).toHaveBeenCalled();
+    });
+
+    // The mocked refresh reads nothing: only the picker's own result.
+    expect(getStates(await openPicker())).toEqual([
+      ["Thesis", "true"],
+      ["Work", "false"],
+    ]);
+  });
+
+  it("the page read again (the sidebar's dialog renamed one label and deleted another) is the picker's new start", async () => {
+    let items: (DocumentLabelDto & { documentCount: number })[] = [
+      { ...THESIS, documentCount: 0 },
+      { ...WORK, documentCount: 1 },
+    ];
+    let documentLabels: DocumentLabelDto[] = [WORK];
+
+    stubFetch((url) => {
+      if (url.endsWith("/auth/me")) {
+        return Response.json({ user: USER });
+      }
+
+      if (url.endsWith("/labels")) {
+        return Response.json({ items });
+      }
+
+      return url.includes("/documents?")
+        ? Response.json(getRecentList({ withCurrent: false }))
+        : Response.json({ ...getBackendDocument(), labels: documentLabels });
+    });
+
+    const { rerender } = render(
+      await DocumentEditorPage(pageProperties(DOCUMENT_ID)),
+    );
+
+    await screen.findByRole("textbox");
+    expect(getStates(await openPicker())).toEqual([
+      ["Thesis", "false"],
+      ["Work", "true"],
+    ]);
+    await closePicker(screen.getByRole("group", { name: "Labels" }));
+
+    const renamed = { ...WORK, name: "Job" } as const;
+
+    items = [{ ...renamed, documentCount: 1 }];
+    documentLabels = [renamed];
+    rerender(await DocumentEditorPage(pageProperties(DOCUMENT_ID)));
+
+    await waitFor(async () => {
+      expect(getStates(await openPicker())).toEqual([["Job", "true"]]);
+    });
   });
 });

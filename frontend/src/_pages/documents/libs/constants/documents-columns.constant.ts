@@ -11,11 +11,15 @@ import { type IconName } from "~/libs/components/components";
 // its name: a cookie written before it names neither `access` nor anything
 // else new, so it reads as it did and "Access" shows. `space` (ADR-0020,
 // ticket spaces/04) is new too, after `access`: an old cookie names it not,
-// so it reads as before and "Space" shows.
+// so it reads as before and "Space" shows. `labels` (ADR-0031, ticket
+// document-labels/04) is new, after `space`, and shown by the same rule:
+// a cookie names what is hidden, so every user sees "Labels" until they
+// hide it.
 const DOCUMENTS_COLUMNS = [
   "owner",
   "access",
   "space",
+  "labels",
   "versions",
   "created",
   "edited",
@@ -34,6 +38,7 @@ type TabColumn = { column: DocumentsColumn; label: string };
 const OWNER = { column: "owner", label: "Owner" } as const;
 const ACCESS = { column: "access", label: "Access" } as const;
 const SPACE = { column: "space", label: "Space" } as const;
+const LABELS = { column: "labels", label: "Labels" } as const;
 const VERSIONS = { column: "versions", label: "Versions" } as const;
 const CREATED = { column: "created", label: "Created" } as const;
 const LAST_EDITED = { column: "edited", label: "Last edited" } as const;
@@ -50,6 +55,7 @@ const DOCUMENTS_COLUMN_ICONS = {
   owner: "user",
   access: "key",
   space: "layers",
+  labels: "tag",
   versions: "hash",
   created: "calendar",
   edited: "clock",
@@ -60,18 +66,22 @@ const DOCUMENTS_COLUMN_ICONS = {
 // document a row is: "You", or the owner's name; ADR-0013, decision 4,
 // ADR-0015, decision 5) and "Access" (the user's role in it: Owner, Can
 // edit, Can view) only on "All documents": the archive and Trash hold only
-// the user's own documents. One choice covers every tab.
+// the user's own documents. "Labels" (the user's own labels on each
+// document, ADR-0031) on every tab: the owner sees the chips of their
+// archive and Trash too. One choice covers every tab.
 const DOCUMENTS_TAB_COLUMNS = {
   [DocumentListScope.ALL]: [
     OWNER,
     ACCESS,
     SPACE,
+    LABELS,
     VERSIONS,
     CREATED,
     LAST_EDITED,
   ],
-  [DocumentListScope.ARCHIVED]: [VERSIONS, CREATED, LAST_EDITED],
+  [DocumentListScope.ARCHIVED]: [LABELS, VERSIONS, CREATED, LAST_EDITED],
   [DocumentListScope.TRASHED]: [
+    LABELS,
     VERSIONS,
     CREATED,
     { column: "edited", label: "Deleted" },

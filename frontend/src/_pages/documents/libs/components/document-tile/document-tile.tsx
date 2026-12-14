@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { type FC, type ReactNode } from "react";
+import { hasDocumentRowMenu } from "../../helpers/helpers";
 import { type DocumentListItem, type DocumentsTab } from "../../types/types";
 import { DocumentRowMenu } from "../document-row-menu/document-row-menu";
+import { LabelChips } from "../label-chips/label-chips";
 import { SearchSnippet } from "../search-snippet/search-snippet";
 import { SharedBadge } from "../shared-badge/shared-badge";
 import { SharedByLabel } from "../shared-by-label/shared-by-label";
@@ -59,14 +61,20 @@ type Properties = {
 // `mt-auto` takes the tile's spare height instead, so the tiles of a row
 // stay one height.
 //
-// The tile of the user's own document has its "…" menu, the tab's archive
-// and Trash actions, in its top right corner. The button is the link's
-// sibling, not inside it (no control inside an <a>), and sits above the
-// link's ::after so a click reaches it. It shows on hover, on keyboard
-// focus, while its menu is open and always on a device that cannot hover;
-// the title row leaves it 18px, so the button never covers the title. A
-// document shared with the user has no menu (ADR-0013, decision 5): a
-// member neither archives nor trashes it.
+// The tile has its "…" menu in its top right corner: on the user's own
+// document "Labels…" and the tab's archive and Trash actions; on a document
+// shared with the user only "Labels…" (ADR-0031, the amendment to ADR-0013,
+// decision 5: a member neither archives nor trashes it, but labels it). In
+// Trash the menu has no "Labels…". The button is the link's sibling, not
+// inside it (no control inside an <a>), and sits above the link's ::after
+// so a click reaches it. It shows on hover, on keyboard focus, while its
+// menu is open and always on a device that cannot hover; the title row
+// leaves it 18px, so the button never covers the title.
+//
+// Under the excerpt, the user's own labels on the document as chips
+// (LabelChips, ADR-0031): up to three and "+N", on every tab, Trash and the
+// archive too. They are text under the link's ::after, so a click on them
+// opens the document; the row exists only when there are labels.
 //
 // Contrast on the white tile, WCAG 2 in sRGB (an achromatic OKLCH
 // lightness L has luminance L^3): the title (--foreground) 19.8:1, the
@@ -74,7 +82,7 @@ type Properties = {
 // Trash lines (--muted-foreground) 4.7:1; the document icon is
 // --foreground-400, which is for icons only.
 const DocumentTile: FC<Properties> = ({ tab, document, owner }) => {
-  const isOwn = document.sharing === null;
+  const hasMenu = hasDocumentRowMenu(tab, document);
 
   const renderFooter = (): ReactNode => {
     if (document.trash !== null) {
@@ -115,7 +123,7 @@ const DocumentTile: FC<Properties> = ({ tab, document, owner }) => {
       className="group/tile relative flex min-h-[140px] flex-col gap-2.5 rounded-[10px] border bg-background px-3.5 pt-3.5 pb-3 before:absolute before:inset-x-0 before:top-full before:h-px hover:border-foreground-300 hover:shadow-[0_4px_14px_var(--shadow-color)] has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50 motion-safe:transition-[border-color,box-shadow,translate] motion-safe:duration-150 motion-safe:hover:-translate-y-px forced-colors:has-[a:focus-visible]:outline-2 forced-colors:has-[a:focus-visible]:outline-offset-2"
     >
       <div
-        className={cn("flex h-5 items-center gap-1.5", isOwn && "pr-[18px]")}
+        className={cn("flex h-5 items-center gap-1.5", hasMenu && "pr-[18px]")}
       >
         <Icon
           name="file"
@@ -139,9 +147,10 @@ const DocumentTile: FC<Properties> = ({ tab, document, owner }) => {
       ) : (
         <SearchSnippet snippet={document.snippet} className="min-h-[37.5px]" />
       )}
+      <LabelChips labels={document.labels} />
       <UnsentChangesBadge documentId={document.id} className="self-start" />
       {renderFooter()}
-      {isOwn && (
+      {hasMenu && (
         <DocumentRowMenu
           tab={tab}
           document={document}

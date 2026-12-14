@@ -409,3 +409,20 @@ changes. The popover stands under "More options" below 768 px (a
 counters (`data-presence-count="phone"` with everyone but you, `"desktop"`
 with the old "+N"), each with its own screen-reader caption. "View only" and
 Share are icons whose names stay; the buttons of the bar are 40×40.
+
+**Labels… in "More options"** (ADR-0031; ticket document-labels/04;
+`labels.md`). `DocumentOptionsMenu` takes `labels` (`DocumentOptionsLabels`:
+the user's set, the document's own labels from `GET /documents/:id`, and
+whether to refresh on close) and draws "Labels…" with a tag icon for every
+reader, a viewer too: after the phone-only items, before "Move to…", then a
+separator. The item sets a pending action like the others; the shared
+`LabelPicker` opens in `onCloseAutoFocus`, anchored to "More options", and
+focus comes back to that button when it closes. The stored document's page
+refreshes on close; the draft page does not (a refresh would drop the
+draft's state) and keeps the picker's result in the menu through
+`onSettled`. The menu's copy of the labels follows the page's props
+(state set during render when they change), so after the sidebar's Labels
+dialog renames, recolours, deletes or adds a label and the page is read
+again, the picker starts from the new set. The offline bar draws no menu, so no "Labels…" either; the
+editor's bar draws no chips. Tests: `document-editor.test.tsx` ("Labels… в
+меню ⋯", owner, editor and viewer) and `editor-top-bar.test.tsx`.

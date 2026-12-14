@@ -409,3 +409,91 @@ test("Show more adds the next tiles, keeps the scroll and moves focus", async ({
 
   await context.close();
 });
+
+// Ticket document-labels/04: a tile with label chips, and the label picker
+// opened from the tile's "…" as a bottom sheet. A user of its own with one
+// document that carries five labels (three chips and "+2"); nothing scrolls
+// sideways, and the picker's items are 40 px touch targets.
+test("label chips on a tile and the label picker as a bottom sheet", async ({
+  browser,
+}) => {
+  const labelled = await signUp("Ada Labels");
+  const title = "Labelled phone note";
+  const id = await createDocument(labelled, title);
+  const colors = ["red", "orange", "green", "blue", "purple"] as const;
+
+  for (const [index, name] of [
+    "Errands",
+    "Garden",
+    "Holidays",
+    "Kitchen",
+    "Reading",
+  ].entries()) {
+    const response = await api("POST", "/labels", labelled.token, {
+      name,
+      color: colors[index],
+    });
+
+    expect(response.status).toBe(201);
+
+    const label = (await response.json()) as { id: string };
+    const added = await api(
+      "POST",
+      `/labels/${label.id}/documents`,
+      labelled.token,
+      { ids: [id] },
+    );
+
+    expect(added.status).toBe(204);
+  }
+
+  const { context, page } = await openContext(browser, labelled);
+  const tile = getMain(page)
+    .locator("[data-slot=document-tile]")
+    .filter({ hasText: title });
+  const chips = tile.getByRole("list", { name: "Labels" });
+
+  await page.goto("/");
+  await expect(chips.getByRole("listitem")).toHaveCount(4);
+  await expect(chips.getByRole("listitem").last()).toContainText("+2");
+  await expectInViewport(page, [chips]);
+  await expectNoSideScroll(page, "tile with label chips");
+  await shot(page, "documents-label-chips");
+
+  await tile.getByRole("button", { name: `More options for ${title}` }).tap();
+  await page.getByRole("menuitem", { name: "Labels…" }).tap();
+
+  const sheet = page.getByRole("dialog", { name: "Labels" });
+  const items = sheet.getByRole("checkbox");
+
+  await expect(items).toHaveCount(5);
+  // Measured once the sheet has slid in: mid-animation it is still lower.
+  await expect
+    .poll(
+      async () => await sheet.evaluate((node) => node.getAnimations().length),
+    )
+    .toBe(0);
+  await expect(items.first()).toBeFocused();
+  await expect(items.first()).toHaveAttribute("aria-checked", "true");
+  await expectInViewport(page, await items.all(), { minTouchSize: true });
+
+  // The sheet stands at the bottom and spans the window's width.
+  const box = await sheet.boundingBox();
+  const size = page.viewportSize();
+
+  expect(box).not.toBeNull();
+  expect(size).not.toBeNull();
+
+  if (box !== null && size !== null) {
+    expect(Math.round(box.y + box.height)).toBe(size.height);
+    expect(Math.round(box.width)).toBe(size.width);
+  }
+
+  await expectNoSideScroll(page, "label picker sheet");
+  await shot(page, "documents-label-picker");
+
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+
+  await context.close();
+});
