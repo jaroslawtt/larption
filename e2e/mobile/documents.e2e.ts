@@ -498,6 +498,80 @@ test("label chips on a tile and the label picker as a bottom sheet", async ({
   await context.close();
 });
 
+// Ticket document-labels/06 (a risk of the epic's spec): 100 labels in the
+// drawer. The sidebar's middle part scrolls inside itself, the footer stays in
+// the window, the last label is reachable as a 40 px touch target, and
+// nothing scrolls sideways.
+test("the drawer with 100 labels scrolls inside itself and keeps its footer in the window", async ({
+  browser,
+}) => {
+  const crowded = await signUp("Ada Many Labels");
+
+  for (let index = 1; index <= 100; index += 1) {
+    const response = await api("POST", "/labels", crowded.token, {
+      name: `Crowded label ${String(index).padStart(3, "0")}`,
+      color: "blue",
+    });
+
+    expect(response.status).toBe(201);
+  }
+
+  const { context, page } = await openContext(browser, crowded);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open navigation" }).tap();
+
+  const drawer = page.getByRole("dialog", { name: "Navigation" });
+
+  await expect(drawer).toBeVisible();
+  await drawer.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished)),
+  );
+
+  const labels = drawer.getByRole("navigation", { name: "Labels" });
+  const links = labels.getByRole("link");
+
+  await expect(links).toHaveCount(100);
+
+  const metrics = await labels.evaluate((node) => {
+    let scroller: HTMLElement | null = node.parentElement;
+
+    while (
+      scroller !== null &&
+      getComputedStyle(scroller).overflowY !== "auto"
+    ) {
+      scroller = scroller.parentElement;
+    }
+
+    const aside = node.closest("aside");
+    const footer = aside?.lastElementChild?.getBoundingClientRect();
+
+    return {
+      scrolls:
+        scroller === null
+          ? false
+          : scroller.scrollHeight > scroller.clientHeight,
+      footerBottom: footer === undefined ? null : footer.bottom,
+      windowHeight: window.innerHeight,
+    };
+  });
+
+  expect(metrics.scrolls).toBe(true);
+  expect(metrics.footerBottom).not.toBeNull();
+  expect(metrics.footerBottom ?? Infinity).toBeLessThanOrEqual(
+    metrics.windowHeight,
+  );
+
+  const last = links.last();
+
+  await last.scrollIntoViewIfNeeded();
+  await expectInViewport(page, [last], { minTouchSize: true });
+  await expectNoSideScroll(page, "drawer with 100 labels");
+  await shot(page, "drawer-100-labels");
+
+  await context.close();
+});
+
 // Ticket document-labels/05: the Filter panel with its Label section. A user
 // of its own with twelve labels, so "Find a label" is there, two of them
 // picked and matched "All". The panel stays inside the window (it scrolls
