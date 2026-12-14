@@ -1,6 +1,11 @@
 "use client";
 
-import { DocumentValidationRule } from "@shared/index";
+import {
+  DocumentLabelMatch,
+  DocumentValidationRule,
+  type LabelDto,
+  LabelRule,
+} from "@shared/index";
 import {
   type FC,
   type KeyboardEvent,
@@ -23,11 +28,15 @@ import {
 import { Icon } from "~/libs/components/components";
 import {
   Button,
+  Checkbox,
   Popover,
   PopoverContent,
   PopoverTrigger,
+  RadioGroup,
+  RadioGroupItem,
 } from "~/libs/components/ui/ui";
 import { cn } from "~/libs/helpers/helpers";
+import { LABEL_COLOR_STYLES } from "~/packages/labels/labels";
 
 type Properties = {
   // The header's tool button classes, shared with its other buttons.
@@ -36,6 +45,7 @@ type Properties = {
 
 type PanelProperties = {
   query: DocumentsQuery;
+  labels: readonly LabelDto[];
   onApply: (filters: DocumentsFilters) => void;
   onType: (filters: DocumentsFilters) => void;
   // Puts a text still waiting for the pause into the URL at once.
@@ -102,6 +112,174 @@ const isFilterShortcut = (event: globalThis.KeyboardEvent): boolean => {
   );
 };
 
+// From this many labels on, a field over the Label list narrows it.
+const LABEL_FIND_FROM = 10;
+
+// "Match: Any / All": `any` is the default and leaves `labelMatch` out.
+const LABEL_MATCH_OPTIONS = [
+  { value: DocumentLabelMatch.ANY, text: "Any" },
+  { value: DocumentLabelMatch.ALL, text: "All" },
+] as const;
+
+// The label filter as the URL ends up holding it: the ids in their order and
+// the match, `all` only beside two ids or more (as withFilters writes it), so
+// the key of a change the panel sent equals the key of the URL it brings.
+const getLabelsKey = ({
+  labels = [],
+  labelMatch,
+}: {
+  labels?: readonly string[] | undefined;
+  labelMatch?: DocumentsQuery["labelMatch"];
+}): string => {
+  const match =
+    labels.length > 1 && labelMatch === DocumentLabelMatch.ALL
+      ? DocumentLabelMatch.ALL
+      : DocumentLabelMatch.ANY;
+
+  return `${labels.join(",")}|${match}`;
+};
+
+type LabelFilterProperties = {
+  labels: readonly LabelDto[];
+  selected: readonly string[];
+  labelMatch: DocumentsQuery["labelMatch"];
+  onChange: (
+    selected: readonly string[],
+    labelMatch: DocumentsQuery["labelMatch"],
+  ) => void;
+};
+
+// The panel's Label section (ADR-0031; ticket document-labels/05): a box per
+// label of the user's set, its colour dot and name, in a list that scrolls
+// inside the panel; "Find a label" over it from ten labels on (it narrows
+// the list, not the URL); "Match: Any / All" from two picked labels on. At
+// FILTER_LABELS_MAX picked labels the other boxes are disabled: the URL
+// takes no more.
+const DocumentsLabelFilter: FC<LabelFilterProperties> = ({
+  labels,
+  selected,
+  labelMatch,
+  onChange,
+}) => {
+  const id = useId();
+  const [find, setFind] = useState("");
+  const headingId = `${id}-heading`;
+  const listId = `${id}-list`;
+  const matchId = `${id}-match`;
+  const needle = find.trim().toLocaleLowerCase();
+  const shown =
+    labels.length >= LABEL_FIND_FROM && needle !== ""
+      ? labels.filter(({ name }) => name.toLocaleLowerCase().includes(needle))
+      : labels;
+  const isFull = selected.length >= LabelRule.FILTER_LABELS_MAX;
+
+  return (
+    <div className="border-t border-border p-1.5">
+      <div
+        id={headingId}
+        className="px-2 pt-1 pb-1.5 text-[11.5px] font-medium text-muted-foreground"
+      >
+        Label
+      </div>
+      {labels.length >= LABEL_FIND_FROM && (
+        <div className="px-1 pb-1.5">
+          <input
+            type="search"
+            aria-label="Find a label"
+            aria-controls={listId}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Find a label…"
+            value={find}
+            onChange={(event) => {
+              setFind(event.target.value);
+            }}
+            className="h-8 w-full rounded-md border border-border bg-transparent px-2.5 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-10"
+          />
+        </div>
+      )}
+      <div
+        id={listId}
+        role="group"
+        aria-labelledby={headingId}
+        className="max-h-56 overflow-y-auto overscroll-contain"
+      >
+        {shown.map((label) => {
+          const isChecked = selected.includes(label.id);
+
+          return (
+            <label
+              key={label.id}
+              className="flex h-8 cursor-default items-center gap-2.5 rounded-md px-2 text-[13px] text-foreground-700 select-none hover:bg-accent hover:text-accent-foreground has-disabled:opacity-60 has-disabled:hover:bg-transparent max-md:h-10"
+            >
+              <Checkbox
+                checked={isChecked}
+                disabled={!isChecked && isFull}
+                onCheckedChange={(checked) => {
+                  onChange(
+                    checked === true
+                      ? [...selected, label.id]
+                      : selected.filter((labelId) => labelId !== label.id),
+                    labelMatch,
+                  );
+                }}
+              />
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "size-2 shrink-0 rounded-full",
+                  LABEL_COLOR_STYLES[label.color].dot,
+                )}
+              />
+              <span className="min-w-0 truncate">{label.name}</span>
+            </label>
+          );
+        })}
+        {shown.length === 0 && (
+          <p className="px-2 py-1.5 text-[13px] text-muted-foreground">
+            No labels match
+          </p>
+        )}
+      </div>
+      {selected.length > 1 && (
+        <div className="flex flex-wrap items-center gap-x-3 px-2 pt-1.5 pb-0.5">
+          <span id={matchId} className="text-[12.5px] text-muted-foreground">
+            Match:
+          </span>
+          <RadioGroup
+            aria-labelledby={matchId}
+            value={labelMatch ?? DocumentLabelMatch.ANY}
+            onValueChange={(value) => {
+              onChange(
+                selected,
+                value === DocumentLabelMatch.ALL
+                  ? DocumentLabelMatch.ALL
+                  : undefined,
+              );
+            }}
+            className="flex w-auto gap-1"
+          >
+            {LABEL_MATCH_OPTIONS.map(({ value, text }) => (
+              <label
+                key={value}
+                className="flex h-8 cursor-default items-center gap-2 rounded-md px-2 text-[13px] text-foreground-700 select-none hover:bg-accent max-md:h-10"
+              >
+                {/* The primitive's `data-checked:` classes never match
+                    (Radix sets `data-state`): the checked fill is here. */}
+                <RadioGroupItem
+                  value={value}
+                  className="border-muted-foreground data-[state=checked]:border-primary data-[state=checked]:bg-primary"
+                />
+                {text}
+              </label>
+            ))}
+          </RadioGroup>
+        </div>
+      )}
+    </div>
+  );
+};
+
 const getOptionIndex = (edited: DocumentsFilters["edited"]): number => {
   return Math.max(
     0,
@@ -128,6 +306,7 @@ const getOptionIndex = (edited: DocumentsFilters["edited"]): number => {
 // (`aria-selected`, the filled radio) is the one applied.
 const DocumentsFilterPanel: FC<PanelProperties> = ({
   query,
+  labels,
   onApply,
   onType,
   onFlush,
@@ -138,12 +317,39 @@ const DocumentsFilterPanel: FC<PanelProperties> = ({
   const [filters, setFilters] = useState(() => toDocumentsFilters(query));
   const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
   const [shownEdited, setShownEdited] = useState(query.edited);
+  const labelsKey = getLabelsKey(query);
+  const [shownLabelsKey, setShownLabelsKey] = useState(labelsKey);
+  // The label keys this panel sent that the URL has not shown yet.
+  const [sentLabelsKeys, setSentLabelsKeys] = useState<readonly string[]>([]);
 
   // Another period in the URL replaces the panel's; adjusting state while
   // rendering keeps the field, and its focus, mounted.
   if (query.edited !== shownEdited) {
     setShownEdited(query.edited);
-    setFilters({ ...filters, edited: query.edited });
+    setFilters((current) => ({ ...current, edited: query.edited }));
+  }
+
+  // The labels likewise, but the URL also passes through the panel's own
+  // earlier picks while it catches up with quick clicks: a key the panel
+  // sent leaves its boxes alone (and drops the keys sent before it), any
+  // other key (a chip's ×, Back) replaces them.
+  if (labelsKey !== shownLabelsKey) {
+    const sentIndex = sentLabelsKeys.lastIndexOf(labelsKey);
+
+    setShownLabelsKey(labelsKey);
+    setSentLabelsKeys(
+      sentIndex === -1 ? [] : sentLabelsKeys.slice(sentIndex + 1),
+    );
+
+    if (sentIndex === -1) {
+      const { labels: queryLabels, labelMatch } = toDocumentsFilters(query);
+
+      setFilters((current) => ({
+        ...current,
+        labels: queryLabels,
+        labelMatch,
+      }));
+    }
   }
 
   const listboxId = `${id}-edited`;
@@ -153,7 +359,24 @@ const DocumentsFilterPanel: FC<PanelProperties> = ({
   const isFiltered =
     filters.edited !== undefined ||
     filters.title !== "" ||
+    filters.labels.length > 0 ||
     query.q !== undefined;
+
+  const changeLabels = (
+    selected: readonly string[],
+    labelMatch: DocumentsQuery["labelMatch"],
+  ): void => {
+    // Below two labels the switch is gone, and so is its choice.
+    const next = {
+      ...filters,
+      labels: selected,
+      labelMatch: selected.length > 1 ? labelMatch : undefined,
+    };
+
+    setFilters(next);
+    setSentLabelsKeys([...sentLabelsKeys, getLabelsKey(next)]);
+    onApply(next);
+  };
   const optionCount = DOCUMENTS_EDITED_OPTIONS.length;
 
   const selectPeriod = (index: number): void => {
@@ -294,6 +517,14 @@ const DocumentsFilterPanel: FC<PanelProperties> = ({
           })}
         </div>
       </div>
+      {labels.length > 0 && (
+        <DocumentsLabelFilter
+          labels={labels}
+          selected={filters.labels}
+          labelMatch={filters.labelMatch}
+          onChange={changeLabels}
+        />
+      )}
       <div className="flex items-center justify-between gap-2 border-t border-border py-1.5 pr-1.5 pl-3">
         <span
           aria-hidden="true"
@@ -307,7 +538,12 @@ const DocumentsFilterPanel: FC<PanelProperties> = ({
           disabled={!isFiltered}
           className="h-7 px-2 text-[12.5px] font-normal"
           onClick={() => {
-            setFilters({ edited: undefined, title: "" });
+            setFilters({
+              edited: undefined,
+              title: "",
+              labels: [],
+              labelMatch: undefined,
+            });
             setHighlightedIndex(null);
             onClear();
             // The button turns disabled under the pointer: focus goes
@@ -323,14 +559,22 @@ const DocumentsFilterPanel: FC<PanelProperties> = ({
 };
 
 // The header's Filter button and its panel (ADR-0012, decisions 5 and 8):
-// the title field and "Edited" (no owner filter: ADR-0013, decision 6), as
-// a command panel. F opens it too, outside fields and open layers. The URL
-// writing lives in DocumentsFilterProvider, shared with the chips.
+// the title field, "Edited" (no owner filter: ADR-0013, decision 6) and,
+// when the user has labels, "Label" (ADR-0031), as a command panel. F opens
+// it too, outside fields and open layers. The URL writing lives in
+// DocumentsFilterProvider, shared with the chips. "Filter · N" counts the
+// labels as one filter, whatever their number and match.
 const DocumentsFilter: FC<Properties> = ({ className }) => {
-  const { query, applyFilters, typeFilters, flushFilters, clearFilters } =
-    useDocumentsFilter();
+  const {
+    query,
+    labels,
+    applyFilters,
+    typeFilters,
+    flushFilters,
+    clearFilters,
+  } = useDocumentsFilter();
   const [isOpen, setIsOpen] = useState(false);
-  const activeCount = [query.edited, query.title].filter(
+  const activeCount = [query.edited, query.title, query.labels].filter(
     (value) => value !== undefined,
   ).length;
 
@@ -388,10 +632,13 @@ const DocumentsFilter: FC<Properties> = ({ className }) => {
       <PopoverContent
         align="end"
         aria-label="Filter documents"
-        className="w-72 gap-0 rounded-xl p-0 text-[13px] shadow-lg"
+        // A short window (a phone held sideways) scrolls the panel inside
+        // itself rather than cutting off its Clear.
+        className="max-h-(--radix-popover-content-available-height) w-72 gap-0 overflow-y-auto overscroll-contain rounded-xl p-0 text-[13px] shadow-lg"
       >
         <DocumentsFilterPanel
           query={query}
+          labels={labels}
           onApply={applyFilters}
           onType={typeFilters}
           onFlush={flushFilters}

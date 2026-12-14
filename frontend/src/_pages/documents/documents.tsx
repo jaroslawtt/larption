@@ -334,6 +334,7 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
                 unfilteredCount={list.unfilteredTotal}
                 place={place}
                 userId={userId}
+                labels={labelsRead.labels}
               />
               {renderDocuments()}
             </LocalChangesProvider>
