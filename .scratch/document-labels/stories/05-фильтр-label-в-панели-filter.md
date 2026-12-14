@@ -117,10 +117,10 @@ Code: `frontend/src/_pages/documents/libs/components/documents-filter/documents-
 - Why here: two clicks in a row send two `router.replace` calls; the URL of the first can arrive after the second click. Copying every URL change into the boxes would untick the second box for a moment. Copying none would leave the boxes stale after Back, which review of ticket 04 called out for state copied from props. The period already used the same render-time adjustment; it now uses a functional update, so both adjustments can run in one render.
 - Without it: I checked this. With the whole block disabled, 3 tests failed, among them "метки из адреса, сменившиеся не по панели (× чипа, Back), заменяют отмеченные". With `sentIndex` forced to `-1`, "быстрые щелчки: адрес, догоняющий первый, не снимает второй флажок" failed (exit 1).
 - Requirement: [Decided in advance](../issues/05-фильтр-label-в-панели-filter.md#решено-заранее-из-спеки-не-пересматривается)
-- Risks and test gaps: if Next skips an intermediate URL and later Back lands exactly on a key the panel sent and has not seen yet, the boxes keep their state; they then match that key, so nothing is wrong on screen.
+- Risks and test gaps: if Next skips an intermediate URL and later Back lands exactly on a key the panel sent and has not seen yet, the boxes keep their state; they then match that key, so nothing is wrong on screen. A key `?labelMatch=all` without labels reads as no label filter (`getLabelsKey` takes the match only beside ids), so such a URL does not reset a box still on its way; the test "labelMatch=all без labels — не фильтр меток…" fails without that guard.
 
-## 6. Below two labels the switch is gone, and so is its choice
-Code: `frontend/src/_pages/documents/libs/components/documents-filter/documents-filter.tsx:365-379` · key lines: 373, 377, 378
+## 6. Below two labels the switch is gone; a change back to the URL's labels forgets the keys sent before
+Code: `frontend/src/_pages/documents/libs/components/documents-filter/documents-filter.tsx:365-386` · key lines: 373, 376, 382, 383
 ```tsx
   const changeLabels = (
     selected: readonly string[],
@@ -133,19 +133,69 @@ Code: `frontend/src/_pages/documents/libs/components/documents-filter/documents-
       labelMatch: selected.length > 1 ? labelMatch : undefined,
     };
 
+    const sentKey = getLabelsKey(next);
+
     setFilters(next);
-    setSentLabelsKeys([...sentLabelsKeys, getLabelsKey(next)]);
+    // Back at the labels on screen, the URL's key will not change: the keys
+    // sent before will not come, and one of them coming later (Back) is not
+    // this panel's.
+    setSentLabelsKeys(
+      sentKey === labelsKey ? [] : [...sentLabelsKeys, sentKey],
+    );
     onApply(next);
   };
 ```
-- What it does: a change of the boxes or of the switch writes the URL at once and records the key it sent. When only one label is left the match is dropped, so the URL does not keep a `labelMatch=all` the user can no longer see, and a second label starts from "Any" again.
-- Why here: the panel is the only place that knows the switch is hidden; the URL writer keeps a match it did not change (step 2).
-- Without it: I checked this. With `labelMatch` passed through unchanged, "при одной оставшейся метке labelMatch уходит из адреса" failed (exit 1).
+- What it does: a change of the boxes or of the switch writes the URL at once and records the key it sent. When only one label is left the match is dropped, so the URL does not keep a `labelMatch=all` the user can no longer see. When the change brings the labels back to what the URL shows, the URL's key will not change, so the keys sent before it are forgotten instead of kept.
+- Why here: review found that a key the panel sent but the URL never showed stayed in the list. Unchecking Work and checking it again before the URL caught up left the key "no labels" there; a later Back to `/` was then taken as the panel's own URL, Work stayed checked, and the next period change wrote `/?edited=today&labels=<Work>`.
+- Without it: I checked this. With `labelMatch` passed through unchanged, "при одной оставшейся метке labelMatch уходит из адреса" failed (exit 1). With the list always appended to, "метка снята и снова поставлена до адреса: Back к адресу без неё снимает флажок, период её не возвращает" failed (exit 1); that test also failed on the code before the fix.
 - Requirement: [Decided in advance](../issues/05-фильтр-label-в-панели-filter.md#решено-заранее-из-спеки-не-пересматривается)
 - Risks and test gaps: none known.
 
-## 7. "Filter · N" counts the labels as one filter
-Code: `frontend/src/_pages/documents/libs/components/documents-filter/documents-filter.tsx:577-579` · key lines: 577
+## 7. The URL writer tells all its own URLs from another navigation
+Code: `frontend/src/_pages/documents/libs/components/documents-filter-provider/documents-filter-provider.tsx:192-224` · key lines: 196, 198, 208, 220
+```tsx
+  useEffect(() => {
+    shownPathReference.current = currentPath;
+
+    const requested = requestedReference.current;
+    const index = requested?.paths.lastIndexOf(currentPath) ?? -1;
+
+    if (requested === null || index === -1) {
+      cancelPending();
+      requestedReference.current = null;
+
+      return;
+    }
+
+    // The URLs asked for before this one will not come any more.
+    requestedReference.current = {
+      ...requested,
+      paths: requested.paths.slice(index),
+    };
+  }, [cancelPending, currentPath]);
+
+  const navigate = (nextQuery: DocumentsQuery): void => {
+    const path = getPath(nextQuery);
+    const paths = requestedReference.current?.paths ?? [];
+
+    // Back at the URL on screen, the screen will not move: the URLs asked
+    // for before it will not come, and one of them coming later (Back) is
+    // not this provider's.
+    requestedReference.current = {
+      paths: path === shownPathReference.current ? [path] : [...paths, path],
+      query: nextQuery,
+    };
+    router.replace(path, { scroll: false });
+  };
+```
+- What it does: the provider keeps every URL it asked for that the screen has not moved past, not only the last. A URL in that list is its own and keeps a title text waiting for the 300 ms pause; any other URL (Back, a link) drops that text, as before. Asking for the URL already on screen empties the list, for the same reason as step 6.
+- Why here: review found that two quick label clicks followed by typing lost the text: the URL of the first click arrived, did not equal the last URL asked for, and was taken as Back.
+- Without it: I checked this. Comparing with the last URL only, "текст, ждущий паузы, переживает адрес первого из двух быстрых щелчков" failed (exit 1); it also failed on the code before the fix. Without the reset to `[path]`, "метка снята и снова поставлена до адреса: Back к адресу без неё отменяет текст, ждущий паузы" failed (exit 1).
+- Requirement: [Decided in advance](../issues/05-фильтр-label-в-панели-filter.md#решено-заранее-из-спеки-не-пересматривается)
+- Risks and test gaps: none known.
+
+## 8. "Filter · N" counts the labels as one filter
+Code: `frontend/src/_pages/documents/libs/components/documents-filter/documents-filter.tsx:584-586` · key lines: 584
 ```tsx
   const activeCount = [query.edited, query.title, query.labels].filter(
     (value) => value !== undefined,
@@ -157,8 +207,8 @@ Code: `frontend/src/_pages/documents/libs/components/documents-filter/documents-
 - Requirement: [Decided in advance](../issues/05-фильтр-label-в-панели-filter.md#решено-заранее-из-спеки-не-пересматривается)
 - Risks and test gaps: none known.
 
-## 8. The panel stays inside a short window
-Code: `frontend/src/_pages/documents/libs/components/documents-filter/documents-filter.tsx:632-640` · key lines: 636, 640
+## 9. The panel stays inside a short window
+Code: `frontend/src/_pages/documents/libs/components/documents-filter/documents-filter.tsx:639-647` · key lines: 643, 647
 ```tsx
       <PopoverContent
         align="end"
@@ -176,7 +226,7 @@ Code: `frontend/src/_pages/documents/libs/components/documents-filter/documents-
 - Requirement: [Decided in advance](../issues/05-фильтр-label-в-панели-filter.md#решено-заранее-из-спеки-не-пересматривается)
 - Risks and test gaps: on a phone the panel also moves 8 px in from the left edge, where it used to touch it.
 
-## 9. The chip "Labels: Work, Thesis", with "· all"
+## 10. The chip "Labels: Work, Thesis", with "· all"
 Code: `frontend/src/_pages/documents/libs/components/documents-filter-chips/documents-filter-chips.tsx:83-95` · key lines: 84, 91, 93
 ```tsx
   if (query.labels !== undefined) {
@@ -195,10 +245,10 @@ Code: `frontend/src/_pages/documents/libs/components/documents-filter-chips/docu
 ```
 - What it does: the chip names the labels in the URL's order, with "· all" for `labelMatch=all`, and its × is "Remove label filter". Ids that GET /labels did not name are counted ("2 labels"); that happens only when the read failed, since otherwise the page drops unknown ids. "Clear all" already dropped every filter key through `removeDocumentsFilters`, labels included.
 - Why here: the chips read the labels from the same provider as the panel; the page passes GET /labels through `DocumentsHeader`.
-- Without it: I checked this. With "· all" removed, "«· all» при labelMatch=all" failed (exit 1).
+- Without it: I checked this. With "· all" removed, "«· all» при labelMatch=all" failed (exit 1). With the count kept only when no name is known, "известный id называется, неизвестный считается: «Work, 1 label»" failed (exit 1).
 - Requirement: [Decided in advance](../issues/05-фильтр-label-в-панели-filter.md#решено-заранее-из-спеки-не-пересматривается)
-- Risks and test gaps: the label chip uses "Labels: " while the other chips use "Edited · ", as the ticket wrote it.
+- Risks and test gaps: the label chip uses "Labels: " while the other chips use "Edited · ", as the ticket wrote it. `DocumentsHeader` takes `labels` as a required prop, so a call site that forgets it fails the typecheck (checked: `tsc` exit 2 with it removed from `documents.tsx`) instead of hiding the Label section.
 
-## 10. How it was checked
-`pnpm typecheck` and `pnpm lint` exited 0. New vitest files are `documents-filter.test.tsx` (14 tests) and `documents-filter-chips.test.tsx` (6 tests); the 882 tests under `frontend/src/_pages/documents` pass. Each mutation named above failed at least one test, except the one in step 3, which does not change behaviour. `pnpm e2e:document-labels` gained seven tests: two labels on top of a search with Any and All giving different counts, Back to the list before the search, the chip and "Filter · 1", "Remove label filter" and "Clear all", the filter inside a space, a link naming a deleted label, and the panel, the chip row and the list in both themes at 1280 and 390 px with no sideways scroll. `pnpm e2e:mobile` opens the panel with twelve labels at 390 and 320 px. `pnpm e2e:dark-theme` passed.
+## 11. How it was checked
+`pnpm typecheck` and `pnpm lint` exited 0. New vitest files are `documents-filter.test.tsx` (18 tests) and `documents-filter-chips.test.tsx` (7 tests); the tests under `frontend/src/_pages/documents` pass. Each mutation named above failed at least one test, except the one in step 3, which does not change behaviour. `pnpm e2e:document-labels` gained seven tests: two labels on top of a search with Any and All giving different counts, Back to the list before the search, the chip and "Filter · 1", "Remove label filter" and "Clear all", the filter inside a space, a link naming a deleted label, and the panel, the chip row and the list in both themes at 1280 and 390 px with no sideways scroll. `pnpm e2e:mobile` opens the panel with twelve labels at 390 and 320 px. `pnpm e2e:dark-theme` passed.
 - Requirement: [Acceptance criteria](../issues/05-фильтр-label-в-панели-filter.md#критерии-приёмки)
