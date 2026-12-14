@@ -1,6 +1,7 @@
 import {
   COLLABORATION_FRAGMENT_NAME,
   decodeCollaborationState,
+  type DocumentLabelDto,
   yXmlFragmentToDocumentContent,
 } from "@shared/index";
 import {
@@ -4739,11 +4740,11 @@ describe("Labels… в меню ⋯ (ADR-0031, document-labels/04)", () => {
   });
 
   it("the page read again (the sidebar's dialog renamed one label and deleted another) is the picker's new start", async () => {
-    let items = [
+    let items: (DocumentLabelDto & { documentCount: number })[] = [
       { ...THESIS, documentCount: 0 },
       { ...WORK, documentCount: 1 },
     ];
-    let documentLabels: (typeof WORK | typeof THESIS)[] = [WORK];
+    let documentLabels: DocumentLabelDto[] = [WORK];
 
     stubFetch((url) => {
       if (url.endsWith("/auth/me")) {
