@@ -65,6 +65,7 @@ type DocumentBody = {
   content: unknown;
   createdAt: string;
   id: string;
+  labels: unknown[];
   space: null | object;
   title: string;
   trashedAt: null | string;
