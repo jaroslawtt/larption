@@ -43,6 +43,9 @@ const THESIS: LabelDto = {
   documentCount: 1,
 };
 
+// What a PATCH /labels/:id action resolves to: a test holds one back.
+type UpdateResult = Awaited<ReturnType<typeof labelUpdateAction>>;
+
 const onClose = vi.fn();
 
 // The dialog with the state LabelsNav keeps for it.
@@ -402,7 +405,7 @@ describe("LabelsDialog (ticket document-labels/03)", () => {
   });
 
   it("requests go one at a time: a colour change waits for the rename before it", async () => {
-    let finishRename: (value: unknown) => void = () => {};
+    let finishRename: (value: UpdateResult) => void = () => {};
 
     vi.mocked(labelUpdateAction)
       .mockImplementationOnce(
@@ -445,7 +448,7 @@ describe("LabelsDialog (ticket document-labels/03)", () => {
   });
 
   it("a failed colour does not undo a later one that went through", async () => {
-    let failTeal: (value: unknown) => void = () => {};
+    let failTeal: (value: UpdateResult) => void = () => {};
 
     vi.mocked(labelUpdateAction)
       .mockImplementationOnce(
@@ -482,7 +485,7 @@ describe("LabelsDialog (ticket document-labels/03)", () => {
   });
 
   it("two colours in a row both refused: back to the one the backend holds", async () => {
-    let failTeal: (value: unknown) => void = () => {};
+    let failTeal: (value: UpdateResult) => void = () => {};
 
     vi.mocked(labelUpdateAction)
       .mockImplementationOnce(
