@@ -631,6 +631,9 @@ const DocumentsFilter: FC<Properties> = ({ className }) => {
       </PopoverTrigger>
       <PopoverContent
         align="end"
+        // 8 px from the window's edges, so the panel's height below (its
+        // `max-h`) leaves a margin too and never ends a fraction outside.
+        collisionPadding={8}
         aria-label="Filter documents"
         // A short window (a phone held sideways) scrolls the panel inside
         // itself rather than cutting off its Clear.

@@ -497,3 +497,89 @@ test("label chips on a tile and the label picker as a bottom sheet", async ({
 
   await context.close();
 });
+
+// Ticket document-labels/05: the Filter panel with its Label section. A user
+// of its own with twelve labels, so "Find a label" is there, two of them
+// picked and matched "All". The panel stays inside the window (it scrolls
+// inside itself when the window is short), nothing scrolls sideways, and a
+// label's row, the "Match" radios and the field are 40 px touch targets.
+test("the Filter panel with labels: inside the window, 40 px rows", async ({
+  browser,
+}) => {
+  const filtering = await signUp("Ada Label Filter");
+  const id = await createDocument(filtering, "Filtered phone note");
+  const ids: string[] = [];
+
+  for (let index = 1; index <= 12; index += 1) {
+    const response = await api("POST", "/labels", filtering.token, {
+      name: `Label number ${String(index).padStart(2, "0")}`,
+      color: index % 2 === 0 ? "teal" : "purple",
+    });
+
+    expect(response.status).toBe(201);
+    ids.push(((await response.json()) as { id: string }).id);
+  }
+
+  for (const label of ids.slice(0, 2)) {
+    const added = await api(
+      "POST",
+      `/labels/${label}/documents`,
+      filtering.token,
+      { ids: [id] },
+    );
+
+    expect(added.status).toBe(204);
+  }
+
+  const { context, page } = await openContext(browser, filtering);
+  const panel = page.getByRole("dialog", { name: "Filter documents" });
+  const group = panel.getByRole("group", { name: "Label" });
+
+  await page.goto(`/?labels=${ids.slice(0, 2).join(",")}&labelMatch=all`);
+  await expect(
+    getMain(page).getByRole("list", { name: "Active filters" }),
+  ).toHaveText("Labels: Label number 01, Label number 02 · all");
+  await expectNoSideScroll(page, "list filtered by labels");
+
+  await getMain(page)
+    .getByRole("button", { name: /^Filter/u })
+    .tap();
+  await expect(group.getByRole("checkbox")).toHaveCount(12);
+  await expect(
+    group.getByRole("checkbox", { name: "Label number 01" }),
+  ).toBeChecked();
+  await expect
+    .poll(
+      async () => await panel.evaluate((node) => node.getAnimations().length),
+    )
+    .toBe(0);
+  await expectNoSideScroll(page, "Filter panel with labels");
+
+  // The panel itself is inside the window.
+  await expectInViewport(page, [panel]);
+
+  const find = panel.getByRole("searchbox", { name: "Find a label" });
+  const firstRow = panel.locator("label", {
+    has: page.getByRole("checkbox", { name: "Label number 01" }),
+  });
+  const lastRow = panel.locator("label", {
+    has: page.getByRole("checkbox", { name: "Label number 12" }),
+  });
+  const allRow = panel.locator("label", {
+    has: page.getByRole("radio", { name: "All" }),
+  });
+
+  for (const target of [find, firstRow, lastRow, allRow]) {
+    await target.scrollIntoViewIfNeeded();
+    await expectInViewport(page, [target], { minTouchSize: true });
+  }
+
+  await shot(page, "documents-filter-labels");
+
+  // A tap on a row's name toggles its box.
+  await firstRow.scrollIntoViewIfNeeded();
+  await firstRow.tap();
+  await expect(page).toHaveURL(new RegExp(`labels=${ids[1] ?? ""}$`, "u"));
+
+  await context.close();
+});
