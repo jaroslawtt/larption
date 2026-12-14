@@ -7279,7 +7279,10 @@ describe("labels: the sidebar section and the URL keys (document-labels/03)", ()
     labels: () => Response,
   ): Promise<FetchMock> => {
     const fetchMock = stubBackend(makeDocuments(12));
-    const listAnswer = fetchMock.getMockImplementation();
+    // stubFetch's own implementation: `(url) => Promise<Response>`.
+    const listAnswer = fetchMock.getMockImplementation() as
+      | ((url: string) => Promise<Response>)
+      | undefined;
 
     fetchMock.mockImplementation((url: string) =>
       url.endsWith("/labels")
