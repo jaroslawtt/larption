@@ -1632,6 +1632,8 @@ describe("DocumentsTable: метки (ADR-0031, document-labels/04)", () => {
 
     expect(headers[labelsIndex - 1]).toBe("Space");
     expect(getHeader("Labels")).toHaveClass("max-md:hidden");
+    // 120px below 1536 px (one chip and "+N"), 200px from there.
+    expect(getHeader("Labels")).toHaveClass("md:w-[120px]", "2xl:w-[200px]");
 
     const cell = within(getRow("Document 1")).getAllByRole("cell")[labelsIndex];
     const list = within(cell ?? document.body).getByRole("list", {

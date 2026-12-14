@@ -171,10 +171,25 @@ const DocumentOptionsMenu: FC<Properties> = ({ labels, place }) => {
   const [isPending, setIsPending] = useState(false);
   const [isMoveOpen, setIsMoveOpen] = useState(false);
   const [isLabelsOpen, setIsLabelsOpen] = useState(false);
+  // The picker's start: the page's labels, then what the picker last left
+  // (the draft page is not read again after a change).
   const [labelSet, setLabelSet] = useState(labels?.items ?? []);
   const [documentLabels, setDocumentLabels] = useState(
     labels?.documentLabels ?? [],
   );
+  const [seenLabels, setSeenLabels] = useState(labels);
+
+  // During render, as React advises for state that follows a prop: the page
+  // read again (after the picker, or the sidebar's Labels dialog renamed,
+  // recoloured, deleted or added a label) is the picker's new start.
+  if (
+    labels?.items !== seenLabels?.items ||
+    labels?.documentLabels !== seenLabels?.documentLabels
+  ) {
+    setSeenLabels(labels);
+    setLabelSet(labels?.items ?? []);
+    setDocumentLabels(labels?.documentLabels ?? []);
+  }
   // An export in flight, and the reason the last one was refused.
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);

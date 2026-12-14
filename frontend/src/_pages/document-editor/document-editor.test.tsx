@@ -4670,4 +4670,114 @@ describe("Labels… в меню ⋯ (ADR-0031, document-labels/04)", () => {
       });
     },
   );
+
+  const openPicker = async (): Promise<HTMLElement> => {
+    act(() => {
+      getMoreOptions().focus();
+    });
+    fireEvent.keyDown(getMoreOptions(), { key: "Enter" });
+    fireEvent.click(
+      within(await screen.findByRole("menu")).getByRole("menuitem", {
+        name: "Labels…",
+      }),
+    );
+
+    return await screen.findByRole("group", { name: "Labels" });
+  };
+
+  const closePicker = async (group: HTMLElement): Promise<void> => {
+    fireEvent.keyDown(group, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("group", { name: "Labels" })).toBeNull();
+    });
+  };
+
+  const getStates = (group: HTMLElement): (string | null)[][] =>
+    within(group)
+      .getAllByRole("checkbox")
+      .map((item) => [item.textContent, item.getAttribute("aria-checked")]);
+
+  it("reopened after a change, the picker starts from what it left, though the page was not read again", async () => {
+    stubFetch((url) => {
+      if (url.endsWith("/auth/me")) {
+        return Response.json({ user: USER });
+      }
+
+      if (url.endsWith("/labels")) {
+        return Response.json({
+          items: [
+            { ...THESIS, documentCount: 0 },
+            { ...WORK, documentCount: 1 },
+          ],
+        });
+      }
+
+      return url.includes("/documents?")
+        ? Response.json(getRecentList({ withCurrent: false }))
+        : Response.json({ ...getBackendDocument(), labels: [WORK] });
+    });
+    render(await DocumentEditorPage(pageProperties(DOCUMENT_ID)));
+    await screen.findByRole("textbox");
+
+    const group = await openPicker();
+
+    fireEvent.click(within(group).getByRole("checkbox", { name: "Thesis" }));
+    fireEvent.click(within(group).getByRole("checkbox", { name: "Work" }));
+    await waitFor(() => {
+      expect(labelDocumentsRemoveAction).toHaveBeenCalledOnce();
+    });
+    await closePicker(group);
+    await waitFor(() => {
+      expect(router.refresh).toHaveBeenCalled();
+    });
+
+    // The mocked refresh reads nothing: only the picker's own result.
+    expect(getStates(await openPicker())).toEqual([
+      ["Thesis", "true"],
+      ["Work", "false"],
+    ]);
+  });
+
+  it("the page read again (the sidebar's dialog renamed one label and deleted another) is the picker's new start", async () => {
+    let items = [
+      { ...THESIS, documentCount: 0 },
+      { ...WORK, documentCount: 1 },
+    ];
+    let documentLabels: (typeof WORK | typeof THESIS)[] = [WORK];
+
+    stubFetch((url) => {
+      if (url.endsWith("/auth/me")) {
+        return Response.json({ user: USER });
+      }
+
+      if (url.endsWith("/labels")) {
+        return Response.json({ items });
+      }
+
+      return url.includes("/documents?")
+        ? Response.json(getRecentList({ withCurrent: false }))
+        : Response.json({ ...getBackendDocument(), labels: documentLabels });
+    });
+
+    const { rerender } = render(
+      await DocumentEditorPage(pageProperties(DOCUMENT_ID)),
+    );
+
+    await screen.findByRole("textbox");
+    expect(getStates(await openPicker())).toEqual([
+      ["Thesis", "false"],
+      ["Work", "true"],
+    ]);
+    await closePicker(screen.getByRole("group", { name: "Labels" }));
+
+    const renamed = { ...WORK, name: "Job" } as const;
+
+    items = [{ ...renamed, documentCount: 1 }];
+    documentLabels = [renamed];
+    rerender(await DocumentEditorPage(pageProperties(DOCUMENT_ID)));
+
+    await waitFor(async () => {
+      expect(getStates(await openPicker())).toEqual([["Job", "true"]]);
+    });
+  });
 });
