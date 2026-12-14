@@ -5,10 +5,7 @@ import {
   DOCUMENT_ACTION_LABELS,
   DOCUMENTS_TAB_ACTIONS,
 } from "../../constants/constants";
-import {
-  hasDocumentRowMenu,
-  isLabelsItemShown,
-} from "../../helpers/helpers";
+import { hasDocumentRowMenu, isLabelsItemShown } from "../../helpers/helpers";
 import {
   type DocumentAction,
   type DocumentActionTarget,

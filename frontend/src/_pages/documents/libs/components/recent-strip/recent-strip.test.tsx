@@ -102,6 +102,24 @@ describe("RecentStrip", () => {
     },
   );
 
+  it("плитки полосы не рисуют чипов меток, даже когда у документа они есть (ADR-0015, решение 3; ADR-0031)", () => {
+    const labelled: DocumentListItem = {
+      ...makeDocument("00000000-0000-4000-8000-000000000001"),
+      labels: [
+        {
+          id: "1a000000-0000-4000-8000-000000000001",
+          name: "Work",
+          color: "red",
+        },
+      ],
+    };
+
+    render(<RecentStrip tab="all" documents={[labelled]} owner={OWNER} />);
+
+    expect(screen.queryByRole("list", { name: "Labels" })).toBeNull();
+    expect(screen.queryByText("Work")).toBeNull();
+  });
+
   describe("меню «…» своей плитки (documents-redesign/06)", () => {
     const OWN = makeDocument("00000000-0000-4000-8000-000000000001");
     const SHARED: DocumentListItem = {

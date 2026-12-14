@@ -467,7 +467,9 @@ const LabelPickerBody: FC<BodyProperties> = ({
             }}
             type="button"
             tabIndex={shown.length === currentIndex ? 0 : -1}
-            aria-disabled={createHint !== null || isCreating ? "true" : undefined}
+            aria-disabled={
+              createHint !== null || isCreating ? "true" : undefined
+            }
             aria-describedby={createHint === null ? undefined : limitId}
             className={cn(
               itemClass,
@@ -641,14 +643,15 @@ const OpenedLabelPicker: FC<Properties> = ({
           onOpenAutoFocus={(event) => {
             // On a phone the list, not the field: focus in the field would
             // open the keyboard over half of the sheet.
-            const item =
+            const items =
               event.currentTarget instanceof HTMLElement
-                ? event.currentTarget.querySelector<HTMLElement>(
-                    '[role="group"] [tabindex="0"]',
+                ? event.currentTarget.querySelectorAll<HTMLElement>(
+                    "[role=group] [tabindex]",
                   )
-                : null;
+                : [];
+            const item = [...items].find(({ tabIndex }) => tabIndex === 0);
 
-            if (item !== null) {
+            if (item !== undefined) {
               event.preventDefault();
               item.focus();
             }

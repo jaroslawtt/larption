@@ -1925,12 +1925,7 @@ describe("действия архива и корзины", () => {
   // Сколько кнопок «…» на экране: карточный вид держит все документы
   // вкладки (до 24), таблица — страницу в 10.
   it.each([
-    [
-      {},
-      "Document 1",
-      ["Labels…", "Move to…", "Archive", "Move to Trash"],
-      12,
-    ],
+    [{}, "Document 1", ["Labels…", "Move to…", "Archive", "Move to Trash"], 12],
     [
       { view: "table" },
       "Document 1",

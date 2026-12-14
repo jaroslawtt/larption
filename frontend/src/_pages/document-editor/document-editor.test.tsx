@@ -56,6 +56,10 @@ import {
   documentsTrashAction,
   documentsUnarchiveAction,
 } from "~/packages/documents/documents";
+import {
+  labelDocumentsAddAction,
+  labelDocumentsRemoveAction,
+} from "~/packages/labels/labels";
 import { userSignOutAction } from "~/packages/users/users";
 
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
@@ -136,6 +140,17 @@ vi.mock("~/packages/documents/documents", () => ({
 // in publish-to-web-button.test.tsx; here, that the page reads it on the
 // client and what Move to Trash does to it. Off (the backend's 404) unless a test
 // says otherwise.
+// «Labels…» в меню ⋯ (ADR-0031): запросы — шпионы.
+vi.mock("~/packages/labels/labels", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/packages/labels/labels")>()),
+  labelDocumentsAddAction: vi.fn(() =>
+    Promise.resolve({ status: "success", data: null }),
+  ),
+  labelDocumentsRemoveAction: vi.fn(() =>
+    Promise.resolve({ status: "success", data: null }),
+  ),
+}));
+
 vi.mock("~/packages/document-publications/document-publications", () => ({
   documentPublicationGetAction: vi.fn(() =>
     Promise.resolve({
@@ -4571,4 +4586,88 @@ describe("верхняя полоса на телефоне (mobile-layout/03)",
     });
     expect(button).toHaveFocus();
   });
+});
+
+describe("Labels… в меню ⋯ (ADR-0031, document-labels/04)", () => {
+  const WORK = {
+    id: "1a000000-0000-4000-8000-000000000001",
+    name: "Work",
+    color: "red",
+  } as const;
+  const THESIS = {
+    id: "1a000000-0000-4000-8000-000000000002",
+    name: "Thesis",
+    color: "blue",
+  } as const;
+
+  const getMoreOptions = (): HTMLElement =>
+    within(screen.getByRole("banner")).getByRole("button", {
+      name: "More options",
+    });
+
+  it.each(["owner", "editor", "viewer"] as const)(
+    "%s: «Labels…» открывает выбор с метками документа; выбор — один запрос по этому документу; Escape возвращает фокус на More options",
+    async (access) => {
+      stubFetch((url) => {
+        if (url.endsWith("/auth/me")) {
+          return Response.json({ user: USER });
+        }
+
+        if (url.endsWith("/labels")) {
+          return Response.json({
+            items: [
+              { ...THESIS, documentCount: 0 },
+              { ...WORK, documentCount: 1 },
+            ],
+          });
+        }
+
+        return url.includes("/documents?")
+          ? Response.json(getRecentList({ withCurrent: false }))
+          : Response.json({ ...getBackendDocument(), access, labels: [WORK] });
+      });
+      render(await DocumentEditorPage(pageProperties(DOCUMENT_ID)));
+      await screen.findByRole("textbox");
+
+      act(() => {
+        getMoreOptions().focus();
+      });
+      fireEvent.keyDown(getMoreOptions(), { key: "Enter" });
+      fireEvent.click(
+        within(await screen.findByRole("menu")).getByRole("menuitem", {
+          name: "Labels…",
+        }),
+      );
+
+      const group = await screen.findByRole("group", { name: "Labels" });
+
+      expect(
+        within(group)
+          .getAllByRole("checkbox")
+          .map((item) => [item.textContent, item.getAttribute("aria-checked")]),
+      ).toEqual([
+        ["Thesis", "false"],
+        ["Work", "true"],
+      ]);
+
+      fireEvent.click(within(group).getByRole("checkbox", { name: "Thesis" }));
+      await waitFor(() => {
+        expect(labelDocumentsAddAction).toHaveBeenCalledExactlyOnceWith(
+          THESIS.id,
+          [DOCUMENT_ID],
+        );
+      });
+      expect(labelDocumentsRemoveAction).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(group, { key: "Escape" });
+      await waitFor(() => {
+        expect(screen.queryByRole("group", { name: "Labels" })).toBeNull();
+      });
+      expect(getMoreOptions()).toHaveFocus();
+      // The [id] page is read again: the sidebar's counts follow.
+      await waitFor(() => {
+        expect(router.refresh).toHaveBeenCalled();
+      });
+    },
+  );
 });

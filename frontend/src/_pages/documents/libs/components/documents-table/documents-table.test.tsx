@@ -21,6 +21,10 @@ import { DocumentsTable } from "./documents-table";
 import { stubAvatarImages } from "~/libs/components/user-avatar/user-avatar.test-helpers";
 import { AvatarTone } from "~/libs/enums/enums";
 import { documentsTrashAction } from "~/packages/documents/documents";
+import {
+  labelDocumentsAddAction,
+  labelDocumentsRemoveAction,
+} from "~/packages/labels/labels";
 
 const router = vi.hoisted(() => ({
   replace: vi.fn(),
@@ -40,6 +44,17 @@ vi.mock("~/packages/documents/documents", () => ({
   documentsRestoreAction: vi.fn(),
   documentsTrashAction: vi.fn(),
   documentsUnarchiveAction: vi.fn(),
+}));
+
+// «Labels…» панели выбора (ADR-0031): запросы — шпионы.
+vi.mock("~/packages/labels/labels", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/packages/labels/labels")>()),
+  labelDocumentsAddAction: vi.fn(() =>
+    Promise.resolve({ status: "success", data: null }),
+  ),
+  labelDocumentsRemoveAction: vi.fn(() =>
+    Promise.resolve({ status: "success", data: null }),
+  ),
 }));
 
 // Путь строки «New document»: его строит сервер и передаёт свойством.
@@ -1498,5 +1513,180 @@ describe("DocumentsTable: «Open», флажок при наведении, ст
         within(getFooter()).getByRole("link", { name: "New document" }),
       ).toHaveAttribute("href", NEW_DOCUMENT_PATH);
     });
+  });
+});
+
+describe("DocumentsTable: метки (ADR-0031, document-labels/04)", () => {
+  const WORK = {
+    id: "1a000000-0000-4000-8000-000000000001",
+    name: "Work",
+    color: "red",
+  } as const;
+  const THESIS = {
+    id: "1a000000-0000-4000-8000-000000000002",
+    name: "Thesis",
+    color: "blue",
+  } as const;
+  const FIRST_ID = "00000000-0000-4000-8000-000000000001";
+  const THIRD_ID = "00000000-0000-4000-8000-000000000003";
+
+  // Document 1 несёт Thesis и Work, Document 3 — только Work; Document 2 —
+  // общий, без меток.
+  const makeLabelledItems = (tab: DocumentsTab = "all"): DocumentListItem[] =>
+    makeItems(tab).map((item, index) => ({
+      ...item,
+      labels: index === 0 ? [THESIS, WORK] : index === 2 ? [WORK] : [],
+    }));
+
+  const renderLabelled = (
+    tab: DocumentsTab = "all",
+    hiddenColumns: readonly DocumentsColumn[] = ["created"],
+  ): void => {
+    setColumnsCookie(hiddenColumns);
+    render(
+      <DocumentActionsProvider path="/?view=table" labels={[THESIS, WORK]}>
+        <DocumentsColumnsProvider hiddenColumns={hiddenColumns}>
+          <DocumentsTable
+            tab={tab}
+            documents={makeLabelledItems(tab)}
+            owner={{ initials: "GH", tone: AvatarTone.DARK, avatar: null }}
+            query={{}}
+            page={1}
+            newDocumentPath={NEW_DOCUMENT_PATH}
+          />
+        </DocumentsColumnsProvider>
+      </DocumentActionsProvider>,
+    );
+  };
+
+  const getRow = (title: string): HTMLElement => {
+    const row = screen.getByRole("link", { name: title }).closest("tr");
+
+    if (row === null) {
+      throw new Error(`no row of ${title}`);
+    }
+
+    return row;
+  };
+
+  const getBar = (): HTMLElement =>
+    screen.getByRole("group", { name: "Selected documents" });
+
+  it("колонка Labels после Space: чипы строки в одну линию, у строки без меток ячейка пуста; скрыта до 768px", () => {
+    renderLabelled();
+
+    const headers = getHeaderNames();
+    const labelsIndex = headers.indexOf("Labels");
+
+    expect(headers[labelsIndex - 1]).toBe("Space");
+    expect(getHeader("Labels")).toHaveClass("max-md:hidden");
+
+    const cell = within(getRow("Document 1")).getAllByRole("cell")[labelsIndex];
+    const list = within(cell ?? document.body).getByRole("list", {
+      name: "Labels",
+    });
+
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Thesis", "Work"]);
+    expect(cell).toHaveClass("max-md:hidden");
+    const sharedCells = within(getRow("Document 2")).getAllByRole("cell");
+
+    expect(sharedCells[labelsIndex]?.querySelector("ul")).toBeNull();
+  });
+
+  it("cookie labels скрывает колонку в шапке и строках", () => {
+    renderLabelled("all", ["created", "labels"]);
+
+    expect(getHeaderNames()).not.toContain("Labels");
+    expect(screen.queryByRole("list", { name: "Labels" })).toBeNull();
+  });
+
+  it("Archive и Trash тоже показывают колонку Labels", () => {
+    renderLabelled("archived");
+    expect(getHeaderNames()).toContain("Labels");
+    cleanup();
+    renderLabelled("trashed");
+    expect(getHeaderNames()).toContain("Labels");
+  });
+
+  it("панель выбора: «Labels…» с тремя состояниями; каждый выбор — один запрос на все выбранные строки", async () => {
+    renderLabelled();
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Select Document 1" }),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Select Document 3" }),
+    );
+
+    const button = within(getBar()).getByRole("button", { name: "Labels…" });
+
+    act(() => {
+      button.focus();
+    });
+    fireEvent.click(button);
+
+    const group = await screen.findByRole("group", { name: "Labels" });
+
+    expect(
+      within(group)
+        .getAllByRole("checkbox")
+        .map((item) => [item.textContent, item.getAttribute("aria-checked")]),
+    ).toEqual([
+      ["Thesis", "mixed"],
+      ["Work", "true"],
+    ]);
+
+    // «mixed» вешает на обе строки одним запросом.
+    fireEvent.click(within(group).getByRole("checkbox", { name: "Thesis" }));
+    await waitFor(() => {
+      expect(labelDocumentsAddAction).toHaveBeenCalledExactlyOnceWith(
+        THESIS.id,
+        [FIRST_ID, THIRD_ID],
+      );
+    });
+
+    // На всех — снимает со всех одним запросом.
+    fireEvent.click(within(group).getByRole("checkbox", { name: "Work" }));
+    await waitFor(() => {
+      expect(labelDocumentsRemoveAction).toHaveBeenCalledExactlyOnceWith(
+        WORK.id,
+        [FIRST_ID, THIRD_ID],
+      );
+    });
+    expect(
+      within(group).getByRole("checkbox", { name: "Work" }),
+    ).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.keyDown(group, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("group", { name: "Labels" })).toBeNull();
+    });
+    expect(
+      within(getBar()).getByRole("button", { name: "Labels…" }),
+    ).toHaveFocus();
+    await waitFor(() => {
+      expect(router.refresh).toHaveBeenCalledOnce();
+    });
+    // Выбор строк остаётся: следующий «Labels…» начнёт с ответа списка.
+    expect(screen.getByRole("status")).toHaveTextContent("2 selected");
+  });
+
+  it("в Trash у панели выбора нет «Labels…»", () => {
+    renderLabelled("trashed");
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Select Document 1" }),
+    );
+
+    expect(
+      within(getBar()).queryByRole("button", { name: "Labels…" }),
+    ).toBeNull();
+    expect(
+      within(getBar()).getByRole("button", { name: "Restore" }),
+    ).toBeVisible();
   });
 });

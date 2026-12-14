@@ -19,8 +19,14 @@ vi.mock("../collaborator-presence/collaborator-presence", () => ({
 vi.mock("../document-comments-panel/document-comments-button", () => ({
   DocumentCommentsButton: () => null,
 }));
+// A stand-in that shows whether the menu got its "Labels…" (ADR-0031).
 vi.mock("../document-options-menu/document-options-menu", () => ({
-  DocumentOptionsMenu: () => null,
+  DocumentOptionsMenu: ({ labels }: { labels?: { items: unknown[] } }) => (
+    <div
+      data-testid="options-menu"
+      data-labels={labels === undefined ? "none" : String(labels.items.length)}
+    />
+  ),
 }));
 vi.mock("../document-version-history/document-version-history", () => ({
   DocumentVersionHistory: () => null,
@@ -82,5 +88,34 @@ describe("EditorTopBar: the menu button", () => {
     expect(
       screen.queryByRole("button", { name: "Open navigation" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("EditorTopBar: Labels… (ADR-0031, document-labels/04)", () => {
+  const LABELS = {
+    items: [
+      {
+        id: "1a000000-0000-4000-8000-000000000001",
+        name: "Work",
+        color: "red" as const,
+      },
+    ],
+    documentLabels: [],
+    isRefreshedOnClose: true,
+  };
+
+  it("the online bar hands the labels to the options menu", () => {
+    renderBar({ labels: LABELS });
+
+    expect(screen.getByTestId("options-menu")).toHaveAttribute(
+      "data-labels",
+      "1",
+    );
+  });
+
+  it("the offline bar draws no options menu, so no Labels…", () => {
+    render(<EditorTopBar title="Plan" isOffline labels={LABELS} />);
+
+    expect(screen.queryByTestId("options-menu")).toBeNull();
   });
 });

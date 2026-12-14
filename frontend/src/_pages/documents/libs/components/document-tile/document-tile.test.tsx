@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type DocumentListItem } from "../../types/types";
 import { DocumentTile } from "./document-tile";
@@ -60,5 +60,70 @@ describe("DocumentTile snippet (full-text-search/04)", () => {
 
     expect(screen.getByText("The first lines")).toBeInTheDocument();
     expect(container.querySelector("mark")).toBeNull();
+  });
+});
+
+describe("DocumentTile labels (ADR-0031, document-labels/04)", () => {
+  const LABELS = ["Ideas", "Plans", "Thesis", "Work", "Zeta"].map(
+    (name, index) => ({
+      id: `1a000000-0000-4000-8000-00000000000${String(index)}`,
+      name,
+      color: "blue" as const,
+    }),
+  );
+
+  it("chips under the excerpt: three and +2, outside the title link", () => {
+    const { container } = render(
+      <DocumentTile
+        tab="all"
+        document={{ ...makeDocument(null), labels: LABELS }}
+        owner={OWNER}
+      />,
+    );
+
+    const list = screen.getByRole("list", { name: "Labels" });
+
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.getAttribute("title") ?? item.textContent),
+    ).toEqual(["Ideas", "Plans", "Thesis", "Ideas, Plans, Thesis, Work, Zeta"]);
+    expect(list.closest("a")).toBeNull();
+    expect(screen.getByRole("link")).toHaveAccessibleName("Plan");
+
+    const excerpt = container.querySelector(
+      "[data-slot=document-tile-excerpt]",
+    );
+
+    expect(
+      excerpt?.compareDocumentPosition(list) ??
+        Node.DOCUMENT_POSITION_PRECEDING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("in Trash the owner sees the chips too", () => {
+    render(
+      <DocumentTile
+        tab="trashed"
+        document={{
+          ...makeDocument(null),
+          labels: LABELS.slice(0, 1),
+          trash: { deletedLabel: "Deleted now", purgeLabel: "in 30 days" },
+        }}
+        owner={OWNER}
+      />,
+    );
+
+    expect(screen.getByRole("list", { name: "Labels" })).toHaveTextContent(
+      "Ideas",
+    );
+  });
+
+  it("no labels — no chip row", () => {
+    render(
+      <DocumentTile tab="all" document={makeDocument(null)} owner={OWNER} />,
+    );
+
+    expect(screen.queryByRole("list", { name: "Labels" })).toBeNull();
   });
 });
