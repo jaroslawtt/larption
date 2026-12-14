@@ -420,6 +420,9 @@ separator. The item sets a pending action like the others; the shared
 focus comes back to that button when it closes. The stored document's page
 refreshes on close; the draft page does not (a refresh would drop the
 draft's state) and keeps the picker's result in the menu through
-`onSettled`. The offline bar draws no menu, so no "Labels…" either; the
+`onSettled`. The menu's copy of the labels follows the page's props
+(state set during render when they change), so after the sidebar's Labels
+dialog renames, recolours, deletes or adds a label and the page is read
+again, the picker starts from the new set. The offline bar draws no menu, so no "Labels…" either; the
 editor's bar draws no chips. Tests: `document-editor.test.tsx` ("Labels… в
 меню ⋯", owner, editor and viewer) and `editor-top-bar.test.tsx`.

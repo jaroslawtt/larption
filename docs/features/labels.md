@@ -135,9 +135,14 @@ the API gives (`name_key`), then "+N" (`shrink-0`) whose `title` names every
 label and whose hidden text says "N more: …". A chip is text, not a button
 (`text-xs`, `rounded-md`, the colour's `-bg` / `-fg` pair, the name cut with
 `truncate`); no labels, no list. A tile draws them under the excerpt on every
-tab (Archive and Trash too); the Recent strip draws none. The table's
-"Labels" column (`DOCUMENTS_COLUMNS`, after "Space", 200 px, shown by default,
-in Columns, `max-md:hidden`) draws the same chips; see `documents.md`.
+tab (Archive and Trash too); the Recent strip draws none. On a tile
+"+N" lies under the title link's `::after`, so a mouse user gets no
+`title` tooltip there (a known gap, accepted: the chips stay text inside
+one link); a screen reader still hears "N more: …", and the table's cell
+shows the tooltip. The table's "Labels" column (`DOCUMENTS_COLUMNS`,
+after "Space", shown by default, in Columns, `max-md:hidden`) draws the
+same chips with `isCompact`: 120 px with one chip and "+N" below 1536 px,
+200 px with three chips and "+N" from there; see `documents.md`.
 
 **The label picker** (`LabelPicker`, `frontend/src/libs/components/label-picker/`;
 spec, decision 6). One component for the row and tile "…", the selection bar
@@ -155,8 +160,12 @@ toggling a mixed label adds it to all. With no exact name (case aside) the
 last item is "Create “name”" (Enter in the field does the same): it creates
 the label and adds it at once; at 100 labels, or a name over 40 characters,
 it is `aria-disabled` with the hint. Each toggle is its own request, queued in
-order; adding sends every chosen id, removing only those that carry it. The
-state changes at once and goes back with a toast on a refusal (409
+order, with every chosen id (a label is taken off only when every chosen
+document carries it). The state changes at once. Per label the picker
+keeps the state the backend last accepted and the number of its latest
+toggle: a refusal shows a toast and, only when it answers the latest
+toggle of that label, puts back the last accepted state, so a refusal
+never undoes a later toggle that went through (409
 `document-label-limit`: "A document can carry 20 of your labels"; 404: "This
 label or one of the documents no longer exists."); an `aria-live="polite"`
 region says "Added Work" / "Removed Work". On close, once the queue settles,
@@ -167,7 +176,7 @@ opening button. A label is not an edit: the order and "Last edited" stay.
 (`DocumentRowMenu`) starts with "Labels…" on All documents and Archive, none
 in Trash (`isLabelsItemShown`). A shared row or tile now has a "…" with
 "Labels…" alone (`hasDocumentRowMenu`; ADR-0031, the amendment to ADR-0013,
-decision 5); its checkbox stays absent, so shared documents are labelled one
+decision 5), the Recent strip's shared tiles too; its checkbox stays absent, so shared documents are labelled one
 at a time. The picker opens from the menu's `onCloseAutoFocus`, once focus
 is back on "…". The selection bar's first button is "Labels…"
 (`aria-haspopup="dialog"`, not in Trash), the same picker over the chosen

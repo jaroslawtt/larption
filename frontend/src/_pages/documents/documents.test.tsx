@@ -6401,7 +6401,7 @@ describe("полоса Recent (documents-redesign/03)", () => {
     }
   });
 
-  it("документ другого владельца в полосе: скрытый текст «Shared by …», имя ссылки — название, без «…»", async () => {
+  it("документ другого владельца в полосе: скрытый текст «Shared by …», имя ссылки — название, «…» с одним «Labels…» (ADR-0031)", async () => {
     const shared = makeSharedDocuments(12);
 
     await renderSignedIn({}, shared);
@@ -6425,9 +6425,10 @@ describe("полоса Recent (documents-redesign/03)", () => {
     // Аватар владельца, не пользователя.
     expect(within(strip).getAllByText("O1")).not.toHaveLength(0);
     expect(within(strip).queryByText("GH")).toBeNull();
+    // Every shared tile of the strip has its "…", one per tile.
     expect(
-      within(strip).queryByRole("button", { name: /More options for/ }),
-    ).toBeNull();
+      within(strip).getAllByRole("button", { name: /More options for/ }),
+    ).toHaveLength(within(strip).getAllByRole("link").length);
   });
 
   it.each([

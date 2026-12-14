@@ -78,21 +78,22 @@ type Properties = {
 //
 // The title is the link, and its ::after stretches over the whole tile, as
 // in DocumentTile; the tile shows the link's keyboard focus as a ring (an
-// outline in forced colours). The tile of the user's own document has the
-// same "..." menu as its tile in the group below (DocumentRowMenu: Move to...,
-// Archive, Move to Trash; owner's decision of 2026-11-18, ADR-0015,
-// «Уточнение 2026-11-18» to decision 3), run by the same
-// DocumentActionsProvider. The button is the tile's last child, after the
+// outline in forced colours). Every tile has the same "..." menu as its
+// tile in the group below (DocumentRowMenu; owner's decision of 2026-11-18,
+// ADR-0015, «Уточнение 2026-11-18» to decision 3), run by the same
+// DocumentActionsProvider: the user's own document Labels..., Move to...,
+// Archive, Move to Trash; a document shared with the user Labels... alone
+// (ADR-0031, the amendment to ADR-0013, decision 5). The button is the tile's last child, after the
 // link in the document order (Tab and a screen reader reach the title
 // first, then its menu), never inside it, and above the link's ::after so
 // a click reaches it. It is drawn in the top right corner of the tile, on
 // the 52px band (8px + 24px), above the title, so the title row keeps its
 // whole width and the tile its 168px and its height. It shows on hover,
 // on keyboard focus, while its menu is open and always on a device that
-// cannot hover, as DocumentTile's does. A document shared with the user has
-// no menu (ADR-0013, decision 5), its owner's avatar and the hidden text
-// "Shared by ..." of SharedByLabel, no "Shared" badge: the tile is narrow,
-// and the group below carries it.
+// cannot hover, as DocumentTile's does. A document shared with the user
+// shows its owner's avatar and the hidden text "Shared by ..." of
+// SharedByLabel, no "Shared" badge: the tile is narrow, and the group below
+// carries it. The strip draws no label chips (ADR-0015, decision 3).
 //
 // The list scrolls inside itself, `overflow-x-auto`, and a scroll container
 // clips whatever is drawn outside its padding box. So the list has 12px of
@@ -156,13 +157,11 @@ const RecentStrip: FC<Properties> = ({ tab, documents, owner }) => {
                   </span>
                 </div>
               </div>
-              {document.sharing === null && (
-                <DocumentRowMenu
-                  tab={tab}
-                  document={document}
-                  className="absolute top-2 right-2 z-10 border bg-background/90 opacity-0 group-hover/tile:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-                />
-              )}
+              <DocumentRowMenu
+                tab={tab}
+                document={document}
+                className="absolute top-2 right-2 z-10 border bg-background/90 opacity-0 group-hover/tile:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+              />
             </li>
           );
         })}

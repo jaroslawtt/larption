@@ -268,17 +268,18 @@ Columns (ADR-0012, decision 7; ticket document-filters/05, its «Решено
 при согласовании»): the table's "Columns" button (`DocumentsColumnsMenu`,
 a shadcn `DropdownMenu` of `DropdownMenuCheckboxItem`s, table view only)
 shows and hides "Owner" (on "All documents" only, first after "Name",
-190px, shown by default, not a sort: the owner's avatar and full name,
+130px, 190px from 1536px, shown by default, not a sort: the owner's avatar and full name,
 "You" for the user's own; the email is not drawn, it is in the cell's
 `title` and in the hidden text a screen reader hears, "Ada Lovelace,
 ada@example.com", so two owners of one name differ), "Access" (on "All
-documents" only, right after "Owner", 120px, shown by default, not a sort:
+documents" only, right after "Owner", 100px, 120px from 1536px, shown by default, not a sort:
 an icon and what the user may do, "Owner" with a crown in `muted-foreground`
 for an own row, "Can edit" with a pencil, "Can view" with an eye in
 `foreground-600`, the icon `foreground-400`, no colour:
 `DOCUMENT_ACCESS_LABELS`, `DOCUMENT_ACCESS_ICONS`; ADR-0015, decision 5),
 "Space" (on "All documents" only, after "Access"; ADR-0020), "Labels"
-(on every tab, after "Space", 200px, shown by default, a tag icon, not a
+(on every tab, after "Space", 120px with one chip and "+N", 200px with
+three chips and "+N" from 1536px, shown by default, a tag icon, not a
 sort: the user's own labels of the row as chips in one line, ADR-0031,
 ticket document-labels/04, `labels.md`), "Versions", "Created" and "Last edited" / on Trash "Deleted"
 (`DOCUMENTS_TAB_COLUMNS`); the row selection and the "…" menu always
@@ -327,7 +328,13 @@ only code that touches `session`). Another browser tab sees the choice on
 its next page load. The table is `table-fixed` and "Name" has no width,
 so it takes the room a hidden column leaves; the table's `min-width`
 keeps "Name" at 160px or more, and below that it scrolls sideways in its
-container (ADR-0012, «Уточнение 2026-10-21 (Columns)»). That holds from
+container (ADR-0012, «Уточнение 2026-10-21 (Columns)»). The columns have
+two sets of widths (`COLUMN_WIDTHS` from 768px, `WIDE_COLUMN_WIDTHS` from
+1536px, `2xl`; ticket document-labels/04): the default columns of "All
+documents" take 751px below 1536px, so at 1280px, next to the sidebar,
+the table fits its 968px and "Name" has 217px; from 1536px they take
+1001px of the 1224px there. The `min-width` follows: `--table-min-width`
+and `--table-min-width-wide`. That holds from
 768px (`md`) only: the `min-width` is a CSS variable (`--table-min-width`)
 read by `md:min-w-(--table-min-width)`, and the columns' widths are `md:`
 classes. Below 768px the table is `w-full` with no minimum and shows
@@ -358,8 +365,8 @@ the lines between rows (`border-muted`), and before each column name its
 property icon (`DOCUMENTS_COLUMN_ICONS`: `type` for "Name", `user`, `key`,
 `hash`, `calendar`, `clock`; `aria-hidden` inside the heading's button, so
 a heading is still read as "Name", "Access"). A row is 40px, and 52px on
-Trash, whose "Deleted" holds two lines; "Owner" is 190px, "Access" 120px,
-and `min-width` counts both. A row has three more behaviours (ticket
+Trash, whose "Deleted" holds two lines; "Owner" is 130px, "Access" 100px
+(190px and 120px from 1536px), and `min-width` counts both. A row has three more behaviours (ticket
 documents-redesign/05, ADR-0015, decisions 5 and 6). "Open": after the
 title and its badges a second `Link` to the same document, `ml-auto`, with
 `tabIndex={-1}` and `aria-hidden="true"`, so the title stays the row's one
@@ -469,7 +476,8 @@ title first) and above its `::after`, drawn in the tile's top right corner
 on the band (`absolute top-2 right-2`, bordered), so it never covers the
 title and the title row keeps its width; shown on hover, keyboard focus, while its
 menu is open and always where the device cannot hover. A tile has no
-"Shared" badge (the group below has it); a shared document has no "…",
+"Shared" badge (the group below has it); a shared document has a "…"
+with "Labels…" alone (ADR-0031, the amendment to ADR-0013, decision 5),
 its owner's avatar and `SharedByLabel`'s hidden
 "Shared by …", so the link is named by the title alone; the letter is
 `aria-hidden`; a tile has no "Unsent changes" mark (the group's tile has
