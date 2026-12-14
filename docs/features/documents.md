@@ -137,7 +137,10 @@ with a key hint `F` hidden from its name and `aria-keyshortcuts="F"`)
 opens "Filter documents", a command panel (12 px corners, 13 px text): a
 field "Filter by title…" with a magnifier and an `Esc` hint, the group
 "Edited" (Any time, Today, Last 7 days, Last 30 days; on Trash too the
-last edit) as a single-choice list with a radio mark, and a footer "↑↓ to
+last edit) as a single-choice list with a radio mark, when the user has
+labels the group "Label" (boxes per label, "Find a label" from ten labels,
+"Match: Any / All" from two picked; ADR-0031, ticket document-labels/05,
+described in `labels.md`), and a footer "↑↓ to
 move · Enter to apply" with "Clear" (which also clears `q` and keeps
 `sort`; disabled while neither a filter nor `q` is set, and focus goes
 back to the field after it). The field is a `combobox` controlling the
@@ -157,9 +160,10 @@ F (no modifier; by the key's letter, or by its place, `KeyF`, when the
 layout gives a letter outside A–Z) opens the panel too, unless the key
 comes from a field, an editable element, a dialog, a menu or a listbox,
 or a dialog or menu is open. Under the header row, `DocumentsFilterChips`
-shows the filters in the URL as chips, "Edited · Today" and "Title ·
-“offsite”", each with × ("Remove Edited filter", "Remove Title filter")
-removing that one, and "Clear all" (as "Clear"); nothing without a filter
+shows the filters in the URL as chips, "Edited · Today", "Title ·
+“offsite”" and "Labels: Work, Thesis" ("· all" with `labelMatch=all`),
+each with × ("Remove Edited filter", "Remove Title filter", "Remove label
+filter", the last dropping `labels` and `labelMatch`) removing that one, and "Clear all" (as "Clear"); nothing without a filter
 (the search keeps its own chip). A chip moves focus to the Filter button
 first (`DOCUMENTS_FILTER_BUTTON_ID`), since it leaves with the URL. The
 panel and the chips write the URL through one
@@ -180,7 +184,7 @@ open with focus in its field. The header reads "3 of 12 documents"
 line, so a screen reader hears the new count after a filter. With `unfilteredTotal` 0
 the tab's empty state shows; with `total` 0 above it, `DocumentsNoResults`:
 "No documents match your filters" and a "Clear filters" link (the URL
-without `q`, `edited`, `title`; `sort` and `view` stay;
+without `q`, `edited`, `title`, `labels`, `labelMatch`; `sort` and `view` stay;
 `removeDocumentsFilters`), no "New document". The card view asks for and
 shows the first 24 documents (`DOCUMENTS_CARD_LIMIT`, `pageSize=24`; 24
 more for each "Show more", up to 240, 72 with a `q`, below; the

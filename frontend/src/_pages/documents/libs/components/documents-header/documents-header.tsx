@@ -1,3 +1,4 @@
+import { type LabelDto } from "@shared/index";
 import Link from "next/link";
 import { type FC } from "react";
 import {
@@ -42,6 +43,9 @@ type Properties = {
   place: DocumentsPlace;
   // The signed-in user, whom the import's documents are made for.
   userId: string;
+  // The user's own labels (GET /labels), for the Filter panel's Label
+  // section and the label chip (ticket document-labels/05).
+  labels: readonly LabelDto[];
 };
 
 const getCountLabel = (count: number): string => {
@@ -64,9 +68,15 @@ const DocumentsHeader: FC<Properties> = ({
   unfilteredCount,
   place,
   userId,
+  labels,
 }) => {
   return (
-    <DocumentsFilterProvider tab={tab} view={view} query={query}>
+    <DocumentsFilterProvider
+      tab={tab}
+      view={view}
+      query={query}
+      labels={labels}
+    >
       <header className={view === "table" ? "pb-5" : "pb-[22px]"}>
         {/* From md the title and the tools share a row while both fit; when
         they do not, the tools wrap under the title rather than squeezing it

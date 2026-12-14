@@ -1029,3 +1029,366 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+// Ticket document-labels/05: the Filter panel's Label section, "Match: Any /
+// All", the label chip and "Clear all". A user of their own: two labels over
+// four documents outside a space and two in one, and a third label deleted
+// after it was put on a document. The counts the header shows are
+// GET /documents' own, asked here for the same query first.
+
+let filterer: User;
+const filterLabels = { work: "", thesis: "", gone: "" };
+let filterSpace = "";
+const filterTitles = {
+  both: "Quartz Alpha",
+  work: "Basalt Beta",
+  thesis: "Quartz Gamma",
+  none: "Quartz Delta",
+  spaceBoth: "Granite Epsilon",
+  spaceWork: "Granite Zeta",
+};
+// Where the ticket's screenshots go, besides the suite's own folder.
+const FILTER_SCREENSHOTS =
+  process.env["E2E_LABEL_FILTER_SCREENSHOTS"] ?? SCREENSHOTS;
+
+// `total` of GET /documents for a query of the screen's keys.
+const listTotal = async (query: Record<string, string>): Promise<number> => {
+  const search = new URLSearchParams({
+    scope: "all",
+    page: "1",
+    pageSize: "10",
+    ...query,
+  });
+  const response = await api(
+    "GET",
+    `/documents?${search.toString()}`,
+    filterer.token,
+  );
+
+  expect(response.status).toBe(200);
+
+  return ((await response.json()) as { total: number }).total;
+};
+
+const filterPanel = (page: Page): Locator =>
+  page.getByRole("dialog", { name: "Filter documents" });
+
+// Chromium names the button "Filter , 1 active": the text, then the
+// screen-reader part after the hidden " · 1".
+const FILTER_ONE_ACTIVE = /^Filter ?, 1 active$/u;
+
+const labelBox = (page: Page, name: string): Locator =>
+  filterPanel(page)
+    .getByRole("group", { name: "Label" })
+    .getByRole("checkbox", { name });
+
+const activeFilters = (page: Page): Locator =>
+  page.getByRole("list", { name: "Active filters" });
+
+const countLine = (page: Page, text: string): Locator =>
+  page.getByRole("main").getByText(text, { exact: true });
+
+test("05 setup: labels over documents, two of them in a space", async () => {
+  filterer = await signUp("Ada Filters");
+
+  const ids: Record<keyof typeof filterTitles, string> = {
+    both: "",
+    work: "",
+    thesis: "",
+    none: "",
+    spaceBoth: "",
+    spaceWork: "",
+  };
+
+  for (const key of Object.keys(
+    filterTitles,
+  ) as (keyof typeof filterTitles)[]) {
+    ids[key] = await createDocument(filterer, filterTitles[key]);
+  }
+
+  for (const [key, name, color] of [
+    ["work", "Work", "blue"],
+    ["thesis", "Thesis", "green"],
+    ["gone", "Gone", "red"],
+  ] as const) {
+    const response = await api("POST", "/labels", filterer.token, {
+      name,
+      color,
+    });
+
+    expect(response.status).toBe(201);
+    filterLabels[key] = ((await response.json()) as { id: string }).id;
+  }
+
+  const put = async (label: string, documents: string[]): Promise<void> => {
+    expect(
+      (
+        await api("POST", `/labels/${label}/documents`, filterer.token, {
+          ids: documents,
+        })
+      ).status,
+    ).toBe(204);
+  };
+
+  await put(filterLabels.work, [
+    ids.both,
+    ids.work,
+    ids.spaceBoth,
+    ids.spaceWork,
+  ]);
+  await put(filterLabels.thesis, [ids.both, ids.thesis, ids.spaceBoth]);
+  await put(filterLabels.gone, [ids.none]);
+  expect(
+    (await api("DELETE", `/labels/${filterLabels.gone}`, filterer.token))
+      .status,
+  ).toBe(204);
+
+  filterSpace = (
+    (await (
+      await api("POST", "/spaces", filterer.token, { name: "Filter space" })
+    ).json()) as { id: string }
+  ).id;
+  expect(
+    (
+      await api("POST", "/documents/move", filterer.token, {
+        ids: [ids.spaceBoth, ids.spaceWork],
+        spaceId: filterSpace,
+      })
+    ).ok,
+  ).toBe(true);
+});
+
+test("the Label section: Any and All give different lists, Filter · 1, the chip; replace, so Back leaves the search", async ({
+  browser,
+}) => {
+  const { context, page } = await openContext(browser, filterer, {
+    theme: "light",
+    width: 1280,
+  });
+  const { work, thesis } = filterLabels;
+  const both = `${work},${thesis}`;
+  const bothInUrl = encodeURIComponent(both);
+  const all = await listTotal({});
+  const searched = await listTotal({ q: "Quartz" });
+  const anyWithQ = await listTotal({ q: "Quartz", labels: both });
+  const allWithQ = await listTotal({
+    q: "Quartz",
+    labels: both,
+    labelMatch: "all",
+  });
+  const anyTotal = await listTotal({ labels: both });
+  const allTotal = await listTotal({ labels: both, labelMatch: "all" });
+
+  // The search finds the three "Quartz" documents; Any keeps two of them,
+  // All one; without the search the two modes differ too.
+  expect([searched, anyWithQ, allWithQ]).toEqual([3, 2, 1]);
+  expect(anyTotal).toBeGreaterThan(allTotal);
+
+  await page.goto("/");
+  await expect(countLine(page, `${String(all)} documents`)).toBeVisible();
+
+  // The search is its own history entry; the filter changes after it are not.
+  await page.goto("/?q=Quartz");
+  await expect(
+    countLine(page, `${String(searched)} of ${String(all)} documents`),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: /^Filter/u }).click();
+  await labelBox(page, "Work").click();
+  await expect(page).toHaveURL(`${FRONTEND}/?q=Quartz&labels=${work}`);
+  await labelBox(page, "Thesis").click();
+  await expect(page).toHaveURL(`${FRONTEND}/?q=Quartz&labels=${bothInUrl}`);
+  await expect(
+    countLine(page, `${String(anyWithQ)} of ${String(all)} documents`),
+  ).toBeVisible();
+
+  const main = page.getByRole("main");
+
+  await expect(main.getByText(filterTitles.both).first()).toBeVisible();
+  await expect(main.getByText(filterTitles.thesis).first()).toBeVisible();
+  await expect(main.getByText(filterTitles.none)).toHaveCount(0);
+
+  await filterPanel(page).getByRole("radio", { name: "All" }).click();
+  await expect(page).toHaveURL(
+    `${FRONTEND}/?q=Quartz&labels=${bothInUrl}&labelMatch=all`,
+  );
+  await expect(
+    countLine(page, `${String(allWithQ)} of ${String(all)} documents`),
+  ).toBeVisible();
+  await expect(main.getByText(filterTitles.thesis)).toHaveCount(0);
+  await expect(main.getByText(filterTitles.both).first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(filterPanel(page)).toBeHidden();
+
+  // Back: the list before the search, not a step of the filter.
+  await page.goBack();
+  await expect(page).toHaveURL(`${FRONTEND}/`);
+  await expect(countLine(page, `${String(all)} documents`)).toBeVisible();
+
+  // Without the search: Any, then All; the chip; "Filter · 1" either way.
+  await page.goto(`/?labels=${bothInUrl}`);
+  await expect(
+    countLine(page, `${String(anyTotal)} of ${String(all)} documents`),
+  ).toBeVisible();
+  await expect(activeFilters(page)).toHaveText("Labels: Work, Thesis");
+  await page.getByRole("button", { name: FILTER_ONE_ACTIVE }).click();
+  await filterPanel(page).getByRole("radio", { name: "All" }).click();
+  await expect(
+    countLine(page, `${String(allTotal)} of ${String(all)} documents`),
+  ).toBeVisible();
+  await expect(activeFilters(page)).toHaveText("Labels: Work, Thesis · all");
+  await expect(
+    page.getByRole("button", { name: FILTER_ONE_ACTIVE }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // The chip's ×: both keys go, the count is the whole list's.
+  await page.getByRole("button", { name: "Remove label filter" }).click();
+  await expect(page).toHaveURL(`${FRONTEND}/`);
+  await expect(countLine(page, `${String(all)} documents`)).toBeVisible();
+
+  // "Clear all" drops the labels with the period.
+  await page.goto(`/?edited=7d&labels=${work}`);
+  await page.getByRole("button", { name: "Clear all" }).click();
+  await expect(page).toHaveURL(`${FRONTEND}/`);
+
+  await context.close();
+});
+
+test("the Label filter inside a space, and a link naming a deleted label", async ({
+  browser,
+}) => {
+  const { context, page } = await openContext(browser, filterer, {
+    theme: "light",
+    width: 1280,
+  });
+  const { work, thesis, gone } = filterLabels;
+  const main = page.getByRole("main");
+
+  await page.goto(`/?space=${filterSpace}`);
+  await expect(countLine(page, "2 documents")).toBeVisible();
+  await page.getByRole("button", { name: /^Filter/u }).click();
+  await labelBox(page, "Thesis").click();
+  await expect(page).toHaveURL(
+    `${FRONTEND}/?space=${filterSpace}&labels=${thesis}`,
+  );
+  await expect(countLine(page, "1 of 2 documents")).toBeVisible();
+  await labelBox(page, "Work").click();
+  await expect(countLine(page, "2 of 2 documents")).toBeVisible();
+  await filterPanel(page).getByRole("radio", { name: "All" }).click();
+  await expect(countLine(page, "1 of 2 documents")).toBeVisible();
+  await expect(main.getByText(filterTitles.spaceBoth).first()).toBeVisible();
+  await expect(main.getByText(filterTitles.spaceWork)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // A deleted label's id: the list leaves it out, the chip does not name it
+  // and the panel has no box for it.
+  const all = await listTotal({});
+  const workTotal = await listTotal({ labels: work });
+
+  await page.goto(`/?labels=${work},${gone}`);
+  await expect(
+    countLine(page, `${String(workTotal)} of ${String(all)} documents`),
+  ).toBeVisible();
+  await expect(activeFilters(page)).toHaveText("Labels: Work");
+  await page.getByRole("button", { name: FILTER_ONE_ACTIVE }).click();
+  await expect(
+    filterPanel(page)
+      .getByRole("group", { name: "Label" })
+      .getByRole("checkbox"),
+  ).toHaveCount(2);
+  await expect(labelBox(page, "Work")).toBeChecked();
+  await page.keyboard.press("Escape");
+
+  await page.goto(`/?labels=${gone}`);
+  await expect(countLine(page, `${String(all)} documents`)).toBeVisible();
+  await expect(activeFilters(page)).toHaveCount(0);
+
+  await context.close();
+});
+
+for (const theme of ["light", "dark"] as const) {
+  for (const width of [1280, 390] as const) {
+    const suffix = `${theme}-${String(width)}`;
+
+    test(`05, ${suffix}: the panel with Label and Match, the chip row and the list fit`, async ({
+      browser,
+    }) => {
+      const { context, page } = await openContext(browser, filterer, {
+        theme,
+        width,
+      });
+      const both = encodeURIComponent(
+        `${filterLabels.work},${filterLabels.thesis}`,
+      );
+
+      await page.goto(`/?labels=${both}&labelMatch=all`);
+      await expect(activeFilters(page)).toHaveText(
+        "Labels: Work, Thesis · all",
+      );
+
+      // Nothing scrolls sideways; the chip row and the toolbar are whole.
+      const overflow = await page.evaluate(() => {
+        const root = document.documentElement;
+        const main = document.querySelector("main");
+
+        return {
+          page: root.scrollWidth - root.clientWidth,
+          main: main === null ? 0 : main.scrollWidth - main.clientWidth,
+        };
+      });
+
+      expect(overflow).toEqual({ page: 0, main: 0 });
+      await expectInViewport(page, [
+        activeFilters(page),
+        page.getByRole("button", { name: "Remove label filter" }),
+        page.getByRole("button", { name: "Clear all" }),
+        page.getByRole("button", { name: /^Filter/u }),
+      ]);
+
+      if (theme === "dark") {
+        await expectNoContrastFailures(page, `label chip, ${suffix}`);
+      }
+
+      await page.waitForTimeout(500);
+      await page.screenshot({
+        path: join(FILTER_SCREENSHOTS, `label-filter-list-${suffix}.png`),
+      });
+
+      await page.getByRole("button", { name: /^Filter/u }).click();
+      await expect(labelBox(page, "Work")).toBeChecked();
+      await waitForCalm(page);
+      await expectInViewport(page, [
+        labelBox(page, "Work"),
+        labelBox(page, "Thesis"),
+        filterPanel(page).getByRole("radio", { name: "All" }),
+      ]);
+
+      if (width < 768) {
+        // The touch target is the whole row of a box or a radio.
+        await expectInViewport(
+          page,
+          [
+            filterPanel(page).locator("label", {
+              has: page.getByRole("checkbox", { name: "Work" }),
+            }),
+            filterPanel(page).locator("label", {
+              has: page.getByRole("radio", { name: "All" }),
+            }),
+          ],
+          { minTouchSize: true },
+        );
+      }
+
+      if (theme === "dark") {
+        await expectNoContrastFailures(page, `filter panel, ${suffix}`);
+      }
+
+      await page.screenshot({
+        path: join(FILTER_SCREENSHOTS, `label-filter-panel-${suffix}.png`),
+      });
+
+      await context.close();
+    });
+  }
+}

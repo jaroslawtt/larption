@@ -45,6 +45,7 @@ describe("DocumentsHeader: панель инструментов на телеф
           unfilteredCount={3}
           place={place}
           userId="user-1"
+          labels={[]}
         />
       </DocumentsColumnsProvider>,
     );
@@ -75,6 +76,7 @@ describe("DocumentsHeader: панель инструментов на телеф
         unfilteredCount={3}
         place={place}
         userId="user-1"
+        labels={[]}
       />,
     );
 
@@ -106,6 +108,7 @@ describe("DocumentsHeader: панель инструментов на телеф
           unfilteredCount={3}
           place={null}
           userId="user-1"
+          labels={[]}
         />
       </DocumentsColumnsProvider>,
     );
@@ -127,6 +130,7 @@ describe("DocumentsHeader: панель инструментов на телеф
         unfilteredCount={3}
         place={null}
         userId="user-1"
+        labels={[]}
       />,
     );
 

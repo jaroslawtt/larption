@@ -1,5 +1,6 @@
 "use client";
 
+import { DocumentLabelMatch, type LabelDto } from "@shared/index";
 import { useRouter } from "next/navigation";
 import {
   createContext,
@@ -21,19 +22,27 @@ import {
   type DocumentsView,
 } from "../../types/types";
 
-// What the Filter panel edits: the period and the title text as typed,
-// untrimmed (getDocumentsPath trims it for the URL).
+// What the Filter panel edits: the period, the title text as typed,
+// untrimmed (getDocumentsPath trims it for the URL), and the label filter
+// (ADR-0031): the ids in the order they were picked, none for no filter,
+// and how they join, `all` or `undefined` for the default `any`.
 type DocumentsFilters = {
   edited: DocumentsQuery["edited"];
   title: string;
+  labels: readonly string[];
+  labelMatch: DocumentsQuery["labelMatch"];
 };
 
-// A filter a chip under the heading removes on its own.
-type DocumentsFilterName = keyof DocumentsFilters;
+// A filter a chip under the heading removes on its own; "labels" removes
+// the ids and their match together.
+type DocumentsFilterName = "edited" | "labels" | "title";
 
 type DocumentsFilterContextValue = {
   // The list's filters, order and search, from the URL.
   query: DocumentsQuery;
+  // The user's own labels (GET /labels), for the panel's Label section and
+  // the label chip's names; empty when the read failed.
+  labels: readonly LabelDto[];
   // Puts the filters into the URL at once.
   applyFilters: (filters: DocumentsFilters) => void;
   // Puts them into the URL after the typing pause.
@@ -49,37 +58,71 @@ type Properties = {
   tab: DocumentsTab;
   view: DocumentsView;
   query: DocumentsQuery;
+  labels: readonly LabelDto[];
   children: ReactNode;
 };
 
 const DocumentsFilterContext =
   createContext<DocumentsFilterContextValue | null>(null);
 
+const NO_LABEL_IDS: readonly string[] = [];
+
 const toDocumentsFilters = ({
   edited,
   title,
+  labels,
+  labelMatch,
 }: DocumentsQuery): DocumentsFilters => ({
   edited,
   title: title ?? "",
+  labels: labels ?? NO_LABEL_IDS,
+  labelMatch,
 });
 
 // The query with other filters: the place (the list's baseline, ADR-0020,
-// decision 3), the search, the label filter (a sidebar label's link sets it,
-// ADR-0031; the panel does not offer it yet) and the order are kept.
+// decision 3), the search and the order are kept. The match goes only with
+// labels; the panel itself drops it below two labels, where it shows no
+// switch (ticket document-labels/05), and a URL's own `labelMatch=all` beside
+// one label is left as it came.
 const withFilters = (
   query: DocumentsQuery,
-  { edited, title }: DocumentsFilters,
+  { edited, title, labels, labelMatch }: DocumentsFilters,
 ): DocumentsQuery => {
   return {
     ...(query.space === undefined ? {} : { space: query.space }),
     ...(query.folder === undefined ? {} : { folder: query.folder }),
     ...(query.q === undefined ? {} : { q: query.q }),
-    ...(query.labels === undefined ? {} : { labels: query.labels }),
-    ...(query.labelMatch === undefined ? {} : { labelMatch: query.labelMatch }),
     ...(query.sort === undefined ? {} : { sort: query.sort }),
     ...(edited === undefined ? {} : { edited }),
     title,
+    ...(labels.length === 0 ? {} : { labels: [...labels] }),
+    ...(labels.length > 0 && labelMatch === DocumentLabelMatch.ALL
+      ? { labelMatch }
+      : {}),
   };
+};
+
+// What a chip's × leaves of the filters.
+const withoutFilter = (
+  filters: DocumentsFilters,
+  name: DocumentsFilterName,
+): DocumentsFilters => {
+  switch (name) {
+    case "edited": {
+      return { ...filters, edited: undefined };
+    }
+    case "title": {
+      return { ...filters, title: "" };
+    }
+    case "labels": {
+      return { ...filters, labels: NO_LABEL_IDS, labelMatch: undefined };
+    }
+    default: {
+      const exhaustive: never = name;
+
+      return exhaustive;
+    }
+  }
 };
 
 // The URL writing of the header's Filter panel and of the chips under the
@@ -98,6 +141,7 @@ const DocumentsFilterProvider: FC<Properties> = ({
   tab,
   view,
   query,
+  labels,
   children,
 }) => {
   const router = useRouter();
@@ -105,11 +149,13 @@ const DocumentsFilterProvider: FC<Properties> = ({
     timeoutId: ReturnType<typeof setTimeout>;
     query: DocumentsQuery;
   } | null>(null);
-  // The last URL this provider asked for and its query, to tell its own
-  // navigation from another one when the URL's query changes, and to build
-  // the next change on it while the URL has not caught up yet.
+  // The URLs this provider asked for that the screen has not moved past, the
+  // last one last, and the query of the last one: to tell its own navigation
+  // from another one when the URL's query changes (quick changes arrive one
+  // by one: each of them is its own), and to build the next change on the
+  // last one while the URL has not caught up yet.
   const requestedReference = useRef<{
-    path: string;
+    paths: readonly string[];
     query: DocumentsQuery;
   } | null>(null);
 
@@ -139,17 +185,41 @@ const DocumentsFilterProvider: FC<Properties> = ({
   // (page 1, defaults left out), so its own navigation compares equal.
   const currentPath = getPath(query);
 
+  // The URL on screen for navigate, which a timeout may call from an older
+  // render.
+  const shownPathReference = useRef(currentPath);
+
   useEffect(() => {
-    if (currentPath !== requestedReference.current?.path) {
+    shownPathReference.current = currentPath;
+
+    const requested = requestedReference.current;
+    const index = requested?.paths.lastIndexOf(currentPath) ?? -1;
+
+    if (requested === null || index === -1) {
       cancelPending();
       requestedReference.current = null;
+
+      return;
     }
+
+    // The URLs asked for before this one will not come any more.
+    requestedReference.current = {
+      ...requested,
+      paths: requested.paths.slice(index),
+    };
   }, [cancelPending, currentPath]);
 
   const navigate = (nextQuery: DocumentsQuery): void => {
     const path = getPath(nextQuery);
+    const paths = requestedReference.current?.paths ?? [];
 
-    requestedReference.current = { path, query: nextQuery };
+    // Back at the URL on screen, the screen will not move: the URLs asked
+    // for before it will not come, and one of them coming later (Back) is
+    // not this provider's.
+    requestedReference.current = {
+      paths: path === shownPathReference.current ? [path] : [...paths, path],
+      query: nextQuery,
+    };
     router.replace(path, { scroll: false });
   };
 
@@ -170,6 +240,7 @@ const DocumentsFilterProvider: FC<Properties> = ({
 
   const value: DocumentsFilterContextValue = {
     query,
+    labels,
     applyFilters: (filters) => {
       replace(withFilters(getBaseQuery(), filters));
     },
@@ -194,16 +265,8 @@ const DocumentsFilterProvider: FC<Properties> = ({
     },
     removeFilter: (name) => {
       const base = getBaseQuery();
-      const filters = toDocumentsFilters(base);
 
-      replace(
-        withFilters(
-          base,
-          name === "edited"
-            ? { ...filters, edited: undefined }
-            : { ...filters, title: "" },
-        ),
-      );
+      replace(withFilters(base, withoutFilter(toDocumentsFilters(base), name)));
     },
   };
 

@@ -28,8 +28,8 @@ const DocumentsNoResults: FC<Properties> = ({ clearPath }) => {
         No documents match your filters
       </h2>
       <p className="max-w-[320px] pt-1.5 break-words text-[13px] text-muted-foreground">
-        Try another period or other text, or clear the filters to see the whole
-        list.
+        Try another period, other text or other labels, or clear the filters to
+        see the whole list.
       </p>
       <Button
         asChild
