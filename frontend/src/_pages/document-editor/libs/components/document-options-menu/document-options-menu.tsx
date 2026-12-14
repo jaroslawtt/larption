@@ -2,6 +2,7 @@
 import {
   DocumentAccess,
   type DocumentExportFormatValue,
+  type DocumentLabelDto,
   type DocumentSpaceDto,
   type SpaceDto,
 } from "@shared/index";
@@ -14,7 +15,11 @@ import { useDocumentCommentsContext } from "../document-comments-panel/document-
 import { useDocumentSave } from "../document-save-provider/document-save-provider";
 import { useVersionHistoryOpener } from "../document-version-history/version-history-opener";
 import { useDocumentPublication } from "../publish-to-web/document-publication-provider";
-import { Icon, MoveDocumentsDialog } from "~/libs/components/components";
+import {
+  Icon,
+  LabelPicker,
+  MoveDocumentsDialog,
+} from "~/libs/components/components";
 import {
   Button,
   DropdownMenu,
@@ -71,7 +76,20 @@ const undoTrash = async (id: string, refresh: () => void): Promise<void> => {
   refresh();
 };
 
+// "Labels…" (ADR-0031): the user's set, the document's own labels of the
+// user's (GET /documents/:id) and whether closing the picker after a change
+// reads the page again (not on the draft's page: a refresh there would draw
+// the [id] page in its place).
+type DocumentOptionsLabels = {
+  items: readonly DocumentLabelDto[];
+  documentLabels: readonly DocumentLabelDto[];
+  isRefreshedOnClose: boolean;
+};
+
 type Properties = {
+  // Left out (the offline bar draws no menu at all), the menu has no
+  // "Labels…".
+  labels?: DocumentOptionsLabels | undefined;
   // The owner's "Move to…" (ADR-0020): the user's own spaces and where the
   // document lies now. Left out, the menu has no such item.
   place?:
@@ -129,9 +147,16 @@ const DisabledTrigger: FC = () => {
 // to stays. A failure is a toast with the backend's message; the page
 // stays.
 //
+// "Labels…" (ADR-0031; spec of document-labels, decision 5) is there for
+// every reader of a stored document, a viewer too: a label is the user's
+// own. It opens the label picker by this button once the menu has closed,
+// and closing the picker brings focus back here. The menu keeps what the
+// picker left (the set may have a new label), so it opens again from there
+// also where the page is not read again.
+//
 // One request at a time: while one is out the button is aria-disabled
 // and the menu does not open.
-const DocumentOptionsMenu: FC<Properties> = ({ place }) => {
+const DocumentOptionsMenu: FC<Properties> = ({ labels, place }) => {
   const router = useRouter();
   const {
     state: publicationState,
@@ -145,6 +170,11 @@ const DocumentOptionsMenu: FC<Properties> = ({ place }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [isMoveOpen, setIsMoveOpen] = useState(false);
+  const [isLabelsOpen, setIsLabelsOpen] = useState(false);
+  const [labelSet, setLabelSet] = useState(labels?.items ?? []);
+  const [documentLabels, setDocumentLabels] = useState(
+    labels?.documentLabels ?? [],
+  );
   // An export in flight, and the reason the last one was refused.
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -441,6 +471,18 @@ const DocumentOptionsMenu: FC<Properties> = ({ place }) => {
               <DropdownMenuSeparator />
             </>
           )}
+          {labels !== undefined && (
+            <DropdownMenuItem
+              onSelect={() => {
+                pendingAction.current = () => {
+                  setIsLabelsOpen(true);
+                };
+              }}
+            >
+              <Icon name="tag" className="size-4" />
+              Labels…
+            </DropdownMenuItem>
+          )}
           {isOwner && place !== undefined && (
             <DropdownMenuItem
               onSelect={() => {
@@ -451,7 +493,9 @@ const DocumentOptionsMenu: FC<Properties> = ({ place }) => {
               Move to…
             </DropdownMenuItem>
           )}
-          {isOwner && place !== undefined && <DropdownMenuSeparator />}
+          {(labels !== undefined || (isOwner && place !== undefined)) && (
+            <DropdownMenuSeparator />
+          )}
           <DropdownMenuLabel>Export</DropdownMenuLabel>
           {DOCUMENT_EXPORT_OPTIONS.map((option) => {
             const labelId = `${idPrefix}-${option.id}-label`;
@@ -542,6 +586,24 @@ const DocumentOptionsMenu: FC<Properties> = ({ place }) => {
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {labels !== undefined && (
+        <LabelPicker
+          isOpen={isLabelsOpen}
+          onOpenChange={setIsLabelsOpen}
+          anchorRef={triggerRef}
+          labels={labelSet}
+          documents={[{ id, labels: documentLabels }]}
+          isRefreshedOnClose={labels.isRefreshedOnClose}
+          onSettled={(state) => {
+            setLabelSet(state.labels);
+            setDocumentLabels(
+              state.labels.filter(
+                (label) => state.assigned.get(label.id)?.has(id) === true,
+              ),
+            );
+          }}
+        />
+      )}
       {isOwner && place !== undefined && (
         <MoveDocumentsDialog
           isOpen={isMoveOpen}
@@ -564,4 +626,4 @@ const DocumentOptionsMenu: FC<Properties> = ({ place }) => {
   );
 };
 
-export { DocumentOptionsMenu };
+export { DocumentOptionsMenu, type DocumentOptionsLabels };

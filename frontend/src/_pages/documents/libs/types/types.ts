@@ -110,11 +110,18 @@ type DocumentListItem = Pick<
   // The owner's own place of the document (ADR-0020, decision 3), `null`
   // for a document outside every space and for a shared one.
   space: DocumentSummaryDto["space"];
+  // The user's own labels on it (ADR-0031), by name case aside: the chips
+  // of the tile and of the table's "Labels", and the picker's start.
+  labels: DocumentSummaryDto["labels"];
 };
 
 // The documents an action is called for: their ids go to the backend, the
-// title names a single one in the Delete forever question.
-type DocumentActionTarget = Pick<DocumentListItem, "id" | "space" | "title">;
+// title names a single one in the Delete forever question, the labels are
+// where "Labels…" starts from.
+type DocumentActionTarget = Pick<
+  DocumentListItem,
+  "id" | "labels" | "space" | "title"
+>;
 
 export {
   type DocumentAction,

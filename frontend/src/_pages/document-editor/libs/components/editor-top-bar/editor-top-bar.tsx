@@ -28,6 +28,8 @@ type Properties = {
   // The owner's "Move to…": the user's spaces and where the document lies;
   // left out where the document cannot be moved from this page.
   place?: ComponentProps<typeof DocumentOptionsMenu>["place"];
+  // "Labels…" of the options menu (ADR-0031); the offline bar has no menu.
+  labels?: ComponentProps<typeof DocumentOptionsMenu>["labels"];
   // The page was opened with no network from the offline shell (ADR-0023):
   // no Next router there (a `<Link>` asks for an RSC payload that fails), so
   // the breadcrumbs are plain anchors, and what needs the server (Share,
@@ -55,6 +57,7 @@ const EditorTopBar: FC<Properties> = ({
   isTrashed = false,
   space = null,
   place,
+  labels,
   isOffline = false,
 }) => {
   const BreadcrumbLink = isOffline ? "a" : Link;
@@ -159,7 +162,7 @@ const EditorTopBar: FC<Properties> = ({
             <ShareDialog />
             <DocumentVersionHistory title={title} />
             <DocumentCommentsButton />
-            <DocumentOptionsMenu place={place} />
+            <DocumentOptionsMenu place={place} labels={labels} />
           </div>
         )}
       </header>

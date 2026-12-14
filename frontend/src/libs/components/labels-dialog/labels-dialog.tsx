@@ -72,6 +72,10 @@ const getFailureMessage = (
     case "invalid": {
       return NAME_MESSAGE;
     }
+    // The two refusals of adding a label to documents, which the dialog
+    // never does.
+    case "document-in-trash":
+    case "document-label-limit":
     case "error": {
       return message;
     }

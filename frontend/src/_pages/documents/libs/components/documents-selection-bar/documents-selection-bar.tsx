@@ -12,7 +12,10 @@ import {
 } from "../../types/types";
 import { useDocumentActions } from "../document-actions-provider/document-actions-provider";
 import { DocumentPurgeDialog } from "../document-purge-dialog/document-purge-dialog";
-import { ExportDocumentsDialog } from "~/libs/components/components";
+import {
+  ExportDocumentsDialog,
+  LabelPicker,
+} from "~/libs/components/components";
 import { Button } from "~/libs/components/ui/ui";
 
 const BUTTON_CLASS =
@@ -35,7 +38,10 @@ type Properties = {
 };
 
 // Shown above the table while at least one row is selected, on every tab:
-// on "All documents" "Move to…" (the Move dialog, ADR-0020), and the tab's
+// "Labels…" on "All documents" and the archive (the label picker by its
+// button, ADR-0031: a label checked on some of the rows is "mixed", and
+// each change goes to every selected row at once, all or nothing), on
+// "All documents" "Move to…" (the Move dialog, ADR-0020), and the tab's
 // archive and Trash actions (DOCUMENTS_TAB_ACTIONS) for every
 // selected row in one request (ADR-0011, decision 9). "Export…" (all tabs but
 // Trash, ADR-0025, decision 10) opens the export dialog for the selected
@@ -49,9 +55,14 @@ const DocumentsSelectionBar: FC<Properties> = ({
   documents,
   onActionSuccess,
 }) => {
-  const { isPending, runAction, openMove } = useDocumentActions();
+  const { labels, isPending, runAction, openMove } = useDocumentActions();
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [isLabelsOpen, setIsLabelsOpen] = useState(false);
+  const labelsButtonRef = useRef<HTMLButtonElement>(null);
+  // "Labels…" (ADR-0031) on "All documents" and the archive: a document in
+  // Trash takes no label.
+  const isLabelsShown = tab !== DocumentListScope.TRASHED;
   const barRef = useRef<HTMLDivElement>(null);
   const purgeButtonRef = useRef<HTMLButtonElement>(null);
   const moveButtonRef = useRef<HTMLButtonElement>(null);
@@ -83,6 +94,22 @@ const DocumentsSelectionBar: FC<Properties> = ({
         {documents.length} selected
       </p>
       <div className="flex items-center gap-1.5">
+        {isLabelsShown && (
+          <Button
+            ref={labelsButtonRef}
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-haspopup="dialog"
+            aria-expanded={isLabelsOpen}
+            className={BUTTON_CLASS}
+            onClick={() => {
+              setIsLabelsOpen((open) => !open);
+            }}
+          >
+            Labels…
+          </Button>
+        )}
         {tab === DocumentListScope.ALL && (
           <Button
             ref={moveButtonRef}
@@ -157,6 +184,15 @@ const DocumentsSelectionBar: FC<Properties> = ({
           </Button>
         ))}
       </div>
+      {isLabelsShown && (
+        <LabelPicker
+          isOpen={isLabelsOpen}
+          onOpenChange={setIsLabelsOpen}
+          anchorRef={labelsButtonRef}
+          labels={labels}
+          documents={documents}
+        />
+      )}
       {tab !== DocumentListScope.TRASHED && (
         <ExportDocumentsDialog
           isOpen={isExportOpen}

@@ -107,6 +107,7 @@ const toDocumentListItem = (
     sharing: getSharing(document),
     trash: getTrashLabels(trashedAt, now),
     space: document.space,
+    labels: document.labels,
   };
 };
 

@@ -19,6 +19,8 @@ const FAILURE_BY_STATUS_CODE: Partial<Record<number, LabelsFailure>> = {
 const FAILURE_BY_CODE: Partial<Record<string, LabelsFailure>> = {
   [LabelErrorCode.LABEL_LIMIT]: "label-limit",
   [LabelErrorCode.LABEL_NAME_TAKEN]: "label-name-taken",
+  [LabelErrorCode.DOCUMENT_LABEL_LIMIT]: "document-label-limit",
+  [LabelErrorCode.DOCUMENT_IN_TRASH]: "document-in-trash",
 };
 
 type Request<T> = {

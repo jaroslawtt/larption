@@ -57,12 +57,14 @@ type DocumentId = DocumentListItem["id"];
 // (shadcn's `Table` wraps it in `overflow-x-auto`) instead of squeezing
 // the titles or cutting the right-hand columns off. "Owner" is 190px: the
 // owner's 22px avatar, its 8px gap and a name (the email is in the cell's
-// `title`), "Access" 120px for an icon and "Can edit".
+// `title`), "Access" 120px for an icon and "Can edit". "Labels" 200px: three
+// short chips and "+N" in one line; longer names are cut.
 const COLUMN_WIDTHS = {
   selection: 29,
   owner: 190,
   access: 120,
   space: 150,
+  labels: 200,
   versions: 90,
   created: 120,
   edited: 170,
@@ -81,6 +83,7 @@ const COLUMN_WIDTH_CLASSES = {
   owner: "md:w-[190px]",
   access: "md:w-[120px]",
   space: "md:w-[150px]",
+  labels: "md:w-[200px]",
   versions: "md:w-[90px]",
   created: "md:w-[120px]",
   edited: "w-[110px] md:w-[170px]",
@@ -274,9 +277,11 @@ type Properties = {
 // The selection bar and each row's "…" menu run the tab's archive and
 // Trash actions (ADR-0011, decision 9); a tab with none would have no
 // actions column. Only the user's own documents take them (ADR-0013,
-// decision 5): a row shared with the user has no checkbox and no "…", and
-// "Select all" selects and counts only the page's own rows, so the bar
-// never holds another's document. On a page of shared rows only "Select
+// decision 5): a row shared with the user has no checkbox, and its "…"
+// holds only "Labels…" (ADR-0031, the amendment to that decision); "Select
+// all" selects and counts only the page's own rows, so the bar never holds
+// another's document. "Labels" (ADR-0031) shows the user's own labels of
+// each row as chips, on every tab, after "Space". On a page of shared rows only "Select
 // all" stays in the header, disabled, and the actions column stays too:
 // the header does not change between pages. After the bar's action the
 // selection is cleared. The
@@ -459,6 +464,13 @@ const DocumentsTable: FC<Properties> = ({
                 icon={DOCUMENTS_COLUMN_ICONS.space}
                 label="Space"
                 widthClass={COLUMN_WIDTH_CLASSES.space}
+              />
+            )}
+            {columns.includes("labels") && (
+              <PlainHead
+                icon={DOCUMENTS_COLUMN_ICONS.labels}
+                label="Labels"
+                widthClass={COLUMN_WIDTH_CLASSES.labels}
               />
             )}
             {columns.includes("versions") && (

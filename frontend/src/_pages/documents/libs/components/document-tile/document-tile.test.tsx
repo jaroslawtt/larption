@@ -26,6 +26,7 @@ const makeDocument = (
   sharing: null,
   trash: null,
   space: null,
+  labels: [],
 });
 
 const OWNER = { initials: "GH", tone: AvatarTone.DARK, avatar: null } as const;

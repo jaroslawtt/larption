@@ -65,11 +65,12 @@ const ItemLabel: FC<ItemLabelProperties> = ({ icon, children }) => {
 
 // The table's Columns button and its menu (ADR-0012, decisions 7 and 8),
 // a checklist. The button counts the shown columns, "Name" included:
-// "6/7" on "All documents" with the default choice, its name says it in
-// words ("Columns, 6 of 7 shown"). The menu, "Show in table", opens with
+// "7/8" on "All documents" with the default choice, its name says it in
+// words ("Columns, 7 of 8 shown"). The menu, "Show in table", opens with
 // "Name", checked and disabled with a lock, as it is always shown; then a
 // checkbox per column the tab's table has — "Owner", "Access" and "Space"
-// only on "All documents", "Versions", "Created", "Last edited" or, on Trash,
+// only on "All documents", "Labels" (ADR-0031), "Versions", "Created",
+// "Last edited" or, on Trash,
 // "Deleted" — each with its heading's icon, checked while the column is
 // shown. Below, "Show all" shows this tab's hidden columns and "Reset"
 // sets this tab's columns back to the default (of them only "Created"

@@ -17,6 +17,7 @@ import { AvatarTone } from "~/libs/enums/enums";
 // The menu reads the screen's actions from DocumentActionsProvider; here
 // they are spies, so a test sees which action a menu item asked for.
 const actions = vi.hoisted(() => ({
+  labels: [],
   isPending: false as boolean,
   runAction: vi.fn(() => Promise.resolve(true)),
   openMove: vi.fn(),
@@ -67,6 +68,7 @@ const makeDocument = (id: string): DocumentListItem => ({
   sharing: null,
   trash: null,
   space: null,
+  labels: [],
 });
 
 const OWNER = { initials: "GH", tone: AvatarTone.DARK, avatar: null } as const;

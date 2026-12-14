@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getLabelsOrEmpty } from "../../api/get-labels";
 import { labelCreateAction } from "./label-create.action";
 import { labelDeleteAction } from "./label-delete.action";
+import {
+  labelDocumentsAddAction,
+  labelDocumentsRemoveAction,
+} from "./label-documents.action";
 import { labelUpdateAction } from "./label-update.action";
 
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
@@ -139,6 +143,64 @@ describe("label actions (ADR-0031)", () => {
     const fetchMock = stubFetch(204);
 
     expect(await labelDeleteAction("../users")).toMatchObject({
+      reason: "invalid",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("adding and removing a label on documents (ADR-0031)", () => {
+  const DOCUMENT_IDS = [
+    "1b8f2c1e-5d4a-4f3b-9c2d-1e0f9a8b7c6d",
+    "2b8f2c1e-5d4a-4f3b-9c2d-1e0f9a8b7c6d",
+  ];
+
+  it("adds: POST /labels/:id/documents with the ids", async () => {
+    const fetchMock = stubFetch(204);
+
+    expect(await labelDocumentsAddAction(LABEL_ID, DOCUMENT_IDS)).toEqual({
+      status: "success",
+      data: null,
+    });
+    expect(getRequest(fetchMock)).toEqual({
+      url: `http://localhost:3001/labels/${LABEL_ID}/documents`,
+      method: "POST",
+      body: { ids: DOCUMENT_IDS },
+    });
+  });
+
+  it("removes: POST /labels/:id/documents/remove with the ids", async () => {
+    const fetchMock = stubFetch(204);
+
+    await labelDocumentsRemoveAction(LABEL_ID, DOCUMENT_IDS);
+    expect(getRequest(fetchMock)).toEqual({
+      url: `http://localhost:3001/labels/${LABEL_ID}/documents/remove`,
+      method: "POST",
+      body: { ids: DOCUMENT_IDS },
+    });
+  });
+
+  it.each([
+    ["document-label-limit", "document-label-limit"],
+    ["document-in-trash", "document-in-trash"],
+  ])("a 409 %s has its own reason", async (code, reason) => {
+    stubFetch(409, { code, message: "Refused" });
+
+    expect(await labelDocumentsAddAction(LABEL_ID, DOCUMENT_IDS)).toEqual({
+      status: "error",
+      reason,
+      message: "Refused",
+    });
+  });
+
+  it.each([
+    ["no ids", []],
+    ["an id twice", [DOCUMENT_IDS[0] ?? "", DOCUMENT_IDS[0] ?? ""]],
+    ["an id that is no UUID", ["../users"]],
+  ])("%s is not sent", async (_name, ids) => {
+    const fetchMock = stubFetch(204);
+
+    expect(await labelDocumentsAddAction(LABEL_ID, ids)).toMatchObject({
       reason: "invalid",
     });
     expect(fetchMock).not.toHaveBeenCalled();

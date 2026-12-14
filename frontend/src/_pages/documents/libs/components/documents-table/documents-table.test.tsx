@@ -84,6 +84,7 @@ const makeItems = (tab: DocumentsTab, hasSpace = false): DocumentListItem[] => {
             folder: { id: FOLDER_ID, name: "Q4" },
           }
         : null,
+    labels: [],
   }));
 };
 
