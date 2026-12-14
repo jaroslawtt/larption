@@ -119,3 +119,13 @@ ADR-0013 is not edited: its amendment (a "…" menu with only "Labels…" on som
 
 ## 7. How it was checked
 `pnpm exec vitest run shared/src/packages/labels/labels.test.ts` (schemas: name length in code points, control characters, extra keys, empty update, ids with a repeat, an uppercase UUID, 51 ids). `pnpm --filter @driftless/backend test src/packages/labels/labels.test.ts` (18 tests on `driftless_test`, users deleted with `deleteTestUsers`). After review two tests were added and each was shown red against the code it guards: `documentCount` leaves out a document in Trash or the Archive for owner and member (red with the `archived_at`/`trashed_at` filter deleted from `documentCountOf`), and a PATCH of someone else's or a missing label with a name the caller already uses is 404, not 409 (red with the ownership check moved back after the name check in `LabelService.update`). Adding `ApiPath.LABELS` made the controller record of `ServerApplication` require a `/labels` entry, so the eleven tests and one script that build a `ServerApplication` with stub controllers got a `[ApiPath.LABELS]` stub. Then `pnpm lint`, `pnpm typecheck`, `pnpm test` and the gate (fast).
+
+## 8. What review found and what remains
+
+> VERIFIED — labels storage and API (document-labels/01) at d93681c1.
+>
+> - Ownership: labels are read and written only by their owner; removing the owner filter turns the tests red.
+> - Trashed and archived documents: `documentCount` counts only active documents for owner and member; the new test (Trash → 0, Restore → 1, Archive → 0) goes red with the filter removed from `documentCountOf`.
+> - Order of checks: `update` locks and checks ownership before the name, so someone else's label is 404 even when the name collides (new test, red with the old order).
+> - The FOR KEY SHARE race (a document moved to Trash while a label is added) is accepted and recorded in ADR-0031: the link is hidden from members and not counted.
+> - CI: ci-ok, lint-typecheck, tests pass on d93681c1; merge state CLEAN. Gate fast green (implementer's run).
