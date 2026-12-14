@@ -90,6 +90,30 @@
   --color-document-pink-tint: var(--document-pink-tint);
   --color-document-indigo: var(--document-indigo);
   --color-document-indigo-tint: var(--document-indigo-tint);
+  --color-label-gray: var(--label-gray);
+  --color-label-gray-bg: var(--label-gray-bg);
+  --color-label-gray-fg: var(--label-gray-fg);
+  --color-label-red: var(--label-red);
+  --color-label-red-bg: var(--label-red-bg);
+  --color-label-red-fg: var(--label-red-fg);
+  --color-label-orange: var(--label-orange);
+  --color-label-orange-bg: var(--label-orange-bg);
+  --color-label-orange-fg: var(--label-orange-fg);
+  --color-label-yellow: var(--label-yellow);
+  --color-label-yellow-bg: var(--label-yellow-bg);
+  --color-label-yellow-fg: var(--label-yellow-fg);
+  --color-label-green: var(--label-green);
+  --color-label-green-bg: var(--label-green-bg);
+  --color-label-green-fg: var(--label-green-fg);
+  --color-label-teal: var(--label-teal);
+  --color-label-teal-bg: var(--label-teal-bg);
+  --color-label-teal-fg: var(--label-teal-fg);
+  --color-label-blue: var(--label-blue);
+  --color-label-blue-bg: var(--label-blue-bg);
+  --color-label-blue-fg: var(--label-blue-fg);
+  --color-label-purple: var(--label-purple);
+  --color-label-purple-bg: var(--label-purple-bg);
+  --color-label-purple-fg: var(--label-purple-fg);
   --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
@@ -281,6 +305,41 @@
   --document-teal-tint: #ccfbf1;
   --document-pink-tint: #fce7f3;
   --document-indigo-tint: #e0e7ff;
+  /* A label's colour (ADR-0031; owner decision 3 of the document-labels
+     epic): `--label-<color>` is the dot beside its name, a graphic at 3:1
+     or more on the sidebar, its hover fill, the dialog, the page and the
+     chip's fill; `-bg` / `-fg` are a chip, a soft fill with text of the same
+     tone, as Gmail's and Notion's labels. The chip's text on its fill, WCAG 2
+     in sRGB: gray 13.34:1, red 6.80, orange 6.38, yellow 6.38, green
+     6.49, teal 6.73, blue 7.15, purple 7.39. Tailwind's 100 / 800 steps;
+     the dot is 600 (red, blue, purple), 700 where 600 sits at or under 3:1
+     on the fill or the sidebar (orange, yellow, green, teal), gray 500.
+     Light values; the dark ones are in `.dark`, every pair checked in
+     theme-contrast.test.ts. */
+  --label-gray: #6b7280;
+  --label-gray-bg: #f3f4f6;
+  --label-gray-fg: #1f2937;
+  --label-red: #dc2626;
+  --label-red-bg: #fee2e2;
+  --label-red-fg: #991b1b;
+  --label-orange: #c2410c;
+  --label-orange-bg: #ffedd5;
+  --label-orange-fg: #9a3412;
+  --label-yellow: #a16207;
+  --label-yellow-bg: #fef9c3;
+  --label-yellow-fg: #854d0e;
+  --label-green: #15803d;
+  --label-green-bg: #dcfce7;
+  --label-green-fg: #166534;
+  --label-teal: #0f766e;
+  --label-teal-bg: #ccfbf1;
+  --label-teal-fg: #115e59;
+  --label-blue: #2563eb;
+  --label-blue-bg: #dbeafe;
+  --label-blue-fg: #1e40af;
+  --label-purple: #9333ea;
+  --label-purple-bg: #f3e8ff;
+  --label-purple-fg: #6b21a8;
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   /* Darker than shadcn's 0.577 (ticket dark-theme/06): 6.15:1 on white,
@@ -449,6 +508,34 @@
   --document-teal-tint: #134e4a;
   --document-pink-tint: #831843;
   --document-indigo-tint: #312e81;
+  /* Labels in the dark theme: the dot is Tailwind's 400 step, the chip a
+     900 fill (gray 700) under 200 text (gray 100). The chip's text on its
+     fill: gray 9.37:1, red 6.93, orange 6.92, yellow 7.45, green 7.52,
+     teal 7.52, blue 7.29, purple 7.99. */
+  --label-gray: #9ca3af;
+  --label-gray-bg: #374151;
+  --label-gray-fg: #f3f4f6;
+  --label-red: #f87171;
+  --label-red-bg: #7f1d1d;
+  --label-red-fg: #fecaca;
+  --label-orange: #fb923c;
+  --label-orange-bg: #7c2d12;
+  --label-orange-fg: #fed7aa;
+  --label-yellow: #facc15;
+  --label-yellow-bg: #713f12;
+  --label-yellow-fg: #fef08a;
+  --label-green: #4ade80;
+  --label-green-bg: #14532d;
+  --label-green-fg: #bbf7d0;
+  --label-teal: #2dd4bf;
+  --label-teal-bg: #134e4a;
+  --label-teal-fg: #99f6e4;
+  --label-blue: #60a5fa;
+  --label-blue-bg: #1e3a8a;
+  --label-blue-fg: #bfdbfe;
+  --label-purple: #c084fc;
+  --label-purple-bg: #581c87;
+  --label-purple-fg: #e9d5ff;
   --callout-info: oklch(0.27 0.04 255);
   --callout-info-border: oklch(0.62 0.18 259);
   --callout-warning: oklch(0.28 0.05 85);
@@ -1591,6 +1678,30 @@
     --document-teal-tint: #ccfbf1;
     --document-pink-tint: #fce7f3;
     --document-indigo-tint: #e0e7ff;
+    --label-gray: #6b7280;
+    --label-gray-bg: #f3f4f6;
+    --label-gray-fg: #1f2937;
+    --label-red: #dc2626;
+    --label-red-bg: #fee2e2;
+    --label-red-fg: #991b1b;
+    --label-orange: #c2410c;
+    --label-orange-bg: #ffedd5;
+    --label-orange-fg: #9a3412;
+    --label-yellow: #a16207;
+    --label-yellow-bg: #fef9c3;
+    --label-yellow-fg: #854d0e;
+    --label-green: #15803d;
+    --label-green-bg: #dcfce7;
+    --label-green-fg: #166534;
+    --label-teal: #0f766e;
+    --label-teal-bg: #ccfbf1;
+    --label-teal-fg: #115e59;
+    --label-blue: #2563eb;
+    --label-blue-bg: #dbeafe;
+    --label-blue-fg: #1e40af;
+    --label-purple: #9333ea;
+    --label-purple-bg: #f3e8ff;
+    --label-purple-fg: #6b21a8;
     --callout-info: oklch(0.985 0.01 254.604);
     --callout-info-border: oklch(0.623 0.214 259.815);
     --callout-warning: oklch(0.987 0.022 95.277);

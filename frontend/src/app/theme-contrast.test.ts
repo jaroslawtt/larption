@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { PRESENCE_COLORS } from "@shared/index";
+import { LABEL_COLORS, PRESENCE_COLORS } from "@shared/index";
 import { describe, expect, it } from "vitest";
 import { DOCUMENT_COLORS } from "~/_pages/documents/libs/constants/constants";
 
@@ -237,6 +237,25 @@ const DOCUMENT_PAIRS: Pair[] = [
   ),
 ];
 
+// A label's colour (ADR-0031; owner decision 3 of the document-labels
+// epic): the chip's text on its own soft fill is text, 4.5:1; the dot is a
+// graphic (WCAG 1.4.11), 3:1 against the chip's fill and every surface it is
+// drawn on: the sidebar with its hover and current fill, the dialog, the page.
+const LABEL_DOT_SURFACES = [
+  "sidebar",
+  "sidebar-accent",
+  "popover",
+  "background",
+] as const;
+
+const LABEL_PAIRS: Pair[] = LABEL_COLORS.flatMap((key): Pair[] => [
+  [`label-${key}-fg`, `label-${key}-bg`, TEXT],
+  [`label-${key}`, `label-${key}-bg`, GRAPHIC],
+  ...LABEL_DOT_SURFACES.map(
+    (surface): Pair => [`label-${key}`, surface, GRAPHIC],
+  ),
+]);
+
 // Every pair is checked on both themes. "Owner" in the table's "Access"
 // column is `muted-foreground` on `background` and `row-selected`.
 const PAIRS: Pair[] = [
@@ -277,6 +296,7 @@ const PAIRS: Pair[] = [
   ["published", "background", GRAPHIC],
   ["published", "accent", GRAPHIC],
   ...DOCUMENT_PAIRS,
+  ...LABEL_PAIRS,
 ];
 
 const DOCUMENT_LETTER_FIGURES = {
@@ -544,6 +564,59 @@ describe.each([
       expect(palette.has(`--${token}`), token).toBe(true);
     }
   });
+});
+
+// The chip's text on its fill, WCAG 2 in sRGB, as the comment above the
+// label tokens in globals.css gives them.
+const LABEL_CHIP_FIGURES = {
+  light: {
+    gray: 13.34,
+    red: 6.8,
+    orange: 6.38,
+    yellow: 6.38,
+    green: 6.49,
+    teal: 6.73,
+    blue: 7.15,
+    purple: 7.39,
+  },
+  dark: {
+    gray: 9.37,
+    red: 6.93,
+    orange: 6.92,
+    yellow: 7.45,
+    green: 7.52,
+    teal: 7.52,
+    blue: 7.29,
+    purple: 7.99,
+  },
+} as const satisfies Record<
+  "dark" | "light",
+  Record<(typeof LABEL_COLORS)[number], number>
+>;
+
+describe("label colours: figures and classes", () => {
+  const palettes = { light, dark: new Map([...light, ...dark]) } as const;
+
+  it.each(
+    (["light", "dark"] as const).flatMap((theme) =>
+      LABEL_COLORS.map((key) => [theme, key] as const),
+    ),
+  )("%s %s: the chip's figure in globals.css is the real one", (theme, key) => {
+    expect(
+      getContrast(palettes[theme], `label-${key}-fg`, `label-${key}-bg`),
+    ).toBeCloseTo(LABEL_CHIP_FIGURES[theme][key], 2);
+  });
+
+  it.each(LABEL_COLORS)(
+    "%s: has the dot, the chip's pair and the theme classes",
+    (key) => {
+      for (const suffix of ["", "-bg", "-fg"]) {
+        expect(light.has(`--label-${key}${suffix}`)).toBe(true);
+        expect(dark.has(`--label-${key}${suffix}`)).toBe(true);
+        expect(globals).toContain(`--color-label-${key}${suffix}: var(`);
+      }
+    },
+  );
 });
 
 describe("print", () => {
