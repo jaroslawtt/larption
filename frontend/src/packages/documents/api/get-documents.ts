@@ -8,19 +8,32 @@ import {
 import { GENERIC_ERROR_MESSAGE } from "~/libs/packages/api/api";
 import { requestApiWithSession } from "~/libs/packages/session/session";
 
-// A page and, optionally, the filters, order and search of ADR-0012.
+// A page and, optionally, the filters, order and search of ADR-0012 and the
+// label filter of ADR-0031.
 type ListQuery = Pick<
   DocumentListQueryDto,
-  "edited" | "folder" | "page" | "pageSize" | "q" | "sort" | "space" | "title"
+  | "edited"
+  | "folder"
+  | "labelMatch"
+  | "labels"
+  | "page"
+  | "pageSize"
+  | "q"
+  | "sort"
+  | "space"
+  | "title"
 >;
 
-// The optional parameters, in the order they follow `scope`.
+// The optional parameters, in the order they follow `scope`; `labels` is
+// the ids as one comma-separated value.
 const FILTER_KEYS = [
   "space",
   "folder",
   "q",
   "edited",
   "title",
+  "labels",
+  "labelMatch",
   "sort",
 ] as const satisfies readonly (keyof ListQuery)[];
 
@@ -43,7 +56,7 @@ const getListApiPath = (listQuery: ListQuery, scope: ListScope): string => {
     const value = listQuery[key];
 
     if (value !== undefined) {
-      query.set(key, value);
+      query.set(key, Array.isArray(value) ? value.join(",") : value);
     }
   }
 

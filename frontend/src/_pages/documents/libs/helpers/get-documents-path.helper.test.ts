@@ -135,4 +135,51 @@ describe("getDocumentsPath", () => {
       }),
     ).toBe("/?space=s&folder=f&edited=7d&shown=72");
   });
+
+  it("labels and labelMatch: after title, before sort, page and shown", () => {
+    expect(
+      getDocumentsPath({
+        tab: "all",
+        view: "table",
+        page: 3,
+        query: {
+          sort: "title-asc",
+          labelMatch: "all",
+          labels: ["l1", "l2"],
+          title: "plan",
+          edited: "7d",
+          q: "draft",
+          folder: "f",
+          space: "s",
+        },
+      }),
+    ).toBe(
+      "/?view=table&space=s&folder=f&q=draft&edited=7d&title=plan&labels=l1%2Cl2&labelMatch=all&sort=title-asc&page=3",
+    );
+  });
+
+  it("labelMatch is written only as all and only with labels", () => {
+    expect(
+      getDocumentsPath({
+        tab: "all",
+        query: { labels: ["l1"], labelMatch: "any" },
+      }),
+    ).toBe("/?labels=l1");
+    expect(getDocumentsPath({ tab: "all", query: { labelMatch: "all" } })).toBe(
+      "/",
+    );
+    expect(getDocumentsPath({ tab: "trashed", query: { labels: [] } })).toBe(
+      "/?tab=trashed",
+    );
+  });
+
+  it("a new label filter starts on the first page", () => {
+    expect(
+      getDocumentsPath({
+        tab: "archived",
+        view: "table",
+        query: { labels: ["l1"] },
+      }),
+    ).toBe("/?tab=archived&view=table&labels=l1");
+  });
 });

@@ -64,7 +64,8 @@ const toDocumentsFilters = ({
 });
 
 // The query with other filters: the place (the list's baseline, ADR-0020,
-// decision 3), the search and the order are kept.
+// decision 3), the search, the label filter (a sidebar label's link sets it,
+// ADR-0031; the panel does not offer it yet) and the order are kept.
 const withFilters = (
   query: DocumentsQuery,
   { edited, title }: DocumentsFilters,
@@ -73,6 +74,8 @@ const withFilters = (
     ...(query.space === undefined ? {} : { space: query.space }),
     ...(query.folder === undefined ? {} : { folder: query.folder }),
     ...(query.q === undefined ? {} : { q: query.q }),
+    ...(query.labels === undefined ? {} : { labels: query.labels }),
+    ...(query.labelMatch === undefined ? {} : { labelMatch: query.labelMatch }),
     ...(query.sort === undefined ? {} : { sort: query.sort }),
     ...(edited === undefined ? {} : { edited }),
     title,

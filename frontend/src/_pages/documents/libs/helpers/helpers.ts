@@ -14,7 +14,10 @@ export { getDocumentMonogram } from "./get-document-monogram.helper";
 export { getDocumentsPath } from "./get-documents-path.helper";
 export { getDocumentsPageSize } from "./get-documents-page-size.helper";
 export { getDocumentsPlace } from "./get-documents-place.helper";
-export { getDocumentsQuery } from "./get-documents-query.helper";
+export {
+  getDocumentsQuery,
+  keepKnownLabels,
+} from "./get-documents-query.helper";
 export { getDocumentsSearchParameters } from "./get-documents-search-parameters.helper";
 export {
   getDocumentsShownCount,

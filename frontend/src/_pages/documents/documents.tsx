@@ -36,6 +36,7 @@ import {
   getNewDocumentPlace,
   isRecentStripShown,
   getPageNumber,
+  keepKnownLabels,
   removeDocumentsFilters,
 } from "./libs/helpers/helpers";
 import {
@@ -49,6 +50,7 @@ import { AppFrame } from "~/libs/components/components";
 import { AvatarTone } from "~/libs/enums/enums";
 import { getNameParts, getNewDocumentPath } from "~/libs/helpers/helpers";
 import { getDocuments } from "~/packages/documents/api/api";
+import { getLabelsOrEmpty } from "~/packages/labels/api/api";
 import { getSpaces } from "~/packages/spaces/api/api";
 import { getCurrentUser } from "~/packages/users/api/api";
 
@@ -146,13 +148,30 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
       : getDocumentsShownCount(shownParameter, requestedQuery.q);
   // The user's own spaces come first: the place in the URL is looked up among
   // them (a deleted space is a redirect, not the backend's 404), and the
-  // sidebar and "Move to…" list them.
+  // sidebar and "Move to…" list them. The labels come alongside (ticket
+  // document-labels/03): the sidebar's section, and the URL's label ids the
+  // set no longer names are dropped. A failure of GET /labels leaves the
+  // section empty and the ids as they are; the page lives.
   const [
     { id: userId, fullName, email, avatarVersion = null },
     spaces,
+    labelsRead,
     cookieStore,
-  ] = await Promise.all([getCurrentUser(), getSpaces(), cookies()]);
-  const { place, query, isStale } = getDocumentsPlace(requestedQuery, spaces);
+  ] = await Promise.all([
+    getCurrentUser(),
+    getSpaces(),
+    getLabelsOrEmpty(),
+    cookies(),
+  ]);
+  const { place, query, isStale } = getDocumentsPlace(
+    labelsRead.status === "success"
+      ? keepKnownLabels(
+          requestedQuery,
+          labelsRead.labels.map(({ id }) => id),
+        )
+      : requestedQuery,
+    spaces,
+  );
 
   if (isStale) {
     redirect(
@@ -281,6 +300,7 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
           documentCount={list.unfilteredTotal}
           spaces={spaces}
           place={place}
+          labels={labelsRead.labels}
         />
       }
     >
