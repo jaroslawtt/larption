@@ -136,7 +136,8 @@ named "Work, 3" for a screen reader; it opens `/?labels=<id>`, "All
 documents" with every other filter, the search and the place left behind,
 the view kept on the Documents screen (`/?view=table&labels=<id>`). The
 item is `aria-current="page"` on "All documents" without a place with
-`labels` exactly that label. With no labels the section is a "New label"
+`labels` exactly that label, and "All documents" is then not current (as
+inside a space). With no labels the section is a "New label"
 row that opens the dialog with the name field ready. The sidebar's middle
 part (between the search and the user's footer, in `AppSidebar`) scrolls
 when 100 labels do not fit. Below 768 px "Manage labels" and the items are
@@ -158,12 +159,14 @@ a clean one closes it; a taken name is the field's error "You already have
 a label named “X”", a blank or over-long one "A label's name is 1 to 40
 characters"), a `RadioGroup` "Color of <name>" of the 8 colours, each
 named by its colour (the checked one also has a ring and a centre dot,
-not colour alone; a choice is shown at once and undone with a toast on a
-refusal), and "Delete" ("Delete <name>"), which asks "Delete “Work”? It
+not colour alone; a choice is shown at once; a refusal says so in a toast
+and, unless a later choice already replaced it, puts back the colour the
+backend last accepted), and "Delete" ("Delete <name>"), which asks "Delete “Work”? It
 comes off N documents. The documents stay." first. At 100 labels "New
 label" is `aria-disabled` and described by "You have 100 labels, the most
-there can be", which a 409 `label-limit` shows too. Requests go one after
-another in the order they were made. Below 768 px the dialog takes the
+there can be", which a 409 `label-limit` shows too. A renamed label moves
+to its place in the order. A delete answered 404 counts as done. Requests
+go one after another in the order they were made. Below 768 px the dialog takes the
 whole screen, its controls are 40 px high, and the list scrolls inside it.
 
 **Colours.** Theme tokens in `globals.css` (`:root`, `.dark` and the print
