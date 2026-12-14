@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { avatarVersion } from "../../../account/libs/validation-schemas/account-avatar.validation-schema";
 import { DocumentAccess, DocumentValidationRule } from "../enums/enums";
+import { documentLabels } from "./document-labels.validation-schema";
 import { documentSpace } from "./document-space.validation-schema";
 
 // One row of a document list: no content, its first lines as `excerpt`
@@ -48,6 +49,9 @@ const documentSummary = z.object({
   // document outside every space (ADR-0020, decision 3). A missing key reads
   // as null, so a frontend deployed before the backend still parses.
   space: documentSpace.nullable().default(null),
+  // The caller's own labels on the row (ADR-0031), read for the page's ids
+  // by a second query.
+  labels: documentLabels,
   // null without `q`, and when `q` matched only the title or the excerpt.
   snippet: documentSnippet.nullable(),
 });

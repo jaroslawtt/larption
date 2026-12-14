@@ -32,6 +32,7 @@ const LIST = {
       access: "owner",
       snippet: null,
       space: null,
+      labels: [],
     },
   ],
   total: 9,

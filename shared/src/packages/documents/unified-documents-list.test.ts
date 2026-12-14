@@ -21,6 +21,7 @@ const row = {
   access: "owner",
   snippet: null,
   space: null,
+  labels: [],
 };
 
 const page = { total: 1, unfilteredTotal: 1, page: 1, pageSize: 8 };

@@ -20,6 +20,7 @@ const DOCUMENT = {
     avatarVersion: null,
   },
   access: "owner",
+  labels: [],
   snippet: null,
   space: null,
 } as const satisfies DocumentSummaryDto;

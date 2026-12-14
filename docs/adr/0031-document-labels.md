@@ -108,7 +108,82 @@ ADR-0013, решение 5: «у чужой строки нет кнопки „
 
 ## Замер
 
-Пусто до тикета 02: `bench:document-labels` (100 000 документов, у пользователя 2000 своих и 500 общих, 100 меток, 40 000 связей), бюджеты спеки (страница 24 и 240 с `any` из 5 и `all` из 3 меток — не больше 50 мс; `GET /labels` со счётчиками — не больше 30 мс; метки страницы — не больше 5 мс) и `EXPLAIN ANALYZE` записывает тикет 02.
+Тикет 02, 2026-12-14: `pnpm --filter @driftless/backend bench:document-labels` (`backend/src/scripts/benchmark-document-labels.ts`, на `TEST_DATABASE_URL`, PostgreSQL 18 в Docker на Apple Silicon). Данные: 100 000 документов, у читателя 2000 своих и 500 общих (участник), 100 меток, на каждом своём документе 20 меток (документ g несёт метки `(g + k) mod 100`, k = 0…19), 40 000 связей; каждая метка на 400 документах. `any` из 5 меток (0, 20, 40, 60, 80) совпадает со всеми 2000 своих документов — худший случай; `all` из 3 (0, 5, 10) — с 200. `q="document"` есть в половине строк. Время — `DocumentService.findAll` целиком (счёт, страница, метки страницы, счёт без фильтров в одной транзакции), медиана и p95 из 30 замеров после 3 прогревочных.
+
+| Что | Бюджет | Медиана | p95 |
+| --- | ------ | ------- | --- |
+| страница 24, без фильтра (опора) | — | 12.4 мс | 15.1 мс |
+| страница 24, `any` из 5 | 50 мс | 22.3 мс | 23.7 мс |
+| страница 24, `any` из 5, `q` | 50 мс | 36.3 мс | 42.7 мс |
+| страница 24, `all` из 3 | 50 мс | 10.2 мс | 12.2 мс |
+| страница 24, `all` из 3, `q` | 50 мс | 15.3 мс | 17.6 мс |
+| страница 24, только `q` (опора) | — | 33.9 мс | 36.1 мс |
+| страница 240, без фильтра (опора) | — | 20.2 мс | 22.5 мс |
+| страница 240, `any` из 5 | 50 мс | 30.7 мс | 32.4 мс |
+| страница 240, `any` из 5, `q` | 50 мс | **56.7 мс** | 60.8 мс |
+| страница 240, `all` из 3 | 50 мс | 17.0 мс | 18.6 мс |
+| страница 240, `all` из 3, `q` | 50 мс | 23.6 мс | 28.3 мс |
+| страница 240, только `q` (опора) | — | 56.1 мс | 63.7 мс |
+| `GET /labels`, 100 меток со счётчиками | 30 мс | 15.7 мс | 17.2 мс |
+| метки страницы, 24 id | 5 мс | 1.9 мс | 2.9 мс |
+| метки страницы, 240 id (4800 строк) | 5 мс | **8.2 мс** | 9.4 мс |
+
+**Выбор плана: `= any(array(...))`, без `exists`.** Подзапрос фильтра читает связи по PK `document_labels_pk` (`label_id = any`, 3–5 поисков по индексу, около 0.7 мс на 2000 связей), массив id идёт в `documents_pkey`, остальное — тот же план, что у списка без фильтра. Запасной вариант `exists` по PK не понадобился: план хороший, и превышения бюджета нет ни в одном случае, где время зависит от меток. Сокращённые `EXPLAIN ANALYZE` (id меток заменены на `{…}`):
+
+```
+count, any из 5 (2000 строк) — Execution Time: 3.951 ms
+Aggregate (actual time=3.875..3.877 rows=1)
+  InitPlan 2
+    ->  Bitmap Heap Scan on document_labels (actual rows=2000)
+          Recheck Cond: (label_id = ANY ('{…}'::uuid[]))
+          Filter: (user_id = '<читатель>'::uuid)
+          ->  Bitmap Index Scan on document_labels_pk (rows=2000, Index Searches: 4)
+  ->  Index Scan using documents_pkey on documents (actual rows=2000)
+        Index Cond: (id = ANY ((InitPlan 2).col1))
+        Filter: ((archived_at IS NULL) AND (trashed_at IS NULL) AND ((owner_id = '<читатель>') OR (id = ANY ((InitPlan 1).col1))))
+
+страница 24, any из 5 — Execution Time: 11.087 ms (страница 240 — 13.538 ms)
+Limit (rows=24)
+  InitPlan 4 -> Bitmap Heap Scan on document_labels -> Bitmap Index Scan on document_labels_pk (rows=2000)
+  ->  Sort (top-N heapsort) Sort Key: updated_at DESC, id DESC
+        ->  Nested Loop Left Join … (users_pkey, user_avatars, spaces, space_folders — как без фильтра)
+              ->  Hash Right Join (document_members)
+                    ->  Index Scan Backward using documents_pkey on documents (rows=2000)
+                          Index Cond: (id = ANY ((InitPlan 4).col1))
+
+страница 24, all из 3 — Execution Time: 2.076 ms
+  InitPlan 4
+    ->  HashAggregate  Group Key: document_labels.document_id  Filter: (count(*) = '3'::bigint)  (rows=200, Rows Removed by Filter: 400)
+          ->  Bitmap Heap Scan on document_labels -> Bitmap Index Scan on document_labels_pk (rows=1200, Index Searches: 3)
+  ->  Sort (top-N heapsort) … Index Scan using documents_pkey (id = ANY ((InitPlan 4).col1))
+
+метки страницы, 240 id — Execution Time: 3.860 ms
+Sort (rows=4800) Sort Key: labels.name_key, labels.id
+  ->  Hash Join (document_labels.label_id = labels.id)
+        ->  Bitmap Heap Scan on document_labels
+              ->  Bitmap Index Scan on document_labels_document_id_user_id_index (rows=4800, Index Searches: 6)
+                    Index Cond: ((document_id = ANY ('{…240 id…}'::uuid[])) AND (user_id = '<читатель>'))
+        ->  Hash -> Seq Scan on labels (rows=100)
+
+GET /labels со счётчиками — Execution Time: 27.448 ms под EXPLAIN (15.7 мс медиана без него)
+Sort Key: labels.name_key, labels.id
+  ->  Hash Right Join (document_labels.label_id = labels.id)
+        ->  GroupAggregate Group Key: document_labels.label_id (rows=100)
+              ->  Sort -> Nested Loop (rows=40000)
+                    ->  Seq Scan on document_labels  Filter: (user_id = '<читатель>')
+                    ->  Memoize (Hits: 38000, Misses: 2000) -> Index Scan using documents_pkey on documents
+                          Filter: ((archived_at IS NULL) AND (trashed_at IS NULL) AND ((owner_id = '<читатель>') OR (id = ANY (…))))
+        ->  Hash -> Seq Scan on labels
+```
+
+**`GET /labels`: один сгруппированный join вместо счёта на каждую метку.** Тикет 01 считал `documentCount` коррелированным подзапросом на каждую метку. Замер: 26.3 мс медиана, `EXPLAIN ANALYZE` 36.7 мс, из них 7.8 мс — JIT PostgreSQL (оценка 337 000 превысила `jit_above_cost`), рядом с бюджетом 30 мс. Тикет 02 заменил его на один `left join` с подзапросом `document_labels join documents … group by label_id` по всему набору пользователя (для одной метки — с `label_id = $id`): 15.7 мс медиана, без JIT. Условие документов в подзапросе — `listedInAll` из `document.repository.ts`, то есть `listedFor(ALL)` и «не в архиве и не в корзине» списка, а не переписанный текстом SQL: счётчик равен `total` списка «All documents» с этой меткой по построению (тест `documentCount equals the total of All documents with the label`). На этих данных PostgreSQL читает связи пользователя последовательным просмотром: в тестовой таблице все 40 000 связей — его. Когда в таблице много чужих связей, план может пойти от документов пользователя через индекс `(document_id, user_id)`; если замер на живых данных покажет иное, нужен индекс `(user_id, label_id)`.
+
+**Где бюджет превышен, и почему он остаётся.**
+
+- **Страница 240 с `any` из 5 и `q` — 56.7 мс при бюджете 50.** Тот же запрос без меток (только `q`, опорная строка) — 56.1 мс: превышение — цена поиска, а не меток. Сверх страницы без `q` (30.7 мс) время уходит на `ts_rank_cd` для сортировки 1000 совпадений и на `ts_headline` для 240 фрагментов (ADR-0018, решение 7; бюджеты ADR-0018 написаны для страницы 24, а карточный вид с `q` запрашивает не больше 72 строк — `DOCUMENTS_CARD_LIMIT_MAX`, `docs/features/documents.md`). Фильтр меток только сужает выборку. Новый бюджет для этой строки не нужен: её держит бюджет поиска, а 240 строк с `q` экран не запрашивает.
+- **Метки страницы для 240 id — 8.2 мс при бюджете 5.** Бюджет 5 мс — для страницы таблицы (24 id: 1.9 мс). Для 240 своих документов по 20 меток запрос возвращает 4800 строк: в базе 3.9 мс, остальное — передача и разбор строк в Bun. Это время уже входит в 30.7 мс страницы 240 с `any` из 5, которая укладывается в 50 мс. Бюджет для 240 id записывается как часть бюджета страницы 240 (50 мс), отдельно не держится.
+
+Шум: соседние рабочие деревья пользуются той же базой `driftless_test`; опорная строка «только `q`, страница 24» между двумя прогонами дала 66.8 и 33.9 мс, остальные строки — в пределах 10 %.
 
 ## Последствия
 

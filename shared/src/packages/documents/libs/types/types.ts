@@ -13,6 +13,7 @@ export { type DocumentContentPayload } from "./document-content-payload.type";
 export { type DocumentContent } from "./document-content.type";
 export { type DocumentCreateRequestDto } from "./document-create-request-dto.type";
 export { type DocumentEditedWithinValue } from "./document-edited-within-value.type";
+export { type DocumentLabelMatchValue } from "./document-label-match-value.type";
 export { type DocumentInlineNode } from "./document-inline-node.type";
 export { type DocumentListQueryDto } from "./document-list-query-dto.type";
 export {

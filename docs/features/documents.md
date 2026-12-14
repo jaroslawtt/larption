@@ -686,7 +686,7 @@ texts, 40, 120 and 413 ms on ~30 KB, 248 and 758 ms for 24 and 72 rows of
 200 000 characters and 1.09 s for the 100 there are. Hence the card view's
 72 with a `q`. All its routes sit behind
 `sessionPlugin`, `POST /documents` also behind a 2 MiB body limit (413).
-`GET /documents?page=&pageSize=&scope=&edited=&title=&q=&sort=`
+`GET /documents?page=&pageSize=&scope=&edited=&title=&q=&sort=&labels=&labelMatch=`
 (ADR-0012; page from 1, default 1; pageSize
 1–240 (50 until ticket card-view-more/01), default 8; scope `all`, `archived` or `trashed`
 (`DocumentListScope`), absent means `all`; ADR-0013, decisions 6 and 8,
@@ -700,7 +700,13 @@ the current UTC date in the database's clock, minus 0, 6 or 29 days),
 texts trimmed, 1–200 characters (`DocumentValidationRule.LIST_TEXT_MAX_LENGTH`),
 no control characters, matched with `ILIKE '%…%'` after
 `escapeLikePattern` (`backend/src/libs/helpers/`: `\`, `%`, `_` are
-literal), all joined with AND; `sort` one of `DocumentListSort`
+literal), all joined with AND; `labels` (ADR-0031, ticket
+document-labels/02; described in `labels.md`): one string `<uuid>,<uuid>`
+of 1–20 lowercase ids of the caller's own labels, none twice, with
+`labelMatch` `any` (or absent) or `all` (`DocumentLabelMatch`; `labelMatch`
+without `labels` is 422) — the documents carrying one, or every one, of
+those labels; someone else's or a deleted label matches nothing (no 404); on
+every scope, with `space` / `folder`, `q` and every sort; `sort` one of `DocumentListSort`
 (`edited-desc|asc`, `created-desc|asc`, `title-asc|desc`, `deleted-desc|asc`,
 the last two `scope=trashed` only, and `relevance-desc`, only with `q`),
 absent means
@@ -716,7 +722,7 @@ the same rules) answers
 `{ items, total, unfilteredTotal, page, pageSize }`
 (`documentListResponseValidationSchema`): `total` counts the rows that
 match the filters (the pages follow it), `unfilteredTotal` the list without
-`edited`, `title` and `q` (inside the `space` / `folder` place when one is
+`edited`, `title`, `q` and `labels` (inside the `space` / `folder` place when one is
 named: that place is the baseline) — a second count in the same
 transaction only when one of them is set, else equal to `total` (`sort` is
 no filter); by default (and with `scope=all`; ADR-0013, decision 1;
@@ -731,7 +737,11 @@ left join under the same OR read the whole table); `id` breaks ties —
 each item `{ id, title, excerpt, version, createdAt, updatedAt, archivedAt,
 trashedAt, owner: { id, email, fullName, avatarVersion }, access }` (the dates ISO, the last
 two or `null`; `owner` the document's owner, the caller for their own;
-`access` `"owner"`, else the member's role; ADR-0013, decision 2), in every
+`access` `"owner"`, else the member's role; ADR-0013, decision 2), and
+`labels`, the caller's own labels on the row `{ id, name, color }` by name
+case aside, never anyone else's (`[]` when the key is missing, so an older
+answer parses; read by a second query for the page's ids in the same
+transaction, `findOwnLabels`), in every
 scope; `scope=archived` the caller's own
 archived documents not in Trash, in the same order (the index, rows
 of another state skipped); `scope=trashed` the caller's own documents in
@@ -793,7 +803,10 @@ the document that draft already made, as stored — the repeat's own state
 is checked (a bad one is still 422) but not written; another owner's
 `draftId` never matches, and without one every create is new;
 `GET /documents/:id` 200; each document answer carries the caller's
-`access`: `"owner" | "editor" | "viewer"` and `archivedAt`, `trashedAt`.
+`access`: `"owner" | "editor" | "viewer"` and `archivedAt`, `trashedAt`,
+and the caller's own `labels` as a list row has them (ADR-0031; read by a
+second query after the access check, `POST /documents` answers through the
+same read).
 Every query is scoped by access,
 owner or member (ADR-0008), and by Trash (ADR-0011, decision 3): reading
 (`findAccessible`, `GET /documents/:id`) takes the owner in any state and

@@ -297,6 +297,7 @@ describe("POST /documents", () => {
       trashedAt: null,
       access: "owner",
       space: null,
+      labels: [],
     });
     expect(Object.keys(body)).not.toContain("ownerId");
 
@@ -1071,6 +1072,7 @@ describe("GET /documents", () => {
       access: "owner",
       snippet: null,
       space: null,
+      labels: [],
     });
     expect(documentListResponseValidationSchema.safeParse(body).success).toBe(
       true,

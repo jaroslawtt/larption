@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { DocumentValidationRule } from "../../../documents/documents";
+// The enums file, not the documents barrel: the documents schemas import
+// `documentLabel` from here, and the barrel would make a cycle.
+import { DocumentValidationRule } from "../../../documents/libs/enums/enums";
 import { LABEL_COLORS } from "../constants/constants";
 import { labelName } from "./label-name.validation-schema";
 

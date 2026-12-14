@@ -114,6 +114,7 @@ Workspace members are listed in `pnpm-workspace.yaml`. Always run
 | `pnpm --filter @driftless/backend bench:document-comments`     | Comments list, writes and notice cost        |
 | `pnpm --filter @driftless/backend bench:spaces`                | Space join, move and room-write cost         |
 | `pnpm --filter @driftless/backend bench:notifications`         | Unread-count and list cost at 500 rows       |
+| `pnpm --filter @driftless/backend bench:document-labels`       | Label filter, counts, page labels at 100 000 |
 | `pnpm --filter @driftless/backend bench:document-export`       | Account export of 2000 documents, room write |
 | `pnpm --filter @driftless/backend bench:document-diff`         | Diff of two 955 KB documents (no database)   |
 | `pnpm e2e:history`                                             | Two-browser history/restore run (Playwright) |

@@ -14,6 +14,7 @@ export {
 export {
   DocumentAccess,
   DocumentEditedWithin,
+  DocumentLabelMatch,
   DocumentErrorMessage,
   DocumentExportErrorCode,
   DocumentExportFormat,
@@ -68,6 +69,7 @@ export {
   type DocumentExportResult,
   type DocumentCreateRequestDto,
   type DocumentEditedWithinValue,
+  type DocumentLabelMatchValue,
   type DocumentInlineNode,
   type DocumentListQueryDto,
   type DocumentListResponseDto,

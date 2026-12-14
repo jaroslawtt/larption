@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { LabelRule } from "../../../labels/libs/constants/label-rule.constant";
 import { hasControlCharacter } from "../../../users/users";
 import {
   DocumentEditedWithin,
+  DocumentLabelMatch,
   DocumentListScope,
   DocumentListSort,
   DocumentValidationRule,
@@ -28,6 +30,20 @@ const listText = z
   .trim()
   .min(1)
   .max(DocumentValidationRule.LIST_TEXT_MAX_LENGTH);
+
+// `labels=<uuid>,<uuid>` (ADR-0031, ticket document-labels/02): one string,
+// 1 to FILTER_LABELS_MAX lowercase UUIDs, none twice, as `ids` of the
+// export. A repeated key is the controller's 422, not a list.
+const labelIds = z
+  .string()
+  .transform((value) => value.split(","))
+  .pipe(
+    z
+      .array(z.uuid().refine((id) => id === id.toLowerCase()))
+      .min(1)
+      .max(LabelRule.FILTER_LABELS_MAX)
+      .refine((values) => new Set(values).size === values.length),
+  );
 
 const DELETED_SORTS = new Set<string>([
   DocumentListSort.DELETED_DESC,
@@ -68,38 +84,55 @@ const documentListQuery = z
       .uuid()
       .transform((id) => id.toLowerCase())
       .optional(),
+    // The caller's own labels a document must carry (ADR-0031): any of them
+    // or, with `labelMatch=all`, every one. A filter, not a place: it
+    // combines with `space`, `folder`, `q` and every sort. No default for
+    // `labelMatch`: absent reads as `any`.
+    labels: labelIds.optional(),
+    labelMatch: z.enum(DocumentLabelMatch).optional(),
   })
-  .superRefine(({ folder, q, scope, sort, space }, context) => {
-    // A folder belongs to one space: it is named with it.
-    if (folder !== undefined && space === undefined) {
-      context.addIssue({
-        code: "custom",
-        message: "folder requires space",
-        path: ["folder"],
-      });
-    }
+  .superRefine(
+    ({ folder, labelMatch, labels, q, scope, sort, space }, context) => {
+      // `labelMatch` joins the ids of `labels`: alone it means nothing.
+      if (labelMatch !== undefined && labels === undefined) {
+        context.addIssue({
+          code: "custom",
+          message: "labelMatch requires labels",
+          path: ["labelMatch"],
+        });
+      }
 
-    // Only a document in Trash has a `trashed_at` to order by.
-    if (
-      sort !== undefined &&
-      DELETED_SORTS.has(sort) &&
-      scope !== DocumentListScope.TRASHED
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "deleted sorts require scope=trashed",
-        path: ["sort"],
-      });
-    }
+      // A folder belongs to one space: it is named with it.
+      if (folder !== undefined && space === undefined) {
+        context.addIssue({
+          code: "custom",
+          message: "folder requires space",
+          path: ["folder"],
+        });
+      }
 
-    // Relevance ranks the match of `q`: with no `q` there is none.
-    if (sort === DocumentListSort.RELEVANCE_DESC && q === undefined) {
-      context.addIssue({
-        code: "custom",
-        message: "relevance sort requires q",
-        path: ["sort"],
-      });
-    }
-  });
+      // Only a document in Trash has a `trashed_at` to order by.
+      if (
+        sort !== undefined &&
+        DELETED_SORTS.has(sort) &&
+        scope !== DocumentListScope.TRASHED
+      ) {
+        context.addIssue({
+          code: "custom",
+          message: "deleted sorts require scope=trashed",
+          path: ["sort"],
+        });
+      }
+
+      // Relevance ranks the match of `q`: with no `q` there is none.
+      if (sort === DocumentListSort.RELEVANCE_DESC && q === undefined) {
+        context.addIssue({
+          code: "custom",
+          message: "relevance sort requires q",
+          path: ["sort"],
+        });
+      }
+    },
+  );
 
 export { documentListQuery };

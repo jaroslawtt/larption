@@ -1,6 +1,10 @@
 import {
   COLLABORATION_FRAGMENT_NAME,
   documentContentToYXmlFragment,
+  documentListResponseValidationSchema,
+  documentResponseValidationSchema,
+  type DocumentListResponseDto,
+  type DocumentResponseDto,
   encodeCollaborationState,
   LABEL_COLORS,
   LabelRule,
@@ -737,5 +741,371 @@ describe("cascades (ADR-0031, decision 1)", () => {
         .where(eq(labelModel.userId, viewer.id)),
     ).toEqual([]);
     await documentRowOf(documentId);
+  });
+});
+
+// The document list by the caller's labels, their labels on a row and on a
+// document, and documentCount against the list (ticket document-labels/02).
+const listDocuments = async (
+  user: User,
+  query: Record<string, string> = {},
+): Promise<DocumentListResponseDto> => {
+  const search = new URLSearchParams(query).toString();
+  const response = await request({
+    method: "GET",
+    path: search === "" ? "/documents" : `/documents?${search}`,
+    token: user.token,
+  });
+  expect(response.status).toBe(200);
+
+  return documentListResponseValidationSchema.parse(await response.json());
+};
+
+const idsOf = ({ items }: DocumentListResponseDto): string[] => {
+  return items.map(({ id }) => id);
+};
+
+const readDocument = async (
+  user: User,
+  id: string,
+): Promise<DocumentResponseDto> => {
+  const response = await request({
+    method: "GET",
+    path: `/documents/${id}`,
+    token: user.token,
+  });
+  expect(response.status).toBe(200);
+
+  return documentResponseValidationSchema.parse(await response.json());
+};
+
+const labelsOfRow = (
+  list: DocumentListResponseDto,
+  id: string,
+): DocumentListResponseDto["items"][number]["labels"] | undefined => {
+  return list.items.find((item) => item.id === id)?.labels;
+};
+
+const createSpace = async (user: User, ids: string[]): Promise<string> => {
+  const created = await request({
+    method: "POST",
+    path: "/spaces",
+    token: user.token,
+    body: { name: "Work" },
+  });
+  expect(created.status).toBe(201);
+  const { id: spaceId } = (await created.json()) as { id: string };
+  const moved = await request({
+    method: "POST",
+    path: "/documents/move",
+    token: user.token,
+    body: { ids, spaceId },
+  });
+  expect(moved.status).toBe(204);
+
+  return spaceId;
+};
+
+describe("the document list by labels (ticket document-labels/02)", () => {
+  test("any and all give the right rows and totals; unfilteredTotal leaves the labels out", async () => {
+    const owner = await signUp();
+    const alpha = await createDocument(owner, "Alpha");
+    const beta = await createDocument(owner, "Beta");
+    const gamma = await createDocument(owner, "Gamma");
+    const work = await createLabel(owner, { name: "Work" });
+    const home = await createLabel(owner, { name: "Home" });
+    expect((await attach(owner, work.id, [alpha, beta])).status).toBe(204);
+    expect((await attach(owner, home.id, [beta, gamma])).status).toBe(204);
+
+    const byWork = await listDocuments(owner, {
+      labels: work.id,
+      sort: "title-asc",
+    });
+    expect(idsOf(byWork)).toEqual([alpha, beta]);
+    expect([byWork.total, byWork.unfilteredTotal]).toEqual([2, 3]);
+    expect(
+      idsOf(
+        await listDocuments(owner, {
+          labels: work.id,
+          labelMatch: "any",
+          sort: "title-asc",
+        }),
+      ),
+    ).toEqual([alpha, beta]);
+
+    const anyOfBoth = await listDocuments(owner, {
+      labels: `${work.id},${home.id}`,
+      sort: "title-asc",
+    });
+    expect(idsOf(anyOfBoth)).toEqual([alpha, beta, gamma]);
+    expect([anyOfBoth.total, anyOfBoth.unfilteredTotal]).toEqual([3, 3]);
+
+    const allOfBoth = await listDocuments(owner, {
+      labels: `${home.id},${work.id}`,
+      labelMatch: "all",
+    });
+    expect(idsOf(allOfBoth)).toEqual([beta]);
+    expect([allOfBoth.total, allOfBoth.unfilteredTotal]).toEqual([1, 3]);
+
+    // With `q` the two filters meet with AND.
+    const searched = await listDocuments(owner, {
+      labels: work.id,
+      q: "Beta",
+    });
+    expect(idsOf(searched)).toEqual([beta]);
+    expect([searched.total, searched.unfilteredTotal]).toEqual([1, 3]);
+    expect(
+      (await listDocuments(owner, { labels: home.id, q: "Alpha" })).total,
+    ).toBe(0);
+
+    // A page past the first keeps the total.
+    const second = await listDocuments(owner, {
+      labels: `${work.id},${home.id}`,
+      page: "2",
+      pageSize: "2",
+      sort: "title-asc",
+    });
+    expect(idsOf(second)).toEqual([gamma]);
+    expect(second.total).toBe(3);
+  });
+
+  test("the filter works on Archive and Trash and inside a space", async () => {
+    const owner = await signUp();
+    const archived = await createDocument(owner, "Archived");
+    const trashed = await createDocument(owner, "Trashed");
+    const active = await createDocument(owner, "Active");
+    const unlabelled = await createDocument(owner, "Unlabelled");
+    const work = await createLabel(owner, { name: "Work" });
+    expect(
+      (await attach(owner, work.id, [archived, trashed, active])).status,
+    ).toBe(204);
+    await lifecycle(owner, "archive", [archived]);
+    await lifecycle(owner, "trash", [trashed]);
+
+    expect(idsOf(await listDocuments(owner, { labels: work.id }))).toEqual([
+      active,
+    ]);
+    expect(
+      idsOf(await listDocuments(owner, { labels: work.id, scope: "archived" })),
+    ).toEqual([archived]);
+
+    const inTrash = await listDocuments(owner, {
+      labels: work.id,
+      scope: "trashed",
+    });
+    expect(idsOf(inTrash)).toEqual([trashed]);
+    // The owner still sees their own labels on a document in Trash.
+    expect(labelsOfRow(inTrash, trashed)?.map(({ id }) => id)).toEqual([
+      work.id,
+    ]);
+
+    const spaceId = await createSpace(owner, [active, unlabelled]);
+    const inSpace = await listDocuments(owner, {
+      labels: work.id,
+      space: spaceId,
+    });
+    expect(idsOf(inSpace)).toEqual([active]);
+    // The space is the list's baseline, the label a filter inside it.
+    expect([inSpace.total, inSpace.unfilteredTotal]).toEqual([1, 2]);
+  });
+
+  test("a label of someone else or a deleted one filters to no rows, not 404", async () => {
+    const owner = await signUp();
+    const member = await signUp();
+    const documentId = await createDocument(owner);
+    await share(owner, documentId, member, "viewer");
+    // The member's label sits on the owner's own document.
+    const theirs = await createLabel(member, { name: "Theirs" });
+    expect((await attach(member, theirs.id, [documentId])).status).toBe(204);
+    const gone = await createLabel(owner, { name: "Gone" });
+    expect((await attach(owner, gone.id, [documentId])).status).toBe(204);
+    const deleted = await request({
+      method: "DELETE",
+      path: `/labels/${gone.id}`,
+      token: owner.token,
+    });
+    expect(deleted.status).toBe(204);
+
+    for (const labels of [theirs.id, gone.id, crypto.randomUUID()]) {
+      const list = await listDocuments(owner, { labels });
+
+      expect([list.items, list.total, list.unfilteredTotal]).toEqual([
+        [],
+        0,
+        1,
+      ]);
+    }
+
+    expect(idsOf(await listDocuments(member, { labels: theirs.id }))).toEqual([
+      documentId,
+    ]);
+  });
+
+  test("a bad labels or labelMatch key is 422", async () => {
+    const owner = await signUp();
+    const id = crypto.randomUUID();
+    const tooMany = Array.from(
+      { length: LabelRule.FILTER_LABELS_MAX + 1 },
+      () => crypto.randomUUID(),
+    );
+
+    for (const search of [
+      `labels=${id}&labels=${crypto.randomUUID()}`,
+      `labels=${id},${id}`,
+      `labels=${id.toUpperCase()}`,
+      `labels=${tooMany.join(",")}`,
+      "labelMatch=all",
+      `labels=${id}&labelMatch=some`,
+    ]) {
+      const response = await request({
+        method: "GET",
+        path: `/documents?${search}`,
+        token: owner.token,
+      });
+
+      expect([search, response.status]).toEqual([search, 422]);
+    }
+  });
+
+  test("each user sees only their own labels on a row and on a document", async () => {
+    const owner = await signUp();
+    const member = await signUp();
+    const documentId = await createDocument(owner);
+    await share(owner, documentId, member, "viewer");
+    const mine = await createLabel(owner, { name: "Mine", color: "red" });
+    const beta = await createLabel(member, { name: "beta", color: "blue" });
+    const alpha = await createLabel(member, { name: "Alpha", color: "teal" });
+    expect((await attach(owner, mine.id, [documentId])).status).toBe(204);
+    expect((await attach(member, beta.id, [documentId])).status).toBe(204);
+    expect((await attach(member, alpha.id, [documentId])).status).toBe(204);
+
+    const ownerLabels = [{ id: mine.id, name: "Mine", color: mine.color }];
+    // By name case aside: "Alpha" before "beta".
+    const memberLabels = [
+      { id: alpha.id, name: "Alpha", color: alpha.color },
+      { id: beta.id, name: "beta", color: beta.color },
+    ];
+
+    expect(labelsOfRow(await listDocuments(owner), documentId)).toEqual(
+      ownerLabels,
+    );
+    expect((await readDocument(owner, documentId)).labels).toEqual(ownerLabels);
+    expect(labelsOfRow(await listDocuments(member), documentId)).toEqual(
+      memberLabels,
+    );
+    expect((await readDocument(member, documentId)).labels).toEqual(
+      memberLabels,
+    );
+
+    // A document with no label of the caller has none.
+    const plain = await createDocument(owner, "Plain");
+    expect(labelsOfRow(await listDocuments(owner), plain)).toEqual([]);
+    expect((await readDocument(owner, plain)).labels).toEqual([]);
+  });
+
+  test("a member who lost access sees the document neither in the filtered list nor in the count; it is back with the access", async () => {
+    const owner = await signUp();
+    const member = await signUp();
+    const documentId = await createDocument(owner);
+    await share(owner, documentId, member, "viewer");
+    const label = await createLabel(member, { name: "Read later" });
+    expect((await attach(member, label.id, [documentId])).status).toBe(204);
+    expect(idsOf(await listDocuments(member, { labels: label.id }))).toEqual([
+      documentId,
+    ]);
+
+    const removed = await request({
+      method: "DELETE",
+      path: `/documents/${documentId}/members/${member.id}`,
+      token: owner.token,
+    });
+    expect(removed.status).toBe(204);
+
+    const hidden = await listDocuments(member, { labels: label.id });
+    expect([hidden.items, hidden.total]).toEqual([[], 0]);
+    expect((await listLabels(member))[0]?.documentCount).toBe(0);
+
+    await share(owner, documentId, member, "viewer");
+    const back = await listDocuments(member, { labels: label.id });
+    expect(idsOf(back)).toEqual([documentId]);
+    expect(labelsOfRow(back, documentId)?.map(({ id }) => id)).toEqual([
+      label.id,
+    ]);
+    expect((await listLabels(member))[0]?.documentCount).toBe(1);
+  });
+
+  test("documentCount equals the total of All documents with the label; Archive and Trash stay out", async () => {
+    const owner = await signUp();
+    const other = await signUp();
+    const active = await createDocument(owner, "Active");
+    const archived = await createDocument(owner, "Archived");
+    const trashed = await createDocument(owner, "Trashed");
+    const shared = await createDocument(other, "Shared");
+    await share(other, shared, owner, "editor");
+    const label = await createLabel(owner, { name: "Work" });
+    await createLabel(owner, { name: "Empty" });
+    expect(
+      (await attach(owner, label.id, [active, archived, trashed, shared]))
+        .status,
+    ).toBe(204);
+    await lifecycle(owner, "archive", [archived]);
+    await lifecycle(owner, "trash", [trashed]);
+
+    const counts = Object.fromEntries(
+      (await listLabels(owner)).map(({ documentCount, name }) => [
+        name,
+        documentCount,
+      ]),
+    );
+    const list = await listDocuments(owner, { labels: label.id });
+
+    expect(counts).toEqual({ Empty: 0, Work: 2 });
+    expect(list.total).toBe(2);
+    expect(new Set(idsOf(list))).toEqual(new Set([active, shared]));
+  });
+
+  test("labels change neither the list's order nor updatedAt", async () => {
+    const owner = await signUp();
+    const older = await createDocument(owner, "Older");
+    const newer = await createDocument(owner, "Newer");
+    const before = await listDocuments(owner);
+    const label = await createLabel(owner, { name: "Work" });
+    expect((await attach(owner, label.id, [older])).status).toBe(204);
+    const after = await listDocuments(owner);
+
+    expect(idsOf(before)).toEqual([newer, older]);
+    expect(idsOf(after)).toEqual(idsOf(before));
+    expect(after.items.map(({ updatedAt }) => updatedAt)).toEqual(
+      before.items.map(({ updatedAt }) => updatedAt),
+    );
+    expect(
+      idsOf(await listDocuments(owner, { edited: "today", labels: label.id })),
+    ).toEqual([older]);
+  });
+
+  test("GET /published/:token carries no labels", async () => {
+    const owner = await signUp();
+    const documentId = await createDocument(owner);
+    const label = await createLabel(owner, { name: "Work" });
+    expect((await attach(owner, label.id, [documentId])).status).toBe(204);
+    const published = await request({
+      method: "PUT",
+      path: `/documents/${documentId}/publication`,
+      token: owner.token,
+    });
+    expect(published.ok).toBe(true);
+    const { publication } = (await published.json()) as {
+      publication: { token: string };
+    };
+
+    const response = await request({
+      method: "GET",
+      path: `/published/${publication.token}`,
+    });
+    expect(response.status).toBe(200);
+    const text = await response.text();
+
+    expect(text).not.toMatch(/"labels"/);
+    expect(text).not.toContain("Work");
   });
 });

@@ -1,6 +1,6 @@
 # Labels
 
-> Personal labels on documents: storage, API, limits and refusal codes. The epic is `.scratch/document-labels/`; the decisions are ADR-0031. The list filter, the labels of a row and the screens come in tickets document-labels/02–05.
+> Personal labels on documents: storage, API, limits and refusal codes, the list filter and the labels of a row. The epic is `.scratch/document-labels/`; the decisions are ADR-0031. The screens come in tickets document-labels/03–05.
 
 Labels storage and API (ADR-0031; ticket document-labels/01;
 `backend/src/packages/labels/`, `shared/src/packages/labels/`; migration
@@ -49,8 +49,13 @@ malformed id are the same 404.
 | `POST /labels/:id/documents/remove` | `{ ids }` → 204, removes it                      | 404, 422                                                      |
 
 `Label` is `{ id, name, color, documentCount }`; `documentCount` counts the
-active documents (not archived, not in Trash) with the label that the caller
-owns or is a member of. A 409 answers `{ code, message }`; the codes are
+documents of the caller's "All documents" list carrying the label: active
+(not archived, not in Trash), owned by the caller or with the caller a
+member. It is read by the list's own condition (`listedInAll` in
+`document.repository.ts`), so it equals the `total` of
+`GET /documents?labels=<id>`; a label on no such document counts 0. One
+grouped join over the caller's links counts the whole set (ticket
+document-labels/02). A 409 answers `{ code, message }`; the codes are
 `LabelErrorCode`. Bodies over `LabelRule.REQUEST_BODY_MAX_BYTES` (4 KB) are
 413 before they are read.
 
@@ -77,9 +82,50 @@ owns or is a member of. A 409 answers `{ code, message }`; the codes are
   do not move. Labels are not in offline copies, export and import, or the
   public page.
 
-Tests: `shared/src/packages/labels/labels.test.ts` (schemas) and
+**The document list by labels** (ticket document-labels/02; `GET /documents`
+in `documents.md`). `labels=<uuid>,<uuid>` — one string of 1–20
+(`LabelRule.FILTER_LABELS_MAX`) lowercase ids, none twice; a repeated key, an
+uppercase id and a 21st id are 422 — and `labelMatch=any|all`
+(`DocumentLabelMatch`, no default: absent is `any`; without `labels` it is
+422 "labelMatch requires labels"). The condition is
+`documents.id = any(array(select document_id from document_labels where
+user_id = <caller> and label_id in (…)))`, with `group by document_id having
+count(*) = <n>` for `all` — the form of the member condition of the list, so
+the page keeps its plan; the primary key `(label_id, document_id)` serves
+the subquery. `user_id = caller` is the privacy boundary: someone else's
+label or a deleted one matches no link and gives an empty list, not a 404.
+It is a filter, not a place: it narrows `total` and the pages, and
+`unfilteredTotal` is counted without it (unlike `space` and `folder`); it
+works on All documents, Archive and Trash, with `space` / `folder`, `q` and
+every sort, and changes neither `relevance-desc` nor the snippets.
+
+**Labels on a row and on a document.** Every row of `GET /documents` and the
+answer of `GET /documents/:id` carry `labels: { id, name, color }[]` — the
+caller's own labels only, by `name_key`, then `id`; `[]` when there are none
+(and when the key is missing, so a frontend deployed before the backend
+parses an older answer). The list reads them by a second query for the ids
+of the page, in the page's transaction (`DocumentRepository.findOwnLabels`,
+`document_labels join labels where document_id in (…) and user_id =
+<caller>`, served by the index `(document_id, user_id)`); the page's own
+query gets no join and no `group by`. A member who lost access sees the
+document neither in the filtered list nor in `documentCount`; with the access
+back, the label is there again. `GET /published/:token` carries no labels.
+
+**Bench.** `pnpm --filter @driftless/backend bench:document-labels` (on
+`TEST_DATABASE_URL`; 100 000 documents, a user with 2000 own and 500 shared,
+100 labels, 20 on each own document, 40 000 links). The numbers and
+`EXPLAIN ANALYZE` are in ADR-0031, «Замер».
+
+Tests: `shared/src/packages/labels/labels.test.ts` (schemas),
+`shared/src/packages/documents/document-labels.test.ts` (the list query keys
+and the `labels` field) and
 `backend/src/packages/labels/labels.test.ts` (`bun test` on `driftless_test`:
 CRUD and the default colour, the limits and names case aside, the parallel
 100th label, someone else's label, unreadable and trashed documents, the 21st
 label, a viewer's label, unchanged `updated_at` and `version`, hidden links
-after losing access, and the three cascades).
+after losing access, the three cascades, and for the list: `any` and `all`
+with their totals, `q`, Archive, Trash and a space, someone else's and a
+deleted label, the 422 keys, each user's own labels on a row and on
+`GET /documents/:id`, access lost and back, `documentCount` against the
+list's `total`, the order and `updatedAt` unchanged, and no labels on the
+public page).
