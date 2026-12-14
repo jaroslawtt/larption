@@ -61,8 +61,10 @@ card it is in the footer, between the owner's avatar and the edit time
 copy of the signed-in user in this browser shows "Unsent changes" after
 the title in the table (after "Shared" when both show), and in a card in
 a row of its own below the excerpt, drawn as "Shared" is (ADR-0014, decision 9; see "Unsent changes on the Documents
-screen"). A shared row has no "…" menu and no selection checkbox (ticket
-unified-documents-list/04, below) —
+screen"). A shared row has no selection checkbox (ticket
+unified-documents-list/04, below), and its "…" menu holds "Labels…" alone
+(ADR-0031, the amendment to ADR-0013, decision 5; ticket document-labels/04;
+`labels.md`) —
 the card view (a grid of tiles in groups, below), the user's first 24
 documents by default and up to 240 with "Show more" (72 with a search), a table with row selection at `/?view=table`, paged
 by
@@ -275,13 +277,17 @@ an icon and what the user may do, "Owner" with a crown in `muted-foreground`
 for an own row, "Can edit" with a pencil, "Can view" with an eye in
 `foreground-600`, the icon `foreground-400`, no colour:
 `DOCUMENT_ACCESS_LABELS`, `DOCUMENT_ACCESS_ICONS`; ADR-0015, decision 5),
-"Space" (on "All documents" only, after "Access"; ADR-0020), "Versions", "Created" and "Last edited" / on Trash "Deleted"
+"Space" (on "All documents" only, after "Access"; ADR-0020), "Labels"
+(on every tab, after "Space", 200px, shown by default, a tag icon, not a
+sort: the user's own labels of the row as chips in one line, ADR-0031,
+ticket document-labels/04, `labels.md`), "Versions", "Created" and "Last edited" / on Trash "Deleted"
 (`DOCUMENTS_TAB_COLUMNS`); the row selection and the "…" menu always
 show and are not in the menu. The menu is a checklist: the button carries
 a columns icon and a muted count pill "shown/total" that counts "Name"
-too (6/7 on "All documents" with the default choice, 3/4 on Archive and
-Trash), and its accessible name says it in words ("Columns, 6 of 7
-shown"). Under the label "Show in table" the first row is "Name",
+too (7/8 on "All documents" with the default choice, 4/5 on Archive and
+Trash), and its accessible name says it in words ("Columns, 7 of 8
+shown"). A cookie written before "Labels" names it not, so the column
+shows for every user until they hide it. Under the label "Show in table" the first row is "Name",
 checked and disabled, with a lock ("Name, always shown"); each column's
 row has the icon its heading has (`DOCUMENTS_COLUMN_ICONS`, "Name"
 `DOCUMENTS_NAME_COLUMN_ICON`, the clock for
@@ -454,7 +460,7 @@ page, a 30px square with the letter on the band's lower edge, the title
 (the link, `::after` over the whole tile, the ring as `DocumentTile`'s),
 and the avatar and edit time. About four tiles show at 1024px, two at
 768px. The user's own tile has the group tile's "…" (`DocumentRowMenu`
-with "All documents"' actions: Move to…, Archive, Move to Trash, run by
+with "All documents"' items: Labels…, Move to…, Archive, Move to Trash, run by
 the same `DocumentActionsProvider`, so the toast, Undo, the screen lock
 and the focus on the `h1` are the same; owner's decision of 2026-11-18,
 ADR-0015, «Уточнение 2026-11-18»; ticket documents-redesign/06): the
@@ -566,13 +572,18 @@ footer, `self-start`, which exists only while the badge shows (after
 mount, once the browser has read the store). A marked tile is then 158px
 instead of 140px, the grid's row grows to it for its other tiles too
 (their footers stay at the bottom, `mt-auto`) and the rows below move down
-once by those 18px; the server's HTML and hydration have no row. The rows
-of the user's own documents leave 18px at the title row's end for the
-"…", so the button never covers the title. Avatars are the `sm` 22px ones
+once by those 18px; the server's HTML and hydration have no row. Under
+the excerpt, before that badge, the user's own labels of the document are
+chips (`LabelChips`, ADR-0031, ticket document-labels/04; `labels.md`):
+up to three and "+N", text under the link's `::after`, a row that exists
+only when the document has labels; on every tab, the archive and Trash
+too. The tiles with a "…" (the user's own, and on All documents a shared
+one too) leave 18px at the title row's end for it, so the button never
+covers the title. Avatars are the `sm` 22px ones
 (the design draws 18px); the owner's avatar of a shared tile has its
 `title` and is not a click target of its own (the tile's link is).
-Every tile of the user's own documents, in the card view, and every row
-of the table end with a "…" button, "More options for
+Every tile and every row of the table, the user's own and (but in Trash)
+a shared one, end with a "…" button, "More options for
 
 <title>" (`DocumentRowMenu`, a shadcn `DropdownMenu`; in a card row the
 link's sibling above its `::after`, never inside the `<a>`; in a tile it is
@@ -582,12 +593,15 @@ table's selection bar offers the same actions for every selected row
 (ADR-0011, decision 9; ticket archive-and-trash/05, its «Решения»): the
 tab's actions from `DOCUMENTS_TAB_ACTIONS` (`as const satisfies
 Record<DocumentsTab, …>`) — All documents: Archive, Move to Trash;
-Archive: Unarchive, Move to Trash; Trash: Restore, Delete forever. A
+Archive: Unarchive, Move to Trash; Trash: Restore, Delete forever. Before
+them, on All documents and Archive, "Labels…" opens the label picker
+(the menu's first item, the bar's first button; not in Trash; ADR-0031,
+ticket document-labels/04, `labels.md`). A
 member neither archives nor trashes, so the actions take only the user's
 own rows (ADR-0013, decision 5; ticket unified-documents-list/04, its
-«Решено при согласовании»): a shared row of All documents has no "…"
-(a shared tile has no placeholder for it any more: the edit time is not
-in a column) and, in the table, no checkbox; its
+«Решено при согласовании»): a shared row or tile of All documents has a
+"…" with "Labels…" alone, the one thing a member does there (ADR-0031,
+the amendment to ADR-0013, decision 5), and, in the table, no checkbox; its
 selection and actions cells stay, empty. "Select all documents" selects
 only the page's own rows and its checked / mixed state counts only them;
 on a page with no own row it is `disabled` (same name, so the header

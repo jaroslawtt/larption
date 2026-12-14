@@ -25,7 +25,7 @@ import { expectInViewport } from "../mobile/layout-checks";
 //   created, a fourth named as the first case aside is refused at its field
 //   -> one is renamed, one recoloured (its dot in the sidebar follows), one
 //   deleted after the question -> labels are put on documents through the API
-//   (the picker is ticket 04): the sidebar counts them -> a label's link opens
+//   (fast setup; the picker is tested below): the sidebar counts them -> a label's link opens
 //   "All documents" filtered by it, its item `aria-current` -> a label on a
 //   document is deleted: the document stays -> the editor's sidebar has the
 //   section -> the dark theme: the contrast walk over the sidebar and the
@@ -469,4 +469,509 @@ for (const theme of ["light", "dark"] as const) {
 
     await context.close();
   });
+}
+
+// Ticket document-labels/04: chips, the "Labels" column and the label picker
+// (ADR-0031). Two more users: Grace owns five documents and shares "Doc One"
+// with Ben as a viewer. Event order:
+//   Ben labels the shared tile from its "…" (a menu with "Labels…" alone,
+//   the label created in the picker) and from the editor's ⋯ menu; Grace,
+//   in her own browser, sees none of it on the tile or in the table -> Grace
+//   puts a new label on three rows at once from the selection bar, takes it
+//   off one from its "…", and the bar's picker shows it "mixed" -> the
+//   keyboard: "…", "Labels…", arrows, Enter, Escape, focus back on "…" ->
+//   Trash has no "Labels…" -> many labels: three chips and "+N", one line in
+//   the table, Columns hides "Labels" -> screenshots of the tiles, the table
+//   and the picker from the "…", the editor and the selection bar, light and
+//   dark, 1280 and 390 px, with the contrast walk in the dark theme.
+
+let grace: User;
+let ben: User;
+const picked = { one: "", two: "", three: "", many: "", gone: "" };
+const MANY_LABELS = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"];
+
+const pickerOf = (page: Page): Locator =>
+  page.getByRole("dialog", { name: "Labels" });
+
+const labelCheckbox = (page: Page, name: string): Locator =>
+  pickerOf(page)
+    .getByRole("group", { name: "Labels" })
+    .getByRole("checkbox", { name });
+
+const menuItems = async (page: Page): Promise<string[]> =>
+  await page.getByRole("menu").getByRole("menuitem").allTextContents();
+
+const tileOf = (page: Page, title: string): Locator =>
+  page
+    .getByRole("main")
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: title, exact: true }) });
+
+const rowOf = (page: Page, title: string): Locator =>
+  page
+    .getByRole("main")
+    .getByRole("row")
+    .filter({ has: page.getByRole("link", { name: title, exact: true }) });
+
+const labelsOn = async (user: User, id: string): Promise<string[]> => {
+  const response = await api("GET", `/documents/${id}`, user.token);
+  const body = (await response.json()) as { labels: { name: string }[] };
+
+  return body.labels.map(({ name }) => name);
+};
+
+const waitForCalm = async (page: Page): Promise<void> => {
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every((animation) => animation.playState !== "running"),
+  );
+};
+
+test("04 setup: an owner with documents, one shared with a viewer", async () => {
+  grace = await signUp("Grace Owner");
+  ben = await signUp("Ben Reader");
+
+  picked.gone = await createDocument(grace, "Gone doc");
+  picked.many = await createDocument(grace, "Many labels");
+  picked.three = await createDocument(grace, "Doc Three");
+  picked.two = await createDocument(grace, "Doc Two");
+  picked.one = await createDocument(grace, "Doc One");
+
+  const link = (await (
+    await api("PUT", `/documents/${picked.one}/share-link`, grace.token, {
+      role: "viewer",
+    })
+  ).json()) as { token: string };
+
+  expect(
+    (await api("POST", `/share-links/${link.token}/join`, ben.token)).status,
+  ).toBeLessThan(300);
+  expect(
+    (
+      await api("POST", "/labels", ben.token, {
+        name: "Later",
+        color: "teal",
+      })
+    ).status,
+  ).toBe(201);
+
+  const colors = ["red", "orange", "green", "blue", "purple"];
+
+  for (const [index, name] of MANY_LABELS.entries()) {
+    const label = (await (
+      await api("POST", "/labels", grace.token, {
+        name,
+        color: colors[index],
+      })
+    ).json()) as { id: string };
+
+    await api("POST", `/labels/${label.id}/documents`, grace.token, {
+      ids: [picked.many],
+    });
+  }
+
+  expect(
+    (
+      await api("POST", "/documents/trash", grace.token, {
+        ids: [picked.gone],
+      })
+    ).ok,
+  ).toBe(true);
+});
+
+test("a viewer labels a shared tile from its “…” and from the editor; the owner sees none of it", async ({
+  browser,
+}) => {
+  const reader = await openContext(browser, ben, {
+    theme: "light",
+    width: 1280,
+  });
+  const page = reader.page;
+
+  await page.goto("/");
+
+  const more = tileOf(page, "Doc One").getByRole("button", {
+    name: "More options for Doc One",
+  });
+
+  await more.click();
+  // Someone else's document: "Labels…" alone, no owner's action.
+  expect(await menuItems(page)).toEqual(["Labels…"]);
+  await page.getByRole("menuitem", { name: "Labels…" }).click();
+
+  const field = pickerOf(page).getByRole("searchbox", {
+    name: "Find or create a label",
+  });
+
+  await expect(field).toBeFocused();
+  await field.fill("Reading");
+  await expect(
+    pickerOf(page).getByRole("button", { name: "Create “Reading”" }),
+  ).toBeVisible();
+  await field.press("Enter");
+  await expect(labelCheckbox(page, "Reading")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(pickerOf(page)).toBeHidden();
+  await expect(more).toBeFocused();
+  await expect(
+    tileOf(page, "Doc One").getByRole("list", { name: "Labels" }),
+  ).toHaveText("Reading");
+
+  // From the editor's ⋯ menu: a viewer labels too.
+  await page.goto(`/documents/${picked.one}`);
+  await page.getByRole("button", { name: "More options" }).click();
+  await page.getByRole("menuitem", { name: "Labels…" }).click();
+  await expect(labelCheckbox(page, "Reading")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await labelCheckbox(page, "Later").click();
+  await expect(labelCheckbox(page, "Later")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "More options" }),
+  ).toBeFocused();
+  await expect
+    .poll(async () => await labelsOn(ben, picked.one))
+    .toEqual(["Later", "Reading"]);
+
+  await page.goto("/?view=table");
+  await expect(
+    rowOf(page, "Doc One").getByRole("list", { name: "Labels" }),
+  ).toHaveText("LaterReading");
+  // A shared row's "…" holds "Labels…" alone too.
+  await rowOf(page, "Doc One")
+    .getByRole("button", { name: "More options for Doc One" })
+    .click();
+  expect(await menuItems(page)).toEqual(["Labels…"]);
+  await page.keyboard.press("Escape");
+
+  // The owner, in a browser of her own, sees none of Ben's labels.
+  const owner = await openContext(browser, grace, {
+    theme: "light",
+    width: 1280,
+  });
+
+  await owner.page.goto("/");
+  await expect(tileOf(owner.page, "Doc One")).toBeVisible();
+  await expect(
+    tileOf(owner.page, "Doc One").getByRole("list", { name: "Labels" }),
+  ).toHaveCount(0);
+  await owner.page.goto("/?view=table");
+  await expect(rowOf(owner.page, "Doc One")).toBeVisible();
+  await expect(
+    rowOf(owner.page, "Doc One").getByRole("list", { name: "Labels" }),
+  ).toHaveCount(0);
+  expect(await labelsOn(grace, picked.one)).toEqual([]);
+
+  await owner.context.close();
+  await reader.context.close();
+});
+
+test("the selection bar puts a new label on three rows at once; one taken off shows it mixed", async ({
+  browser,
+}) => {
+  const { context, page } = await openContext(browser, grace, {
+    theme: "light",
+    width: 1280,
+  });
+
+  await page.goto("/?view=table");
+
+  for (const title of ["Doc One", "Doc Two", "Doc Three"]) {
+    await page.getByRole("checkbox", { name: `Select ${title}` }).check();
+  }
+
+  const bar = page.getByRole("group", { name: "Selected documents" });
+  const barLabels = bar.getByRole("button", { name: "Labels…" });
+
+  await barLabels.click();
+
+  const field = pickerOf(page).getByRole("searchbox", {
+    name: "Find or create a label",
+  });
+
+  await field.fill("Batch");
+  await pickerOf(page).getByRole("button", { name: "Create “Batch”" }).click();
+  await expect(labelCheckbox(page, "Batch")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(barLabels).toBeFocused();
+
+  for (const id of [picked.one, picked.two, picked.three]) {
+    await expect.poll(async () => await labelsOn(grace, id)).toEqual(["Batch"]);
+  }
+
+  // The column shows it on each row.
+  await expect(
+    rowOf(page, "Doc Two").getByRole("list", { name: "Labels" }),
+  ).toHaveText("Batch");
+
+  // Off one row from its "…".
+  const twoMore = rowOf(page, "Doc Two").getByRole("button", {
+    name: "More options for Doc Two",
+  });
+
+  await twoMore.click();
+  expect((await menuItems(page))[0]).toBe("Labels…");
+  await page.getByRole("menuitem", { name: "Labels…" }).click();
+  await labelCheckbox(page, "Batch").click();
+  await expect(labelCheckbox(page, "Batch")).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+  await page.keyboard.press("Escape");
+  await expect(twoMore).toBeFocused();
+  await expect.poll(async () => await labelsOn(grace, picked.two)).toEqual([]);
+  await expect(
+    rowOf(page, "Doc Two").getByRole("list", { name: "Labels" }),
+  ).toHaveCount(0);
+
+  // The three rows are still selected: the bar's picker shows it mixed.
+  await expect(page.getByRole("status").first()).toHaveText("3 selected");
+  await barLabels.click();
+  await expect(labelCheckbox(page, "Batch")).toHaveAttribute(
+    "aria-checked",
+    "mixed",
+  );
+  await page.keyboard.press("Escape");
+
+  await context.close();
+});
+
+test("keyboard: “…”, Labels…, arrows, Enter, Escape — focus back on “…”", async ({
+  browser,
+}) => {
+  const { context, page } = await openContext(browser, grace, {
+    theme: "light",
+    width: 1280,
+  });
+
+  await page.goto("/?view=table");
+
+  const more = rowOf(page, "Doc Three").getByRole("button", {
+    name: "More options for Doc Three",
+  });
+
+  const labelsItem = page.getByRole("menuitem", { name: "Labels…" });
+
+  // Radix moves focus to the first item only once it has seen a keydown;
+  // a press that lands while the page still hydrates opens the menu with
+  // the focus on its frame, so the opening is retried until it holds.
+  await expect(async () => {
+    if (await labelsItem.isVisible()) {
+      await page.keyboard.press("Escape");
+    }
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await expect(labelsItem).toBeFocused({ timeout: 1000 });
+  }).toPass();
+  await page.keyboard.press("Enter");
+
+  const field = pickerOf(page).getByRole("searchbox", {
+    name: "Find or create a label",
+  });
+
+  await expect(field).toBeFocused();
+  // The set: Alpha, Batch, Bravo, Charlie, Delta, Echo.
+  await page.keyboard.press("ArrowDown");
+  await expect(labelCheckbox(page, "Alpha")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(labelCheckbox(page, "Batch")).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(labelCheckbox(page, "Echo")).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(labelCheckbox(page, "Alpha")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(labelCheckbox(page, "Alpha")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(pickerOf(page)).toBeHidden();
+  await expect(more).toBeFocused();
+  await expect
+    .poll(async () => await labelsOn(grace, picked.three))
+    .toEqual(["Alpha", "Batch"]);
+
+  await context.close();
+});
+
+test("Trash: a tile's “…” has no Labels…", async ({ browser }) => {
+  const { context, page } = await openContext(browser, grace, {
+    theme: "light",
+    width: 1280,
+  });
+
+  await page.goto("/?tab=trashed");
+  await tileOf(page, "Gone doc")
+    .getByRole("button", { name: "More options for Gone doc" })
+    .click();
+  expect(await menuItems(page)).toEqual(["Restore", "Delete forever"]);
+  await page.keyboard.press("Escape");
+
+  await context.close();
+});
+
+test("many labels: three chips and +N whose title names them all; one line in the table; Columns hides Labels", async ({
+  browser,
+}) => {
+  const { context, page } = await openContext(browser, grace, {
+    theme: "light",
+    width: 1280,
+  });
+
+  await page.goto("/");
+
+  const chips = tileOf(page, "Many labels").getByRole("list", {
+    name: "Labels",
+  });
+
+  await expect(chips.getByRole("listitem")).toHaveText([
+    "Alpha",
+    "Bravo",
+    "Charlie",
+    /^\+2/u,
+  ]);
+  await expect(chips.getByRole("listitem").last()).toHaveAttribute(
+    "title",
+    MANY_LABELS.join(", "),
+  );
+  // Each chip is coloured by its label: three colours, three fills.
+  const fills = await chips
+    .getByRole("listitem")
+    .evaluateAll((items) =>
+      items.map((item) => getComputedStyle(item).backgroundColor),
+    );
+
+  expect(new Set(fills.slice(0, 3)).size).toBe(3);
+
+  await page.goto("/?view=table");
+
+  const cellList = rowOf(page, "Many labels").getByRole("list", {
+    name: "Labels",
+  });
+
+  await expect(cellList).toBeVisible();
+
+  const listBox = await cellList.boundingBox();
+  const rowBox = await rowOf(page, "Many labels").boundingBox();
+
+  expect(listBox?.height ?? 99).toBeLessThanOrEqual(20);
+  expect(rowBox?.height ?? 99).toBeLessThanOrEqual(41);
+
+  // Columns hides "Labels", and it stays hidden after a reload.
+  await page.getByRole("button", { name: /^Columns/u }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Labels" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("columnheader", { name: "Labels" })).toHaveCount(
+    0,
+  );
+  await page.reload();
+  await expect(page.getByRole("table")).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Labels" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: /^Columns/u }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Labels" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("columnheader", { name: "Labels" })).toHaveCount(
+    1,
+  );
+
+  await context.close();
+});
+
+for (const theme of ["light", "dark"] as const) {
+  for (const width of [1280, 390] as const) {
+    test(`screenshots, ${theme}, ${String(width)} px: tiles, table and the picker from “…”, the editor and the selection bar`, async ({
+      browser,
+    }) => {
+      const { context, page } = await openContext(browser, grace, {
+        theme,
+        width,
+      });
+      const suffix = `${String(width)}-${theme}`;
+      const isPhone = width < 768;
+
+      await page.goto("/");
+      await expect(
+        tileOf(page, "Many labels").getByRole("list", { name: "Labels" }),
+      ).toBeVisible();
+
+      if (theme === "dark") {
+        await expectNoContrastFailures(page, `tiles, ${suffix}`);
+      }
+
+      await shot(page, `labels-tiles-${suffix}`);
+
+      await page.goto("/?view=table");
+      await expect(page.getByRole("table")).toBeVisible();
+      await shot(page, `labels-table-${suffix}`);
+
+      // The picker from the tile's "…".
+      await page.goto("/");
+      await tileOf(page, "Many labels")
+        .getByRole("button", { name: "More options for Many labels" })
+        .click();
+      await page.getByRole("menuitem", { name: "Labels…" }).click();
+      await expect(labelCheckbox(page, "Alpha")).toBeVisible();
+      await waitForCalm(page);
+
+      if (isPhone) {
+        const box = await pickerOf(page).boundingBox();
+
+        // A bottom sheet, the window's width.
+        expect(box?.x).toBe(0);
+        expect(box?.width).toBe(width);
+        expect(Math.round((box?.y ?? 0) + (box?.height ?? 0))).toBe(844);
+        await expectInViewport(page, [labelCheckbox(page, "Alpha")], {
+          minTouchSize: true,
+        });
+      }
+
+      if (theme === "dark") {
+        await expectNoContrastFailures(page, `picker, ${suffix}`);
+      }
+
+      await shot(page, `labels-picker-menu-${suffix}`);
+      await page.keyboard.press("Escape");
+
+      // The picker from the editor's ⋯.
+      await page.goto(`/documents/${picked.many}`);
+      await page.getByRole("button", { name: "More options" }).click();
+      await page.getByRole("menuitem", { name: "Labels…" }).click();
+      await expect(labelCheckbox(page, "Alpha")).toBeVisible();
+      await waitForCalm(page);
+      await shot(page, `labels-picker-editor-${suffix}`);
+      await page.keyboard.press("Escape");
+
+      // The selection bar: rows are not selected on a phone.
+      if (!isPhone) {
+        await page.goto("/?view=table");
+        await page
+          .getByRole("checkbox", { name: "Select Many labels" })
+          .check();
+        await page
+          .getByRole("group", { name: "Selected documents" })
+          .getByRole("button", { name: "Labels…" })
+          .click();
+        await expect(labelCheckbox(page, "Alpha")).toBeVisible();
+        await waitForCalm(page);
+        await shot(page, `labels-picker-selection-${suffix}`);
+        await page.keyboard.press("Escape");
+      }
+
+      await context.close();
+    });
+  }
 }

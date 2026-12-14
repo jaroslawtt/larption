@@ -1,6 +1,6 @@
 # Labels
 
-> Personal labels on documents: storage, API, limits and refusal codes, the list filter and the labels of a row, the sidebar's Labels section, the Labels dialog, the label colours and the URL keys. The epic is `.scratch/document-labels/`; the decisions are ADR-0031. Chips, the column and the picker come in ticket document-labels/04, the Filter panel's Label section in 05.
+> Personal labels on documents: storage, API, limits and refusal codes, the list filter and the labels of a row, the sidebar's Labels section, the Labels dialog, the label colours and the URL keys. The epic is `.scratch/document-labels/`; the decisions are ADR-0031. Chips, the Labels column and the label picker are ticket document-labels/04; the Filter panel's Label section is 05.
 
 Labels storage and API (ADR-0031; ticket document-labels/01;
 `backend/src/packages/labels/`, `shared/src/packages/labels/`; migration
@@ -123,7 +123,58 @@ anything is sent; a refusal comes back with a reason (`label-limit`,
 `label-name-taken`, `not-found`, `invalid`, `error`, `unreachable`). It
 also holds `LABEL_COLOR_STYLES`: per colour its name ("Red"), the dot's
 class `bg-label-<color>` and the chip's `bg-label-<color>-bg
-text-label-<color>-fg` (ticket 04 draws chips).
+text-label-<color>-fg` (drawn by `LabelChips`, below). The actions
+`labelDocumentsAddAction` and `labelDocumentsRemoveAction` (ticket 04) send
+`{ ids }` to `POST /labels/:id/documents` and `…/documents/remove`; the
+reasons gain `document-in-trash` and `document-label-limit`.
+
+**Chips and the Labels column** (ticket document-labels/04; spec,
+decision 5). `LabelChips` (`_pages/documents/libs/components/label-chips/`)
+is a `<ul aria-label="Labels">` in one line: up to three chips in the order
+the API gives (`name_key`), then "+N" (`shrink-0`) whose `title` names every
+label and whose hidden text says "N more: …". A chip is text, not a button
+(`text-xs`, `rounded-md`, the colour's `-bg` / `-fg` pair, the name cut with
+`truncate`); no labels, no list. A tile draws them under the excerpt on every
+tab (Archive and Trash too); the Recent strip draws none. The table's
+"Labels" column (`DOCUMENTS_COLUMNS`, after "Space", 200 px, shown by default,
+in Columns, `max-md:hidden`) draws the same chips; see `documents.md`.
+
+**The label picker** (`LabelPicker`, `frontend/src/libs/components/label-picker/`;
+spec, decision 6). One component for the row and tile "…", the selection bar
+and the editor's "More options". It mounts on its first opening. From 768 px
+it is a `Popover` anchored to the button that opened it; below, a bottom
+`Sheet` titled "Labels" whose items are at least 40 px high and where the
+first item, not the field, takes focus (the keyboard would cover the sheet).
+The field "Find or create a label" (`type="search"`, `aria-controls` on the
+list) filters the set; the list is `role="group"` "Labels" of `role="checkbox"`
+items with one `tabIndex=0`: ArrowDown from the field enters the list, the
+arrows move (no wrap; ArrowUp on the first goes back to the field), Home and
+End go to the ends, Space and Enter toggle. `aria-checked` is `true` when every
+chosen document carries the label, `mixed` when some do, `false` when none;
+toggling a mixed label adds it to all. With no exact name (case aside) the
+last item is "Create “name”" (Enter in the field does the same): it creates
+the label and adds it at once; at 100 labels, or a name over 40 characters,
+it is `aria-disabled` with the hint. Each toggle is its own request, queued in
+order; adding sends every chosen id, removing only those that carry it. The
+state changes at once and goes back with a toast on a refusal (409
+`document-label-limit`: "A document can carry 20 of your labels"; 404: "This
+label or one of the documents no longer exists."); an `aria-live="polite"`
+region says "Added Work" / "Removed Work". On close, once the queue settles,
+`router.refresh()` runs when a request went out, and focus returns to the
+opening button. A label is not an edit: the order and "Last edited" stay.
+
+**Where it opens** (spec, decision 5). The row and tile "…"
+(`DocumentRowMenu`) starts with "Labels…" on All documents and Archive, none
+in Trash (`isLabelsItemShown`). A shared row or tile now has a "…" with
+"Labels…" alone (`hasDocumentRowMenu`; ADR-0031, the amendment to ADR-0013,
+decision 5); its checkbox stays absent, so shared documents are labelled one
+at a time. The picker opens from the menu's `onCloseAutoFocus`, once focus
+is back on "…". The selection bar's first button is "Labels…"
+(`aria-haspopup="dialog"`, not in Trash), the same picker over the chosen
+rows; the selection stays after it closes. The editor's "More options" holds
+"Labels…" for every reader (`editor.md`). Labels are personal: a reader's
+labels on a shared document are theirs alone, and the owner sees none of
+them.
 
 **The sidebar's Labels section** (`LabelsNav`,
 `frontend/src/libs/components/labels-nav/`; spec, decision 7). Under
@@ -198,7 +249,17 @@ deletes a label on a document (the document stays) and opens a link to it
 (the whole list); sees the section in the editor; runs the contrast walk of
 `e2e/dark-theme/contrast.ts` over the sidebar and the dialog in the dark
 theme, and at 390 px in both themes checks the 40×40 controls and the
-dialog's full width. Tickets 04 and 05 add to it.
+dialog's full width. Ticket 04 adds, with two browsers: a reader labels a
+shared document from its tile's "…" and from the editor, and the owner sees
+no chip on the tile or in the table; the selection bar creates "Batch" on
+three rows, one is taken off, and the next opening shows it `mixed`;
+"Create" from the picker; the keyboard path ("…", "Labels…", arrows, Enter,
+Escape, focus back on "…"); no "Labels…" in Trash; five labels as three chips
+and "+2" on one line, and "Labels" hidden in Columns across a reload; then
+screenshots of tiles, the table and the picker from "…", the editor and the
+selection bar, light and dark, at 1280 and 390 px, with the contrast walk in
+dark. `e2e/mobile/documents.e2e.ts` checks a tile with chips and the picker
+as a bottom sheet at 390 and 320 px. Ticket 05 adds to it.
 
 **Bench.** `pnpm --filter @driftless/backend bench:document-labels` (on
 `TEST_DATABASE_URL`; 100 000 documents, a user with 2000 own and 500 shared,
@@ -221,7 +282,11 @@ public page). The frontend's (vitest, ticket document-labels/03):
 `frontend/src/packages/labels/libs/actions/labels-actions.test.ts` (the
 requests and refusal reasons, `getLabelsOrEmpty` on a failure),
 `labels-nav.test.tsx` (counts, links and `view`, `aria-current`, "New
-label", the refresh on close), `labels-dialog.test.tsx` (Escape, Enter and
+label", the refresh on close), `label-picker.test.tsx` (ticket 04: the
+keyboard, the three states, the requests and their order, Create and the
+100th label, the rollback, focus and the refresh on close, the phone
+sheet), `label-chips.test.tsx`, `documents-table.test.tsx` (the column, the
+shared row's menu), `document-tile.test.tsx`, `labels-dialog.test.tsx` (Escape, Enter and
 leaving the field, the 409s, the colours, Delete's question, the 100th
 label), `get-documents-query.helper.test.ts` and
 `get-documents-path.helper.test.ts` (the URL keys), `documents.test.tsx`

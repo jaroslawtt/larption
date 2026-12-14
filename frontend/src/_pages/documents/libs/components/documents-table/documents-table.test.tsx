@@ -1689,4 +1689,28 @@ describe("DocumentsTable: метки (ADR-0031, document-labels/04)", () => {
       within(getBar()).getByRole("button", { name: "Restore" }),
     ).toBeVisible();
   });
+
+  it.each([
+    ["archived", ["Labels…", "Unarchive", "Move to Trash"]],
+    ["trashed", ["Restore", "Delete forever"]],
+  ] as const)(
+    "«…» своей строки на вкладке %s: «Labels…» первым в архиве, в корзине его нет",
+    async (tab, items) => {
+      renderLabelled(tab);
+
+      const trigger = within(getRow("Document 1")).getByRole("button", {
+        name: "More options for Document 1",
+      });
+
+      act(() => {
+        trigger.focus();
+      });
+      fireEvent.keyDown(trigger, { key: "Enter" });
+      expect(
+        within(await screen.findByRole("menu"))
+          .getAllByRole("menuitem")
+          .map((item) => item.textContent),
+      ).toEqual(items);
+    },
+  );
 });

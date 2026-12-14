@@ -136,8 +136,8 @@ back, and the body is streamed. The proxy matcher is unchanged (a GET with no
 body passes through it; `proxy.test.ts` holds that the path is not excluded
 by mistake). **The editor's menu**: "More options" (`DocumentOptionsMenu`)
 opens for every role on a stored document and has an "Export" group,
-before Archive for the owner (Move to…, Export, Archive, Move to Trash) and
-alone for an editor and a viewer; it stays inert on a draft before its first
+before Archive for the owner (Labels…, Move to…, Export, Archive, Move to
+Trash) and after "Labels…" for an editor and a viewer; it stays inert on a draft before its first
 edit and is not drawn in Trash or offline. "Markdown (.md)" and "HTML (.html)"
 (`DOCUMENT_EXPORT_OPTIONS`, each with its one-line loss hint of ADR-0025,
 decision 12, as `aria-describedby`) call `startDocumentExport`, which asks the
