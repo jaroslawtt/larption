@@ -73,7 +73,11 @@ const DocumentsFilterChips: FC = () => {
   }
 
   if (query.title !== undefined) {
-    chips.push({ name: "title", prefix: "Title · ", value: `“${query.title}”` });
+    chips.push({
+      name: "title",
+      prefix: "Title · ",
+      value: `“${query.title}”`,
+    });
   }
 
   if (query.labels !== undefined) {

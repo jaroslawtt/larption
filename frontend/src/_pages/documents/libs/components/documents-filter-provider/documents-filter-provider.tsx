@@ -80,9 +80,10 @@ const toDocumentsFilters = ({
 });
 
 // The query with other filters: the place (the list's baseline, ADR-0020,
-// decision 3), the search and the order are kept. The match is written only
-// beside two labels or more: with one label "any" and "all" are the same
-// list, and the panel shows no switch for it (ticket document-labels/05).
+// decision 3), the search and the order are kept. The match goes only with
+// labels; the panel itself drops it below two labels, where it shows no
+// switch (ticket document-labels/05), and a URL's own `labelMatch=all` beside
+// one label is left as it came.
 const withFilters = (
   query: DocumentsQuery,
   { edited, title, labels, labelMatch }: DocumentsFilters,
@@ -95,7 +96,7 @@ const withFilters = (
     ...(edited === undefined ? {} : { edited }),
     title,
     ...(labels.length === 0 ? {} : { labels: [...labels] }),
-    ...(labels.length > 1 && labelMatch === DocumentLabelMatch.ALL
+    ...(labels.length > 0 && labelMatch === DocumentLabelMatch.ALL
       ? { labelMatch }
       : {}),
   };

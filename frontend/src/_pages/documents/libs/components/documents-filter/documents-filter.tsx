@@ -122,8 +122,8 @@ const LABEL_MATCH_OPTIONS = [
 ] as const;
 
 // The label filter as the URL ends up holding it: the ids in their order and
-// the match, `all` only beside two ids or more (as withFilters writes it), so
-// the key of a change the panel sent equals the key of the URL it brings.
+// the match, `all` only beside ids (as withFilters writes it), so the key of
+// a change the panel sent equals the key of the URL it brings.
 const getLabelsKey = ({
   labels = [],
   labelMatch,
@@ -132,7 +132,7 @@ const getLabelsKey = ({
   labelMatch?: DocumentsQuery["labelMatch"];
 }): string => {
   const match =
-    labels.length > 1 && labelMatch === DocumentLabelMatch.ALL
+    labels.length > 0 && labelMatch === DocumentLabelMatch.ALL
       ? DocumentLabelMatch.ALL
       : DocumentLabelMatch.ANY;
 
