@@ -398,7 +398,9 @@ describe("title", () => {
 });
 
 describe("limits", () => {
-  it("refuses a document over 1 MiB of JSON whole", () => {
+  // Builds and measures over 1 MiB of JSON synchronously: about 1.3 s alone,
+  // past vitest's 5 s default when the machine is busy (gate runs beside e2e).
+  it("refuses a document over 1 MiB of JSON whole", { timeout: 30_000 }, () => {
     const text = Array.from(
       { length: 12_000 },
       (_, index) => `Paragraph number ${index} with some padding words here.`,
