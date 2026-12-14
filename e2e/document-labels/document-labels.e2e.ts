@@ -891,6 +891,55 @@ test("many labels: three chips and +N whose title names them all; one line in th
   await context.close();
 });
 
+// The default columns of "All documents" next to the open sidebar: below
+// 1536 px the narrower widths keep the table inside its container and give
+// "Name" at least 200 px; the Labels cell has one chip and "+N" there, three
+// chips and "+N" from 1536 px.
+for (const [width, chipTexts] of [
+  [1280, ["Alpha", /^\+4/u]],
+  [1440, ["Alpha", /^\+4/u]],
+  [1536, ["Alpha", "Bravo", "Charlie", /^\+2/u]],
+] as const) {
+  test(`${String(width)}×800, default columns: the table does not scroll sideways and Name keeps 200 px`, async ({
+    browser,
+  }) => {
+    const { context, page } = await openContext(browser, grace, {
+      theme: "light",
+      width,
+    });
+
+    await page.goto("/?view=table");
+
+    const table = page.getByRole("table");
+
+    await expect(table).toBeVisible();
+
+    const sizes = await table.evaluate((node) => {
+      const container = node.parentElement;
+      const name = node.querySelector("thead th:nth-child(2)");
+
+      return {
+        clientWidth: container?.clientWidth ?? 0,
+        scrollWidth: container?.scrollWidth ?? Number.POSITIVE_INFINITY,
+        tableWidth: node.getBoundingClientRect().width,
+        nameWidth: name?.getBoundingClientRect().width ?? 0,
+      };
+    });
+
+    console.log(`table at ${String(width)} px: ${JSON.stringify(sizes)}`);
+    expect(sizes.scrollWidth).toBeLessThanOrEqual(sizes.clientWidth);
+    expect(sizes.nameWidth).toBeGreaterThanOrEqual(200);
+    await expect(
+      rowOf(page, "Many labels")
+        .getByRole("list", { name: "Labels" })
+        .getByRole("listitem")
+        .filter({ visible: true }),
+    ).toHaveText([...chipTexts]);
+
+    await context.close();
+  });
+}
+
 for (const theme of ["light", "dark"] as const) {
   for (const width of [1280, 390] as const) {
     test(`screenshots, ${theme}, ${String(width)} px: tiles, table and the picker from “…”, the editor and the selection bar`, async ({

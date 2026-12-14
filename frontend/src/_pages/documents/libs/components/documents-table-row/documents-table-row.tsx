@@ -233,7 +233,11 @@ const DocumentsTableRow: FC<Properties> = ({
       {columns.includes("labels") && (
         <TableCell className={cn(CELL_CLASS, PHONE_HIDDEN_CLASS)}>
           {/* One line: the chips shrink and cut their names, "+N" stays. */}
-          <LabelChips labels={document.labels} className="overflow-hidden" />
+          <LabelChips
+            labels={document.labels}
+            isCompact
+            className="overflow-hidden"
+          />
         </TableCell>
       )}
       {columns.includes("versions") && (

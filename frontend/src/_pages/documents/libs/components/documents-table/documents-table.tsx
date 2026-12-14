@@ -51,15 +51,33 @@ import { type Collaborator } from "~/libs/types/types";
 
 type DocumentId = DocumentListItem["id"];
 
-// The columns' widths in pixels; "Name" has none and takes the rest of the
-// row (the table is `table-fixed`), at least NAME_MIN_WIDTH: past that the
-// table grows wider than the screen and scrolls sideways in its container
-// (shadcn's `Table` wraps it in `overflow-x-auto`) instead of squeezing
-// the titles or cutting the right-hand columns off. "Owner" is 190px: the
-// owner's 22px avatar, its 8px gap and a name (the email is in the cell's
-// `title`), "Access" 120px for an icon and "Can edit". "Labels" 200px: three
-// short chips and "+N" in one line; longer names are cut.
+// The columns' widths in pixels, in two sets: COLUMN_WIDTHS from 768 px
+// (`md`) and WIDE_COLUMN_WIDTHS from 1536 px (`2xl`). "Name" has none and
+// takes the rest of the row (the table is `table-fixed`), at least
+// NAME_MIN_WIDTH: past that the table grows wider than the screen and
+// scrolls sideways in its container (shadcn's `Table` wraps it in
+// `overflow-x-auto`) instead of squeezing the titles or cutting the
+// right-hand columns off. The narrower set keeps the default columns of
+// "All documents" (751 px with the selection and the actions) inside the
+// 968 px a 1280 px window leaves next to the sidebar, so "Name" has 217 px
+// there; wider windows get the roomier set. "Owner" holds the owner's 22px
+// avatar, its 8px gap and a name (the email is in the cell's `title`),
+// "Access" an icon and "Can edit", "Labels" one chip and "+N" (three
+// chips and "+N" from 1536 px, `LabelChips`' `isCompact`).
 const COLUMN_WIDTHS = {
+  selection: 29,
+  owner: 130,
+  access: 100,
+  space: 110,
+  labels: 120,
+  versions: 80,
+  created: 110,
+  edited: 130,
+  deleted: 150,
+  actions: 52,
+} as const;
+
+const WIDE_COLUMN_WIDTHS = {
   selection: 29,
   owner: 190,
   access: 120,
@@ -70,24 +88,25 @@ const COLUMN_WIDTHS = {
   edited: 170,
   deleted: 200,
   actions: 52,
-} as const;
+} as const satisfies Record<keyof typeof COLUMN_WIDTHS, number>;
 
 const NAME_MIN_WIDTH = 160;
 
-// The same widths as classes, from 768 px (`md`): a `style` width could not
-// be overridden below it, where the table is `w-full` with no minimum and
-// shows only "Name", "Edited" (110px) and the actions (44px). Written out
-// whole, because Tailwind reads class names from the source.
+// The same widths as classes, from 768 px (`md`) and 1536 px (`2xl`): a
+// `style` width could not be overridden below 768 px, where the table is
+// `w-full` with no minimum and shows only "Name", "Edited" (110px) and the
+// actions (44px). Written out whole, because Tailwind reads class names
+// from the source.
 const COLUMN_WIDTH_CLASSES = {
   selection: "md:w-[29px]",
-  owner: "md:w-[190px]",
-  access: "md:w-[120px]",
-  space: "md:w-[150px]",
-  labels: "md:w-[200px]",
-  versions: "md:w-[90px]",
-  created: "md:w-[120px]",
-  edited: "w-[110px] md:w-[170px]",
-  deleted: "w-[110px] md:w-[200px]",
+  owner: "md:w-[130px] 2xl:w-[190px]",
+  access: "md:w-[100px] 2xl:w-[120px]",
+  space: "md:w-[110px] 2xl:w-[150px]",
+  labels: "md:w-[120px] 2xl:w-[200px]",
+  versions: "md:w-[80px] 2xl:w-[90px]",
+  created: "md:w-[110px] 2xl:w-[120px]",
+  edited: "w-[110px] md:w-[130px] 2xl:w-[170px]",
+  deleted: "w-[110px] md:w-[150px] 2xl:w-[200px]",
   actions: "w-11 md:w-[52px]",
 } as const;
 
@@ -310,15 +329,20 @@ const DocumentsTable: FC<Properties> = ({
   const hasActions = DOCUMENTS_TAB_ACTIONS[tab].length > 0;
   const isTrash = tab === DocumentListScope.TRASHED;
   const isNewDocumentShown = tab === DocumentListScope.ALL;
-  const editedWidth = isTrash ? COLUMN_WIDTHS.deleted : COLUMN_WIDTHS.edited;
-  const tableMinWidth = columns.reduce(
-    (sum, column) => {
-      return sum + (column === "edited" ? editedWidth : COLUMN_WIDTHS[column]);
-    },
-    COLUMN_WIDTHS.selection +
-      NAME_MIN_WIDTH +
-      (hasActions ? COLUMN_WIDTHS.actions : 0),
-  );
+  const getTableMinWidth = (
+    widths: typeof COLUMN_WIDTHS | typeof WIDE_COLUMN_WIDTHS,
+  ): number => {
+    const editedWidth = isTrash ? widths.deleted : widths.edited;
+
+    return columns.reduce(
+      (sum, column) => {
+        return sum + (column === "edited" ? editedWidth : widths[column]);
+      },
+      widths.selection + NAME_MIN_WIDTH + (hasActions ? widths.actions : 0),
+    );
+  };
+  const tableMinWidth = getTableMinWidth(COLUMN_WIDTHS);
+  const wideTableMinWidth = getTableMinWidth(WIDE_COLUMN_WIDTHS);
   const [checkedIds, setCheckedIds] = useState<ReadonlySet<DocumentId>>(
     () => new Set(),
   );
@@ -416,9 +440,10 @@ const DocumentsTable: FC<Properties> = ({
         style={
           {
             "--table-min-width": `${String(tableMinWidth)}px`,
+            "--table-min-width-wide": `${String(wideTableMinWidth)}px`,
           } as CSSProperties
         }
-        className="table-fixed md:min-w-(--table-min-width)"
+        className="table-fixed md:min-w-(--table-min-width) 2xl:min-w-(--table-min-width-wide)"
       >
         <TableHeader>
           <TableRow className="hover:bg-transparent">

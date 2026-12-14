@@ -89,6 +89,57 @@ describe("LabelChips (ADR-0031, document-labels/04)", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
+  it("isCompact (the table below 1536 px): one chip and +N; from 1536 px three and +N", () => {
+    render(
+      <LabelChips
+        labels={makeLabels(["A1", "B2", "C3", "D4", "E5"])}
+        isCompact
+      />,
+    );
+
+    const items = within(
+      screen.getByRole("list", { name: "Labels" }),
+    ).getAllByRole("listitem");
+
+    expect(items.map((item) => item.textContent)).toEqual([
+      "A1",
+      "B2",
+      "C3",
+      "+44 more: B2, C3, D4, E5",
+      "+22 more: D4, E5",
+    ]);
+    expect(items[0]).not.toHaveClass("max-2xl:hidden");
+    expect(items[1]).toHaveClass("max-2xl:hidden");
+    expect(items[2]).toHaveClass("max-2xl:hidden");
+    // Below 1536 px: "+4"; from 1536 px: "+2".
+    expect(items[3]).toHaveClass("2xl:hidden", "shrink-0");
+    expect(items[3]).not.toHaveClass("max-2xl:hidden");
+    expect(items[4]).toHaveClass("max-2xl:hidden", "shrink-0");
+    expect(items[4]).not.toHaveClass("2xl:hidden");
+  });
+
+  it("isCompact with two labels: the second chip hides below 1536 px behind +1; no +N from 1536 px", () => {
+    render(<LabelChips labels={makeLabels(["A1", "B2"])} isCompact />);
+
+    const items = screen.getAllByRole("listitem");
+
+    expect(items.map((item) => item.textContent)).toEqual([
+      "A1",
+      "B2",
+      "+11 more: B2",
+    ]);
+    expect(items[2]).toHaveClass("2xl:hidden");
+  });
+
+  it("without isCompact (a tile) nothing hides by width", () => {
+    render(<LabelChips labels={makeLabels(["A1", "B2", "C3", "D4"])} />);
+
+    for (const item of screen.getAllByRole("listitem")) {
+      expect(item).not.toHaveClass("max-2xl:hidden");
+      expect(item).not.toHaveClass("2xl:hidden");
+    }
+  });
+
   it("one line: the list does not wrap", () => {
     render(<LabelChips labels={makeLabels(["Work"])} />);
 

@@ -600,31 +600,83 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
   });
 
   it.each([
-    // Выбор 29 + Name не уже 160 + видимые колонки (+ Actions 52); Labels
-    // — 200.
-    ["all", ["created"], 29 + 160 + 190 + 120 + 150 + 200 + 90 + 170 + 52],
-    ["all", ["owner", "created"], 29 + 160 + 120 + 150 + 200 + 90 + 170 + 52],
-    ["all", ["access", "created"], 29 + 160 + 190 + 150 + 200 + 90 + 170 + 52],
-    ["trashed", [], 29 + 160 + 200 + 90 + 120 + 200 + 52],
-    ["all", [], 29 + 160 + 190 + 120 + 150 + 200 + 90 + 120 + 170 + 52],
-    ["archived", ["versions", "created", "edited"], 29 + 160 + 200 + 52],
-    ["archived", ["labels", "versions", "created", "edited"], 29 + 160 + 52],
+    // Выбор 29 + Name не уже 160 + видимые колонки (+ Actions 52): узкие
+    // ширины от 768px, широкие от 1536px.
+    [
+      "all",
+      ["created"],
+      29 + 160 + 130 + 100 + 110 + 120 + 80 + 130 + 52,
+      29 + 160 + 190 + 120 + 150 + 200 + 90 + 170 + 52,
+    ],
+    [
+      "all",
+      ["owner", "created"],
+      29 + 160 + 100 + 110 + 120 + 80 + 130 + 52,
+      29 + 160 + 120 + 150 + 200 + 90 + 170 + 52,
+    ],
+    [
+      "all",
+      ["access", "created"],
+      29 + 160 + 130 + 110 + 120 + 80 + 130 + 52,
+      29 + 160 + 190 + 150 + 200 + 90 + 170 + 52,
+    ],
+    [
+      "trashed",
+      [],
+      29 + 160 + 120 + 80 + 110 + 150 + 52,
+      29 + 160 + 200 + 90 + 120 + 200 + 52,
+    ],
+    [
+      "all",
+      [],
+      29 + 160 + 130 + 100 + 110 + 120 + 80 + 110 + 130 + 52,
+      29 + 160 + 190 + 120 + 150 + 200 + 90 + 120 + 170 + 52,
+    ],
+    [
+      "archived",
+      ["versions", "created", "edited"],
+      29 + 160 + 120 + 52,
+      29 + 160 + 200 + 52,
+    ],
+    [
+      "archived",
+      ["labels", "versions", "created", "edited"],
+      29 + 160 + 52,
+      29 + 160 + 52,
+    ],
   ] as const)(
-    "%s, скрыты %j — min-width таблицы %ipx: при узком окне она прокручивается, а не режет колонки",
-    (tab, hidden, width) => {
+    "%s, скрыты %j — min-width таблицы %ipx (от 1536px — %ipx): при узком окне она прокручивается, а не режет колонки",
+    (tab, hidden, width, wideWidth) => {
       renderTable(tab, {}, hidden);
 
       const table = screen.getByRole("table");
 
-      // Не встроенный `min-width`: классом `md:min-w-(--table-min-width)`
-      // он действует от 768px, а ниже таблица `w-full` без минимума.
+      // Не встроенный `min-width`: классами `md:` и `2xl:` он действует от
+      // 768px, а ниже таблица `w-full` без минимума.
       expect(table.style.minWidth).toBe("");
       expect(table.style.getPropertyValue("--table-min-width")).toBe(
         `${String(width)}px`,
       );
-      expect(table).toHaveClass("md:min-w-(--table-min-width)");
+      expect(table.style.getPropertyValue("--table-min-width-wide")).toBe(
+        `${String(wideWidth)}px`,
+      );
+      expect(table).toHaveClass(
+        "md:min-w-(--table-min-width)",
+        "2xl:min-w-(--table-min-width-wide)",
+      );
     },
   );
+
+  it("по умолчанию на All documents при 1280px (968px справа от панели) Name получает не меньше 200px", () => {
+    renderTable("all", {}, ["created"]);
+
+    const width = Number.parseInt(
+      screen.getByRole("table").style.getPropertyValue("--table-min-width"),
+    );
+
+    // NAME_MIN_WIDTH (160) входит в минимум; остальное — колонки.
+    expect(968 - (width - 160)).toBeGreaterThanOrEqual(200);
+  });
 
   it.each([
     ["all", ["created"]],
@@ -678,7 +730,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
     const [, , , , , , , , edited, actions] =
       screen.getAllByRole("columnheader");
 
-    expect(edited).toHaveClass("w-[110px]", "md:w-[170px]");
+    expect(edited).toHaveClass("w-[110px]", "md:w-[130px]", "2xl:w-[170px]");
     expect(actions).toHaveClass("w-11", "md:w-[52px]");
   });
 });
@@ -1590,7 +1642,12 @@ describe("DocumentsTable: метки (ADR-0031, document-labels/04)", () => {
       within(list)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["Thesis", "Work"]);
+    ).toEqual(["Thesis", "Work", "+11 more: Work"]);
+    // The narrow column (below 1536 px): one chip and "+1".
+    expect(within(list).getByText("Work")).toHaveClass("truncate");
+    expect(within(list).getByText("Work").parentElement).toHaveClass(
+      "max-2xl:hidden",
+    );
     expect(cell).toHaveClass("max-md:hidden");
     const sharedCells = within(getRow("Document 2")).getAllByRole("cell");
 
