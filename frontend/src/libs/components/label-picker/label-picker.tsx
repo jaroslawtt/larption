@@ -215,6 +215,13 @@ const LabelPickerBody: FC<BodyProperties> = ({
   // after a later change (or after the picker closed): `state` in a
   // callback is the one of its render.
   const latestRef = useRef<LabelPickerState | null>(null);
+  // Per label, the documents that carried it when the picker opened and,
+  // after each accepted request, the ones the backend now holds: what a
+  // refusal falls back to.
+  const acceptedRef = useRef<Map<string, ReadonlySet<string>> | null>(null);
+  // Per label, the number of its latest toggle: a refusal undoes the screen
+  // only when no later toggle of the same label has been made since.
+  const toggleCountRef = useRef(new Map<string, number>());
   const documentIds = documents.map(({ id }) => id);
 
   const getLatest = (): LabelPickerState => latestRef.current ?? state;
@@ -252,33 +259,47 @@ const LabelPickerBody: FC<BodyProperties> = ({
   const toggle = (label: DocumentLabelDto): void => {
     const latest = getLatest();
     const before = latest.assigned.get(label.id) ?? new Set<string>();
+    // "true" only when every document carries it, so a removal takes it off
+    // all of them; anything else puts it on all of them.
     const isRemoving =
       getCheckedState(latest, label.id, documentIds) === "true";
-    const ids = isRemoving
-      ? documentIds.filter((id) => before.has(id))
-      : documentIds;
+    const after: ReadonlySet<string> = isRemoving
+      ? new Set([...before].filter((id) => !documentIds.includes(id)))
+      : new Set([...before, ...documentIds]);
+    const accepted = (acceptedRef.current ??= new Map(latest.assigned));
+    const count = (toggleCountRef.current.get(label.id) ?? 0) + 1;
 
-    commit(
-      withAssigned(
-        latest,
-        label.id,
-        isRemoving
-          ? new Set([...before].filter((id) => !ids.includes(id)))
-          : new Set([...before, ...documentIds]),
-      ),
-    );
+    toggleCountRef.current.set(label.id, count);
+    commit(withAssigned(latest, label.id, after));
     setAnnouncement(`${isRemoving ? "Removed" : "Added"} ${label.name}`);
 
     void send(() =>
       isRemoving
-        ? labelDocumentsRemoveAction(label.id, ids)
-        : labelDocumentsAddAction(label.id, ids),
+        ? labelDocumentsRemoveAction(label.id, documentIds)
+        : labelDocumentsAddAction(label.id, documentIds),
     ).then((result) => {
-      if (result.status === "error") {
-        commit(withAssigned(getLatest(), label.id, before));
-        setAnnouncement("");
-        toast.error(getFailureMessage(result.reason, result.message));
+      if (result.status === "success") {
+        accepted.set(label.id, after);
+
+        return;
       }
+
+      toast.error(getFailureMessage(result.reason, result.message));
+
+      // A later toggle of this label is on screen and has its own request:
+      // its answer decides, and a refusal of this one changed nothing.
+      if (toggleCountRef.current.get(label.id) !== count) {
+        return;
+      }
+
+      commit(
+        withAssigned(
+          getLatest(),
+          label.id,
+          accepted.get(label.id) ?? new Set<string>(),
+        ),
+      );
+      setAnnouncement("");
     });
   };
 

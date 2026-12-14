@@ -219,7 +219,7 @@ describe("LabelPicker (ADR-0031, document-labels/04)", () => {
     expect(labelDocumentsRemoveAction).not.toHaveBeenCalled();
   });
 
-  it("taking off a label sends only the documents that carry it", async () => {
+  it("taking off a label every document carries sends all of them and shows it off", async () => {
     await open({
       documents: [
         { id: FIRST, labels: [WORK] },
@@ -229,12 +229,14 @@ describe("LabelPicker (ADR-0031, document-labels/04)", () => {
 
     fireEvent.click(getItem("Work"));
 
+    expect(getItem("Work")).toHaveAttribute("aria-checked", "false");
     await waitFor(() => {
       expect(labelDocumentsRemoveAction).toHaveBeenCalledExactlyOnceWith(
         WORK.id,
         [FIRST, SECOND],
       );
     });
+    expect(labelDocumentsAddAction).not.toHaveBeenCalled();
   });
 
   it("the field filters the list; a name the set has, case aside, offers no Create", async () => {
@@ -347,6 +349,109 @@ describe("LabelPicker (ADR-0031, document-labels/04)", () => {
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       "A document can carry 20 of your labels",
     );
+  });
+
+  // A refusal that comes back after a later toggle of the same label must not
+  // undo that later toggle: the screen follows the last request.
+  it("mixed Work: add refused while a later remove goes through — the screen and the server both end with Work on neither", async () => {
+    let refuse: () => void = () => undefined;
+
+    vi.mocked(labelDocumentsAddAction).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          refuse = () => {
+            resolve({
+              status: "error",
+              reason: "document-label-limit",
+              message: "Refused",
+            });
+          };
+        }),
+    );
+    await open();
+
+    fireEvent.click(getItem("Work"));
+    expect(getItem("Work")).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(getItem("Work"));
+    expect(getItem("Work")).toHaveAttribute("aria-checked", "false");
+
+    await waitFor(() => {
+      expect(labelDocumentsAddAction).toHaveBeenCalledOnce();
+    });
+    act(() => {
+      refuse();
+    });
+
+    await waitFor(() => {
+      expect(labelDocumentsRemoveAction).toHaveBeenCalledExactlyOnceWith(
+        WORK.id,
+        [FIRST, SECOND],
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(toast.error).toHaveBeenCalledOnce();
+    expect(getItem("Work")).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("one document: add refused, then remove and add go through — Ideas ends on, as on the server", async () => {
+    let refuse: () => void = () => undefined;
+
+    vi.mocked(labelDocumentsAddAction).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          refuse = () => {
+            resolve({
+              status: "error",
+              reason: "document-label-limit",
+              message: "Refused",
+            });
+          };
+        }),
+    );
+    await open({ documents: [{ id: FIRST, labels: [] }] });
+
+    fireEvent.click(getItem("Ideas"));
+    fireEvent.click(getItem("Ideas"));
+    fireEvent.click(getItem("Ideas"));
+    expect(getItem("Ideas")).toHaveAttribute("aria-checked", "true");
+
+    await waitFor(() => {
+      expect(labelDocumentsAddAction).toHaveBeenCalledOnce();
+    });
+    act(() => {
+      refuse();
+    });
+
+    await waitFor(() => {
+      expect(labelDocumentsAddAction).toHaveBeenCalledTimes(2);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(labelDocumentsRemoveAction).toHaveBeenCalledOnce();
+    expect(getItem("Ideas")).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("a refused last toggle falls back to the last state the server accepted", async () => {
+    vi.mocked(labelDocumentsRemoveAction).mockResolvedValueOnce({
+      status: "error",
+      reason: "error",
+      message: "Refused",
+    });
+    await open({ documents: [{ id: FIRST, labels: [] }] });
+
+    fireEvent.click(getItem("Ideas"));
+    await waitFor(() => {
+      expect(labelDocumentsAddAction).toHaveBeenCalledOnce();
+    });
+    fireEvent.click(getItem("Ideas"));
+    expect(getItem("Ideas")).toHaveAttribute("aria-checked", "false");
+
+    await waitFor(() => {
+      expect(getItem("Ideas")).toHaveAttribute("aria-checked", "true");
+    });
   });
 
   it("requests go one after another, in the order they were made", async () => {
