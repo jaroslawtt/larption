@@ -1,6 +1,6 @@
 # Code story — document-labels 05: the Label section of the Filter panel, "Match: Any / All", the label chip
 
-Kind: pr · Epic: document-labels · Ticket: 05 · PR: pending · Language: en
+Kind: pr · Epic: document-labels · Ticket: 05 · PR: #372 · Language: en
 
 ## 1. What was wrong
 After tickets 01–04 the list could be filtered by labels, and the URL keys `labels` and `labelMatch` worked, but only a sidebar label's link set them, and it set one label. The Filter panel had no way to pick several labels or to say whether a document must carry any or all of them, the chips under the heading did not show a label filter, and "Filter · N" did not count it. This ticket adds a "Label" section to the panel, a "Match: Any / All" switch, a "Labels: Work, Thesis" chip with its own ×, and counts the labels as one filter.
