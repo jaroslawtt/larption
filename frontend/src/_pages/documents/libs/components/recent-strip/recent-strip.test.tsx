@@ -155,7 +155,7 @@ describe("RecentStrip", () => {
         within(menu)
           .getAllByRole("menuitem")
           .map((item) => item.textContent),
-      ).toEqual(["Move to…", "Archive", "Move to Trash"]);
+      ).toEqual(["Labels…", "Move to…", "Archive", "Move to Trash"]);
     });
 
     it("название — единственная ссылка плитки и её имя", () => {

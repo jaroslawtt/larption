@@ -38,3 +38,7 @@ export {
   type ImportFileCheck,
   type ImportFileKind,
 } from "./get-import-file-check.helper";
+export {
+  hasDocumentRowMenu,
+  isLabelsItemShown,
+} from "./has-document-row-menu.helper";

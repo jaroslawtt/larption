@@ -368,6 +368,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Owner",
       "Access",
       "Space",
+      "Labels",
       "Versions",
       "Last edited",
       "Actions",
@@ -384,6 +385,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Owner",
       "Access",
       "Space",
+      "Labels",
       "Versions",
       "Created",
       "Last edited",
@@ -394,6 +396,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Document 1Open",
       "GHYou",
       "Owner",
+      "",
       "",
       "1",
       "1 Sep",
@@ -429,6 +432,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
         "Owner",
         "Access",
         "Space",
+        "Labels",
         "Created",
         "Last edited",
         "Actions",
@@ -442,13 +446,14 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
         "Owner",
         "Access",
         "Space",
+        "Labels",
         "Versions",
         "Created",
         "Actions",
       ],
     ],
     [
-      ["owner", "access", "space", "versions", "created", "edited"],
+      ["owner", "access", "space", "labels", "versions", "created", "edited"],
       ["", "Name", "Actions"],
     ],
   ] as const)(
@@ -494,6 +499,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Name",
       "Access",
       "Space",
+      "Labels",
       "Versions",
       "Last edited",
       "Actions",
@@ -502,6 +508,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "",
       "Document 2SharedOpen",
       "Can edit",
+      "",
       "",
       "2",
       "2 hours ago",
@@ -519,6 +526,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Name",
       "Owner",
       "Space",
+      "Labels",
       "Versions",
       "Last edited",
       "Actions",
@@ -527,6 +535,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "",
       "Document 1Open",
       "GHYou",
+      "",
       "",
       "1",
       "1 hours ago",
@@ -544,6 +553,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Owner",
       "Access",
       "Space",
+      "Labels",
       "Last edited",
       "Actions",
     ]);
@@ -566,6 +576,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
     expect(getHeaderNames()).toEqual([
       "",
       "Name",
+      "Labels",
       "Versions",
       "Created",
       "Actions",
@@ -574,13 +585,15 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
   });
 
   it.each([
-    // Выбор 29 + Name не уже 160 + видимые колонки (+ Actions 52).
-    ["all", ["created"], 29 + 160 + 190 + 120 + 150 + 90 + 170 + 52],
-    ["all", ["owner", "created"], 29 + 160 + 120 + 150 + 90 + 170 + 52],
-    ["all", ["access", "created"], 29 + 160 + 190 + 150 + 90 + 170 + 52],
-    ["trashed", [], 29 + 160 + 90 + 120 + 200 + 52],
-    ["all", [], 29 + 160 + 190 + 120 + 150 + 90 + 120 + 170 + 52],
-    ["archived", ["versions", "created", "edited"], 29 + 160 + 52],
+    // Выбор 29 + Name не уже 160 + видимые колонки (+ Actions 52); Labels
+    // — 200.
+    ["all", ["created"], 29 + 160 + 190 + 120 + 150 + 200 + 90 + 170 + 52],
+    ["all", ["owner", "created"], 29 + 160 + 120 + 150 + 200 + 90 + 170 + 52],
+    ["all", ["access", "created"], 29 + 160 + 190 + 150 + 200 + 90 + 170 + 52],
+    ["trashed", [], 29 + 160 + 200 + 90 + 120 + 200 + 52],
+    ["all", [], 29 + 160 + 190 + 120 + 150 + 200 + 90 + 120 + 170 + 52],
+    ["archived", ["versions", "created", "edited"], 29 + 160 + 200 + 52],
+    ["archived", ["labels", "versions", "created", "edited"], 29 + 160 + 52],
   ] as const)(
     "%s, скрыты %j — min-width таблицы %ipx: при узком окне она прокручивается, а не режет колонки",
     (tab, hidden, width) => {
@@ -647,7 +660,8 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       expect(header.style.width).toBe("");
     }
 
-    const [, , , , , , , edited, actions] = screen.getAllByRole("columnheader");
+    const [, , , , , , , , edited, actions] =
+      screen.getAllByRole("columnheader");
 
     expect(edited).toHaveClass("w-[110px]", "md:w-[170px]");
     expect(actions).toHaveClass("w-11", "md:w-[52px]");
@@ -907,8 +921,8 @@ describe("DocumentsTable: колонки Owner и Access, бейдж Shared (ADR
   it("«Last edited» — только время, у своей строки и у чужой, без «· You»", () => {
     renderTable();
 
-    expect(getCell("Document 1", 6)).toHaveTextContent(/^1 hours ago$/);
-    expect(getCell("Document 2", 6)).toHaveTextContent(/^2 hours ago$/);
+    expect(getCell("Document 1", 7)).toHaveTextContent(/^1 hours ago$/);
+    expect(getCell("Document 2", 7)).toHaveTextContent(/^2 hours ago$/);
     expect(screen.queryByText(/· You/)).toBeNull();
   });
 
@@ -1054,17 +1068,49 @@ describe("DocumentsTable: действия только над своими ст
     }));
   };
 
-  it("чужая строка — без флажка и без «…», ячейки на месте; своя — с обоими", () => {
+  it("чужая строка — без флажка, её «…» только с «Labels…» (ADR-0031); своя — с флажком и «Labels…» первым", async () => {
     renderTable();
 
     const shared = getRow("Document 2");
     const own = getRow("Document 1");
 
     expect(within(shared).queryByRole("checkbox")).toBeNull();
-    expect(within(shared).queryByRole("button")).toBeNull();
+
+    const sharedMenu = within(shared).getByRole("button", {
+      name: "More options for Document 2",
+    });
+
+    act(() => {
+      sharedMenu.focus();
+    });
+    fireEvent.keyDown(sharedMenu, { key: "Enter" });
     expect(
-      screen.queryByRole("button", { name: "More options for Document 2" }),
-    ).toBeNull();
+      within(await screen.findByRole("menu"))
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Labels…"]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+
+    const ownMenu = within(own).getByRole("button", {
+      name: "More options for Document 1",
+    });
+
+    act(() => {
+      ownMenu.focus();
+    });
+    fireEvent.keyDown(ownMenu, { key: "Enter" });
+    expect(
+      within(await screen.findByRole("menu"))
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Labels…", "Move to…", "Archive", "Move to Trash"]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
     expect(within(shared).getAllByRole("cell")).toHaveLength(
       within(own).getAllByRole("cell").length,
     );
@@ -1129,9 +1175,10 @@ describe("DocumentsTable: действия только над своими ст
     expect(selectAll).toBeDisabled();
     expect(selectAll).toHaveAttribute("data-state", "unchecked");
     expect(screen.getAllByRole("checkbox")).toEqual([selectAll]);
+    // Each shared row has its "…" with "Labels…" alone (ADR-0031).
     expect(
-      screen.queryByRole("button", { name: /^More options for / }),
-    ).toBeNull();
+      screen.getAllByRole("button", { name: /^More options for / }),
+    ).toHaveLength(makeSharedItems().length);
     // Колонка действий остаётся: шапка не меняется от страницы к странице.
     expect(getHeaderNames()).toContain("Actions");
 

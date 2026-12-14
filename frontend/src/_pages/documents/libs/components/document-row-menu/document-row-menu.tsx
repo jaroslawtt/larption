@@ -6,6 +6,10 @@ import {
   DOCUMENTS_TAB_ACTIONS,
 } from "../../constants/constants";
 import {
+  hasDocumentRowMenu,
+  isLabelsItemShown,
+} from "../../helpers/helpers";
+import {
   type DocumentAction,
   type DocumentActionTarget,
   type DocumentListItem,
@@ -30,27 +34,6 @@ const DESTRUCTIVE_ACTIONS: ReadonlySet<DocumentAction> = new Set([
   "trash",
   "purge",
 ]);
-
-// "Labels…" is on every tab but Trash (ADR-0031): a document in Trash takes
-// no label.
-const isLabelsItemShown = (tab: DocumentsTab): boolean => {
-  return tab !== DocumentListScope.TRASHED;
-};
-
-// Whether a row or tile of the tab has a "…" menu at all: the user's own
-// document when the tab has actions or "Labels…", a document shared with
-// the user only for "Labels…" (ADR-0031, the amendment to ADR-0013,
-// decision 5).
-const hasDocumentRowMenu = (
-  tab: DocumentsTab,
-  document: Pick<DocumentListItem, "sharing">,
-): boolean => {
-  if (document.sharing !== null) {
-    return isLabelsItemShown(tab);
-  }
-
-  return DOCUMENTS_TAB_ACTIONS[tab].length > 0 || isLabelsItemShown(tab);
-};
 
 type Properties = {
   tab: DocumentsTab;
@@ -212,4 +195,4 @@ const DocumentRowMenu: FC<Properties> = ({ tab, document, className }) => {
   );
 };
 
-export { DocumentRowMenu, hasDocumentRowMenu };
+export { DocumentRowMenu };

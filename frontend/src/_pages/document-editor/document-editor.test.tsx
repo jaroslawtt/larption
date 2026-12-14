@@ -3255,6 +3255,7 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
 
     expect(getMoreOptions()).toHaveAttribute("aria-haspopup", "menu");
     expect(getMenuItems(await openMenu())).toEqual([
+      "Labels…",
       "Move to…",
       ...EXPORT_ITEMS,
       "Archive",
@@ -3313,6 +3314,7 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
       within(screen.getByRole("banner")).getByText("Archived"),
     ).toBeVisible();
     expect(getMenuItems(await openMenu())).toEqual([
+      "Labels…",
       "Move to…",
       ...EXPORT_ITEMS,
       "Unarchive",
@@ -3344,6 +3346,7 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
       ).toBeNull();
     });
     expect(getMenuItems(await openMenu())).toEqual([
+      "Labels…",
       "Move to…",
       ...EXPORT_ITEMS,
       "Archive",
@@ -3369,6 +3372,7 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
     expect(router.refresh).not.toHaveBeenCalled();
     expect(getMoreOptions()).not.toHaveAttribute("aria-disabled");
     expect(getMenuItems(await openMenu())).toEqual([
+      "Labels…",
       "Move to…",
       ...EXPORT_ITEMS,
       "Archive",
@@ -3388,6 +3392,7 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
     // Правится как обычно.
     expect(screen.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
     expect(getMenuItems(await openMenu())).toEqual([
+      "Labels…",
       "Move to…",
       ...EXPORT_ITEMS,
       "Unarchive",
@@ -3414,7 +3419,7 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
   });
 
   it.each(["editor", "viewer"] as const)(
-    "участник (%s): меню открывается и содержит только Export; бейдж архива виден",
+    "участник (%s): меню открывается и содержит только Labels… и Export (ADR-0031); бейдж архива виден",
     async (access) => {
       await renderDocument({
         access,
@@ -3426,7 +3431,10 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
         within(screen.getByRole("banner")).getByText("Archived"),
       ).toBeVisible();
       expect(getMoreOptions()).not.toHaveAttribute("aria-disabled");
-      expect(getMenuItems(await openMenu())).toEqual(EXPORT_ITEMS);
+      expect(getMenuItems(await openMenu())).toEqual([
+        "Labels…",
+        ...EXPORT_ITEMS,
+      ]);
     },
   );
 
@@ -3446,6 +3454,8 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
       });
 
     expect(hints).toEqual([
+      // «Labels…» has no hint.
+      null,
       "Underline, highlights, alignment and table layout aren't kept.",
       "Keeps formatting. A document with pictures or files downloads as a .zip.",
       "Opens the print dialog; choose Save as PDF.",
@@ -3869,6 +3879,7 @@ describe("архив и корзина (ADR-0011, archive-and-trash/03)", () => 
       expect(getMoreOptions()).not.toHaveAttribute("aria-disabled");
     });
     expect(getMenuItems(await openMenu())).toEqual([
+      "Labels…",
       ...EXPORT_ITEMS,
       "Archive",
       "Move to Trash",

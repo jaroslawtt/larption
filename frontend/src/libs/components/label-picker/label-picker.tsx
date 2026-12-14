@@ -544,7 +544,7 @@ type Properties = {
 // returns focus to the button that opened the picker when nothing else
 // took it, and, once a change went out and every request has ended, reads
 // the page again.
-const LabelPicker: FC<Properties> = ({
+const OpenedLabelPicker: FC<Properties> = ({
   isOpen,
   onOpenChange,
   anchorRef,
@@ -688,6 +688,19 @@ const LabelPicker: FC<Properties> = ({
       </PopoverContent>
     </Popover>
   );
+};
+
+// Nothing until the first opening: a page of 50 rows has 50 "…" menus, and
+// each would otherwise hold a picker that is never opened. Once opened it
+// stays, so it can close with its animation and settle its requests.
+const LabelPicker: FC<Properties> = (properties) => {
+  const [hasOpened, setHasOpened] = useState(properties.isOpen);
+
+  if (properties.isOpen && !hasOpened) {
+    setHasOpened(true);
+  }
+
+  return hasOpened ? <OpenedLabelPicker {...properties} /> : null;
 };
 
 export { LabelPicker, type LabelPickerDocument, type LabelPickerState };

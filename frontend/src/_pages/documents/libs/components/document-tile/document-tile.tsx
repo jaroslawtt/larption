@@ -1,10 +1,8 @@
 import Link from "next/link";
 import { type FC, type ReactNode } from "react";
 import { type DocumentListItem, type DocumentsTab } from "../../types/types";
-import {
-  DocumentRowMenu,
-  hasDocumentRowMenu,
-} from "../document-row-menu/document-row-menu";
+import { hasDocumentRowMenu } from "../../helpers/helpers";
+import { DocumentRowMenu } from "../document-row-menu/document-row-menu";
 import { LabelChips } from "../label-chips/label-chips";
 import { SearchSnippet } from "../search-snippet/search-snippet";
 import { SharedBadge } from "../shared-badge/shared-badge";

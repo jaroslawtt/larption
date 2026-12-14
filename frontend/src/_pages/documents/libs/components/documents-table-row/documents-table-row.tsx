@@ -6,16 +6,13 @@ import {
   DOCUMENT_ACCESS_LABELS,
   DOCUMENTS_TAB_ACTIONS,
 } from "../../constants/constants";
-import { getDocumentsPath } from "../../helpers/helpers";
+import { getDocumentsPath, hasDocumentRowMenu } from "../../helpers/helpers";
 import {
   type DocumentListItem,
   type DocumentsColumn,
   type DocumentsTab,
 } from "../../types/types";
-import {
-  DocumentRowMenu,
-  hasDocumentRowMenu,
-} from "../document-row-menu/document-row-menu";
+import { DocumentRowMenu } from "../document-row-menu/document-row-menu";
 import { LabelChips } from "../label-chips/label-chips";
 import { SharedBadge } from "../shared-badge/shared-badge";
 import { UnsentChangesBadge } from "../unsent-changes-badge/unsent-changes-badge";
