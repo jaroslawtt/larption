@@ -320,6 +320,7 @@ const buildApp = (): { app: Hono; service: NotificationService } => {
       [ApiPath.AUTH]: { routes: new Hono() },
       [ApiPath.COLLABORATION]: { routes: new Hono() },
       [ApiPath.DOCUMENTS]: { routes: new Hono() },
+      [ApiPath.LABELS]: { routes: new Hono() },
       [ApiPath.NOTIFICATIONS]: new NotificationController({
         notificationService: service,
         sessionPlugin,

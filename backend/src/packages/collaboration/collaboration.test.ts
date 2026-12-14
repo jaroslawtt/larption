@@ -1471,6 +1471,7 @@ describe("limits of a connection", () => {
         [ApiPath.AUTH]: { routes: new Hono() },
         [ApiPath.COLLABORATION]: controller,
         [ApiPath.DOCUMENTS]: { routes: new Hono() },
+        [ApiPath.LABELS]: { routes: new Hono() },
         [ApiPath.NOTIFICATIONS]: { routes: new Hono() },
         [ApiPath.SHARE_LINKS]: { routes: new Hono() },
         [ApiPath.PUBLISHED]: { routes: new Hono() },

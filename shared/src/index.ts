@@ -312,6 +312,28 @@ export {
   type TextAlignment,
 } from "./packages/documents/documents";
 export {
+  type DocumentLabelDto,
+  documentLabelValidationSchema,
+  LABEL_COLORS,
+  type LabelColor,
+  labelColorValidationSchema,
+  type LabelCreateRequestDto,
+  labelCreateValidationSchema,
+  type LabelDocumentsRequestDto,
+  labelDocumentsValidationSchema,
+  type LabelDto,
+  LabelErrorCode,
+  type LabelErrorCodeValue,
+  type LabelListResponseDto,
+  labelListValidationSchema,
+  labelNameValidationSchema,
+  LabelRule,
+  LabelsApiPath,
+  type LabelUpdateRequestDto,
+  labelUpdateValidationSchema,
+  labelValidationSchema,
+} from "./packages/labels/labels";
+export {
   type DocumentMoveRequestDto,
   documentMoveValidationSchema,
   SpaceErrorCode,

@@ -288,6 +288,7 @@ const buildApp = (
         documentExportService: service,
         sessionPlugin,
       }),
+      [ApiPath.LABELS]: empty,
       [ApiPath.NOTIFICATIONS]: empty,
       [ApiPath.SHARE_LINKS]: empty,
       [ApiPath.PUBLISHED]: empty,

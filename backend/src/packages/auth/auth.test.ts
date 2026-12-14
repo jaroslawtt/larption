@@ -362,6 +362,7 @@ describe("rate limits of sign-in (ADR-0024, decision 7)", () => {
         }),
         [ApiPath.COLLABORATION]: { routes: new Hono() },
         [ApiPath.DOCUMENTS]: { routes: new Hono() },
+        [ApiPath.LABELS]: { routes: new Hono() },
         [ApiPath.NOTIFICATIONS]: { routes: new Hono() },
         [ApiPath.SHARE_LINKS]: { routes: new Hono() },
         [ApiPath.PUBLISHED]: { routes: new Hono() },

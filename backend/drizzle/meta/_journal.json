@@ -176,6 +176,13 @@
       "when": 1795307598368,
       "tag": "0024_tearful_cammi",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797203128808,
+      "tag": "0025_plain_lady_deathstrike",
+      "breakpoints": true
     }
   ]
 }
