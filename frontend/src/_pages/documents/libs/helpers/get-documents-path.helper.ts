@@ -1,4 +1,5 @@
 import {
+  DocumentLabelMatch,
   DocumentListScope,
   DocumentListSort,
   getDefaultDocumentListSort,
@@ -35,7 +36,8 @@ const setText = (
 };
 
 // A URL of the Documents screen, its parameters in the order `tab`, `view`,
-// `space`, `folder`, `q`, `edited`, `title`, `sort`, `page`, `shown` (the place of
+// `space`, `folder`, `q`, `edited`, `title`, `labels`, `labelMatch`, `sort`,
+// `page`, `shown` (the place of
 // ADR-0020 comes before the filters, and only on "All documents"): `/`,
 // `/?space=<id>&folder=<id>`, `/?tab=archived`,
 // `/?view=table&page=2`, `/?tab=archived&view=table&title=plan&page=2`.
@@ -78,6 +80,16 @@ const getDocumentsPath = ({
   }
 
   setText(search, "title", query.title);
+
+  // The label filter (ADR-0031): the ids as one value, and the match only
+  // when it is `all`; `any` is the default.
+  if (query.labels !== undefined && query.labels.length > 0) {
+    search.set("labels", query.labels.join(","));
+
+    if (query.labelMatch === DocumentLabelMatch.ALL) {
+      search.set("labelMatch", query.labelMatch);
+    }
+  }
 
   // The default order is relevance with a search, else the tab's; an
   // explicit `relevance-desc` without a search is no order and is dropped.

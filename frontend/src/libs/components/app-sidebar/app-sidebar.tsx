@@ -73,7 +73,13 @@ const AppSidebar: FC<Properties> = ({
 
       <SidebarSearch {...search} />
 
-      {children}
+      {/* The screen's own section scrolls between the search and the
+          footer when it is taller than the window: 100 labels under the
+          spaces (ticket document-labels/03). The negative margin keeps the
+          items' focus rings inside the scroll area. */}
+      <div className="-mx-3 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-2">
+        {children}
+      </div>
 
       <div className="mt-auto flex items-center gap-1 border-t border-sidebar-border pt-2.5">
         <div className="min-w-0 flex-1">

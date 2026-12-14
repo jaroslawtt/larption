@@ -32,7 +32,16 @@ selection tints `--presence-<key>-selection` (used as `var()`), and the document
 Documents screen's Recent strip, `document-<key>` (the letter) and
 `document-<key>-tint` (the band and the letter's square) for each
 `DOCUMENT_COLORS` key, own tokens with the presence palette's values
-(letter on its tint 4.52:1 or more, the figures in `globals.css`).
+(letter on its tint 4.52:1 or more, the figures in `globals.css`), and a
+label's colour (ADR-0031, ticket document-labels/03) for each
+`LABEL_COLORS` key: `label-<key>`, the dot beside a label's name, and the
+chip's pair `label-<key>-bg` (a soft fill) / `label-<key>-fg` (text of the
+same tone). Light: Tailwind 100 fills under 800 text, dots 600 (red, blue,
+purple), 700 (orange, yellow, green, teal) and gray 500; dark: 900 fills
+(gray 700) under 200 text (gray 100), dots 400. The chip's text on its fill
+is 6.38:1 or more light and 6.92:1 or more dark, and each dot 3:1 or more
+on its fill, `sidebar`, `sidebar-accent`, `popover` and `background`
+(`theme-contrast.test.ts`; the classes are in `LABEL_COLOR_STYLES`).
 Use a token before a hex.
 
 **Dark theme** (ADR-0028; tickets dark-theme/02-06). The theme is

@@ -30,11 +30,17 @@ import {
   getTrashDeletionLabel,
 } from "./libs/helpers/helpers";
 import { type EditorRecentDocument } from "./libs/types/types";
-import { AppFrame, AppSidebar, SpacesNav } from "~/libs/components/components";
+import {
+  AppFrame,
+  AppSidebar,
+  LabelsNav,
+  SpacesNav,
+} from "~/libs/components/components";
 import { Button } from "~/libs/components/ui/ui";
 import { AppRoute } from "~/libs/enums/enums";
 import { getDocumentPath, getNewDocumentPath } from "~/libs/helpers/helpers";
 import { getDocument, getDocuments } from "~/packages/documents/api/api";
+import { getLabelsOrEmpty } from "~/packages/labels/api/api";
 import { getSpaces } from "~/packages/spaces/api/api";
 import { getCurrentUser } from "~/packages/users/api/api";
 import { userSessionAction, userSignOutAction } from "~/packages/users/users";
@@ -120,11 +126,13 @@ const DocumentEditorPage: FC<Properties> = async ({ params }) => {
     document,
     recentDocuments,
     spaces,
+    { labels },
   ] = await Promise.all([
     getCurrentUser(),
     getDocument(id),
     getRecentDocuments(now),
     getSpacesOrEmpty(),
+    getLabelsOrEmpty(),
   ]);
 
   if (document === null) {
@@ -195,6 +203,11 @@ const DocumentEditorPage: FC<Properties> = async ({ params }) => {
                   documents={recentDocuments}
                 />
                 <SpacesNav spaces={spaces} current={null} canManage={false} />
+                <LabelsNav
+                  labels={labels}
+                  currentLabelId={null}
+                  refreshesPage={false}
+                />
               </AppSidebar>
             }
           >
@@ -290,11 +303,13 @@ const NewDocumentEditorPage: FC<NewDocumentProperties> = async ({
     { draft, space, folder },
     recentDocuments,
     spaces,
+    { labels },
   ] = await Promise.all([
     getCurrentUser(),
     searchParams,
     getRecentDocuments(new Date()),
     getSpacesOrEmpty(),
+    getLabelsOrEmpty(),
   ]);
   const draftId = typeof draft === "string" ? draft : "";
   const place = getDraftPlace({ space, folder });
@@ -340,6 +355,11 @@ const NewDocumentEditorPage: FC<NewDocumentProperties> = async ({
                   documents={recentDocuments}
                 />
                 <SpacesNav spaces={spaces} current={null} canManage={false} />
+                <LabelsNav
+                  labels={labels}
+                  currentLabelId={null}
+                  refreshesPage={false}
+                />
               </AppSidebar>
             }
           >

@@ -1,7 +1,7 @@
 # 03 — Боковая панель «Labels», диалог управления метками, токены цвета, ключи меток в адресе, набор `e2e:document-labels` (frontend, e2e, docs)
 
 Type: task
-Status: open
+Status: claimed 2026-12-14T13:48Z
 Branch: document-labels/03
 Blocked by: 02 (document-labels/02)
 Source: [спек document-labels](../spec.md), «Решения владельца» 3, 5, 6; решения 5 (адрес, данные), 7; тикет 03 раздела «Тикеты»; «Поправки после critic», поправки 1 и 3

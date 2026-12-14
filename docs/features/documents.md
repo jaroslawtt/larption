@@ -103,13 +103,22 @@ sidebar shows the count only on the current tab's item, from that list's
 `unfilteredTotal`, so the screen makes one list request. Filters, order
 and search live in the URL (ADR-0012, decision 5; ticket
 document-filters/02): `edited` (`today`, `7d`, `30d`), `title`, `q` and
-`sort`, the names and values of `GET /documents`, in the URL's fixed
-order `tab`, `view`, `q`, `edited`, `title`, `sort`, `page`
+`sort`, and the label filter `labels` / `labelMatch` (ADR-0031, ticket
+document-labels/03; see `labels.md`), the names and values of
+`GET /documents`, in the URL's fixed
+order `tab`, `view`, `space`, `folder`, `q`, `edited`, `title`, `labels`,
+`labelMatch`, `sort`, `page`, `shown`
 (`getDocumentsPath`, which leaves out
 defaults: empty or blank text, the default sort
 `getDefaultDocumentListSort(tab, hasQuery)` — relevance with a `q`, else the
 tab's —, page 1; text trimmed; an explicit `sort=relevance-desc` without a
-`q` is dropped).
+`q` is dropped; `labelMatch` is written only as `all`, beside `labels`).
+`labels` is read whole or not at all (a malformed or uppercase id, an id
+twice, a 21st id or a repeated key drop the key), `labelMatch` only beside
+it; the page then drops the ids `GET /labels` does not name
+(`keepKnownLabels`; when that read failed the ids go as they are). A label
+filter is a filter, not a place: the header counts "N of M", the Filter
+panel's changes keep it, and "Clear filters" and the tab links drop it.
 `getDocumentsQuery(searchParams, tab)` reads them key by key through
 `documentListQueryValidationSchema` with the tab as `scope`: an invalid,
 empty, repeated or misplaced key (`sort=deleted-*` off Trash) and the

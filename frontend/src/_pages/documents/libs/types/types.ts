@@ -38,10 +38,18 @@ type DocumentsTab = (typeof DOCUMENTS_TABS)[number];
 // The filters, the order and the search of the list on screen, as the URL
 // carries them (ADR-0012, decision 5): the same names and values as the
 // query of GET /documents. A key left out is no filter, or the tab's
-// default order (relevance with a `q`).
+// default order (relevance with a `q`). `labels` (ADR-0031) is the ids,
+// `labelMatch` only ever `all`: `any`, the default, is left out.
 type DocumentsQuery = Pick<
   DocumentListQueryDto,
-  "edited" | "folder" | "q" | "sort" | "space" | "title"
+  | "edited"
+  | "folder"
+  | "labelMatch"
+  | "labels"
+  | "q"
+  | "sort"
+  | "space"
+  | "title"
 >;
 
 // The space, and the folder of it, the screen is showing (`?space=` and

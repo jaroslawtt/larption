@@ -8,6 +8,8 @@ export {
   type ExportRequest,
 } from "./export-documents-dialog/export-documents-dialog";
 export { Icon, type IconName } from "./icon/icon";
+export { LabelsDialog } from "./labels-dialog/labels-dialog";
+export { LabelsNav } from "./labels-nav/labels-nav";
 export { MoveDocumentsDialog } from "./move-documents-dialog/move-documents-dialog";
 export { NotificationsBell } from "./notifications-bell/notifications-bell";
 export { PasswordInput } from "./password-input/password-input";

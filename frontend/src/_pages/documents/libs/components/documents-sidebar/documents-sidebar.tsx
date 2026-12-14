@@ -1,4 +1,4 @@
-import { type SpaceDto } from "@shared/index";
+import { DocumentListScope, type LabelDto, type SpaceDto } from "@shared/index";
 import Link from "next/link";
 import { type FC } from "react";
 import {
@@ -20,6 +20,7 @@ import {
   AppSidebar,
   DisabledLink,
   Icon,
+  LabelsNav,
   SpacesNav,
 } from "~/libs/components/components";
 import { cn } from "~/libs/helpers/helpers";
@@ -44,6 +45,9 @@ type Properties = {
   // section; `place` is the one on screen, if any.
   spaces: readonly SpaceDto[];
   place: DocumentsPlace;
+  // The user's own labels with their counts (GET /labels), for the "Labels"
+  // section; empty when the read failed.
+  labels: readonly LabelDto[];
 };
 
 const NAV_ITEM_CLASS =
@@ -52,7 +56,8 @@ const NAV_ITEM_CLASS =
 // The shared sidebar with the Documents navigation: "All documents" (the
 // user's own and shared documents, ADR-0013, decision 1), "Archive" and
 // "Trash" are the screen's three tabs; "Recent" has no screen yet. Under them the "Spaces" section (SpacesNav,
-// ADR-0020): the user's own spaces and their folders.
+// ADR-0020): the user's own spaces and their folders; then "Labels"
+// (LabelsNav, ADR-0031): the user's labels, each a link to its list.
 // A tab's link opens it without filters, order or search (ADR-0012,
 // decision 5). The search looks in the tab on screen, in its view, with
 // its filters and order, and shows the search on screen (decision 6).
@@ -67,7 +72,19 @@ const DocumentsSidebar: FC<Properties> = ({
   documentCount,
   spaces,
   place,
+  labels,
 }) => {
+  // A label's item is current on its own list: "All documents", no place,
+  // filtered by exactly that label, which the section lists.
+  const [onlyLabelId] = query.labels ?? [];
+  const currentLabelId =
+    tab === DocumentListScope.ALL &&
+    place === null &&
+    query.labels?.length === 1 &&
+    labels.some(({ id }) => id === onlyLabelId)
+      ? (onlyLabelId ?? null)
+      : null;
+
   return (
     <AppSidebar
       userId={userId}
@@ -86,8 +103,9 @@ const DocumentsSidebar: FC<Properties> = ({
         <ul className="flex flex-col gap-px">
           {SIDEBAR_NAV_ITEMS.map((item) => {
             // Inside a space or a folder that place is the current one, not
-            // "All documents" (ADR-0020).
-            const isActive = item.tab === tab && place === null;
+            // "All documents" (ADR-0020); on a label's list, that label.
+            const isActive =
+              item.tab === tab && place === null && currentLabelId === null;
             const content = (
               <>
                 <Icon
@@ -147,6 +165,14 @@ const DocumentsSidebar: FC<Properties> = ({
             : { spaceId: place.space.id, folderId: place.folder?.id ?? null }
         }
         canManage
+      />
+      <LabelsNav
+        labels={labels}
+        // A label's item is current on its own list: "All documents", no
+        // place, filtered by exactly that label.
+        currentLabelId={currentLabelId}
+        {...(view === "table" ? { view } : {})}
+        refreshesPage
       />
     </AppSidebar>
   );

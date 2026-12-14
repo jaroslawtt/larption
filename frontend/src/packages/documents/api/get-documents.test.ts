@@ -180,6 +180,25 @@ describe("getDocuments", () => {
     );
   });
 
+  it("labels and labelMatch go after title, the ids as one value (ADR-0031)", async () => {
+    const fetchMock = stubFetch(200, LIST);
+    const work = "0b8f2c1e-5d4a-4f3b-9c2d-1e0f9a8b7c6d";
+    const thesis = "3f1c2b8e-8f3a-4d2e-9b7a-1c2d3e4f5a6b";
+
+    await getDocuments({
+      page: 1,
+      pageSize: 8,
+      title: "plan",
+      labels: [work, thesis],
+      labelMatch: "all",
+      sort: "title-asc",
+    });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      `http://localhost:3001/documents?page=1&pageSize=8&title=plan&labels=${work}%2C${thesis}&labelMatch=all&sort=title-asc`,
+    );
+  });
+
   it("строки без trashedAt или archivedAt — исключение", async () => {
     for (const field of ["trashedAt", "archivedAt"] as const) {
       stubFetch(200, {

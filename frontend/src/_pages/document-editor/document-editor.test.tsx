@@ -627,6 +627,63 @@ describe("DocumentEditorPage", () => {
     },
   );
 
+  it.each([
+    [
+      "answers",
+      (): Response =>
+        Response.json({
+          items: [
+            {
+              id: "0b8f2c1e-5d4a-4f3b-9c2d-1e0f9a8b7c6d",
+              name: "Work",
+              color: "red",
+              documentCount: 3,
+            },
+          ],
+        }),
+      ["Work3"],
+    ],
+    [
+      "fails",
+      (): Response => Response.json({ message: "Boom" }, { status: 500 }),
+      [],
+    ],
+  ] as const)(
+    "the sidebar's Labels section (document-labels/03): GET /labels %s, the document is open",
+    async (_, labelsResponse, links) => {
+      stubFetch((url) => {
+        if (url.endsWith("/auth/me")) {
+          return Response.json({ user: USER });
+        }
+
+        if (url.endsWith("/labels")) {
+          return labelsResponse();
+        }
+
+        return url.includes("/documents?")
+          ? Response.json(getRecentList())
+          : Response.json(getBackendDocument());
+      });
+
+      render(await DocumentEditorPage(pageProperties(DOCUMENT_ID)));
+
+      expect(await screen.findByRole("textbox")).toBeInTheDocument();
+
+      const section = screen.getByRole("navigation", { name: "Labels" });
+
+      expect(
+        within(section)
+          .queryAllByRole("link")
+          .map((link) => link.textContent),
+      ).toEqual(links);
+      expect(
+        within(section).getByRole("button", {
+          name: links.length === 0 ? "New label" : "Manage labels",
+        }),
+      ).toBeInTheDocument();
+    },
+  );
+
   it("неизвестный id при недоступном списке — всё равно notFound", async () => {
     stubFetch((url) => {
       if (url.endsWith("/auth/me")) {
