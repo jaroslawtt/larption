@@ -251,9 +251,13 @@ describe("AvatarField (ADR-0024, decision 9)", () => {
 
     choose(new File(["x"], "x.svg", { type: "image/svg+xml" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "This picture can't be used",
-    );
+    // The alert paragraph is always rendered, empty until a refusal: wait for
+    // its text, not the element, which findByRole may return while empty.
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "This picture can't be used",
+      );
+    });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(accountAvatarUploadAction).not.toHaveBeenCalled();
     expect(onChanged).not.toHaveBeenCalled();
@@ -266,9 +270,11 @@ describe("AvatarField (ADR-0024, decision 9)", () => {
     await openCrop(new File(["x"], "me.png", { type: "image/png" }));
     fireEvent.click(screen.getByRole("button", { name: "Save photo" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "This picture can't be used",
-    );
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "This picture can't be used",
+      );
+    });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(accountAvatarUploadAction).not.toHaveBeenCalled();
   });
@@ -285,9 +291,11 @@ describe("AvatarField (ADR-0024, decision 9)", () => {
     await openCrop(new File(["x"], "x.png", { type: "image/png" }));
     fireEvent.click(screen.getByRole("button", { name: "Save photo" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Too many attempts. Try again later.",
-    );
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Too many attempts. Try again later.",
+      );
+    });
     expect(onChanged).not.toHaveBeenCalled();
   });
 
