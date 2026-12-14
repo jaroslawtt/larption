@@ -643,9 +643,13 @@ test("a viewer labels a shared tile from its “…” and from the editor; the 
     .toEqual(["Later", "Reading"]);
 
   await page.goto("/?view=table");
+  // Below 1536 px the cell has one chip and "+N".
   await expect(
-    rowOf(page, "Doc One").getByRole("list", { name: "Labels" }),
-  ).toHaveText("LaterReading");
+    rowOf(page, "Doc One")
+      .getByRole("list", { name: "Labels" })
+      .getByRole("listitem")
+      .filter({ visible: true }),
+  ).toHaveText(["Later", /^\+1/u]);
   // A shared row's "…" holds "Labels…" alone too.
   await rowOf(page, "Doc One")
     .getByRole("button", { name: "More options for Doc One" })
@@ -935,6 +939,7 @@ for (const [width, chipTexts] of [
         .getByRole("listitem")
         .filter({ visible: true }),
     ).toHaveText([...chipTexts]);
+    await shot(page, `labels-table-width-${String(width)}`);
 
     await context.close();
   });
