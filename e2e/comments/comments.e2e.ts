@@ -460,3 +460,120 @@ test("two clients: a thread appears live, follows the text, detaches, resolves, 
   await ownerSide.context.close();
   await viewerSide.context.close();
 });
+
+// A bug after #379 and #380: with the panel open on a long list, the page
+// itself scrolled (an element positioned against the page stretched its
+// scroll height, and the current thread's scrollIntoView moved the window),
+// so the app shell was cut off at the top. Only the panel's own scroll area
+// may scroll.
+test("a long panel never scrolls the page when a lower thread becomes current", async ({
+  browser,
+}) => {
+  const owner = await signUp("Ada Owner");
+  const words = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
+  const doc = new Y.Doc();
+
+  documentContentToYXmlFragment(
+    sanitizeDocumentContent(
+      documentContentValidationSchema.parse({
+        type: "doc",
+        content: words.map((word) => ({
+          type: "paragraph",
+          content: [text(`${word} sits in a paragraph of its own`)],
+        })),
+      }),
+    ),
+    doc.getXmlFragment(COLLABORATION_FRAGMENT_NAME),
+  );
+
+  const created = await api("POST", "/documents", owner.token, {
+    state: encodeCollaborationState(Y.encodeStateAsUpdate(doc)),
+  });
+  const documentId = ((await created.json()) as { id: string }).id;
+  const side = await openContext(browser, owner);
+  const page = side.page;
+
+  await page.goto(`${FRONTEND}/documents/${documentId}`);
+  await expect(editorOf(page)).toContainText("foxtrot sits");
+
+  for (const word of words) {
+    await select(page, word, 0, word.length);
+    await page.keyboard.press("ControlOrMeta+Alt+m");
+    await panelOf(page).getByLabel("New comment").fill(`About ${word}`);
+    await panelOf(page)
+      .getByRole("button", { name: "Comment", exact: true })
+      .click();
+    await expect(threadOf(page)).toHaveCount(words.indexOf(word) + 1);
+  }
+
+  const list = (await (
+    await api("GET", `/documents/${documentId}/comments`, owner.token)
+  ).json()) as { threads: { id: string }[] };
+
+  expect(list.threads.length).toBe(words.length);
+
+  const longReply =
+    "A long reply that fills several lines of the panel. ".repeat(8);
+
+  for (const thread of list.threads) {
+    for (let index = 0; index < 4; index += 1) {
+      const reply = await api(
+        "POST",
+        `/documents/${documentId}/comments/${thread.id}/comments`,
+        owner.token,
+        { requestId: crypto.randomUUID(), body: longReply },
+      );
+
+      expect(reply.status).toBe(201);
+    }
+  }
+
+  await page.reload();
+  await expect(editorOf(page)).toContainText("foxtrot sits");
+  await expect.poll(() => anchoredText(page)).toBe(words.join(""));
+  await page.getByRole("button", { name: /^Comments/ }).click();
+  await expect(threadOf(page)).toHaveCount(words.length);
+  // Make the lowest thread current: a click on its highlight.
+  await page.locator("span.comment-anchor").last().click();
+  await expect(threadOf(page).last()).toHaveAttribute("aria-current", "true");
+  await page.waitForTimeout(500);
+
+  const measured = await page.evaluate(() => {
+    const scroller = document.scrollingElement as HTMLElement;
+    const stray = Array.from(document.body.querySelectorAll<HTMLElement>("*"))
+      .filter((element) => {
+        const box = element.getBoundingClientRect();
+
+        // Names what stretches the page: an absolutely positioned box below
+        // the window whose containing block is not inside a scroll area.
+        return (
+          box.bottom > window.innerHeight + 1 &&
+          getComputedStyle(element).position === "absolute" &&
+          (element.offsetParent === null ||
+            element.offsetParent === document.body)
+        );
+      })
+      .slice(0, 8)
+      .map(
+        (element) =>
+          `${element.tagName}.${element.className.toString().slice(0, 60)}@${String(
+            Math.round(element.getBoundingClientRect().bottom),
+          )}`,
+      );
+
+    return {
+      scrollY: window.scrollY,
+      scrollHeight: scroller.scrollHeight,
+      innerHeight: window.innerHeight,
+      stray,
+    };
+  });
+
+  console.log(`page scroll measure: ${JSON.stringify(measured)}`);
+  await shot(page, "09-long-panel-lower-thread");
+  expect(measured.scrollY).toBe(0);
+  expect(measured.scrollHeight).toBeLessThanOrEqual(measured.innerHeight);
+  // The panel scrolled itself so the current thread is in view.
+  await expect(threadOf(page).last()).toBeInViewport();
+  await side.context.close();
+});

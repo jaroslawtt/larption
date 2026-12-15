@@ -1434,15 +1434,22 @@ describe("anchors in the text", () => {
       expect(document.activeElement).toBe(input);
     });
 
-    it("scrolls the current thread into view when the panel opens", async () => {
+    it("never scrolls the window to the current thread when the panel opens", async () => {
       const anchors = await renderClosed("editor", true);
-      const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+      const windowScroll = vi.spyOn(Element.prototype, "scrollIntoView");
 
       fireEvent.click(highlight(anchors));
       await flush();
 
-      expect(scroll).toHaveBeenCalled();
-      scroll.mockRestore();
+      // The panel's own scroll area does the moving
+      // (`scroll-into-container.helper.test.ts`); `scrollIntoView` would move
+      // the window as well.
+      expect(screen.getByRole("article", { name: /Quote 2/u })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+      expect(windowScroll).not.toHaveBeenCalled();
+      windowScroll.mockRestore();
     });
 
     it("opens the sheet below 1024px for a viewer", async () => {
