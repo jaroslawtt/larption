@@ -87,10 +87,22 @@ const id = (value: number): string => {
   return `00000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
 };
 
-type Author = { id: string; fullName: string } | null;
+type Author = {
+  id: string;
+  fullName: string;
+  avatarVersion: null | number;
+} | null;
 
-const ADA: Author = { id: USER_ID, fullName: "Ada Lovelace" };
-const ALAN: Author = { id: OTHER_ID, fullName: "Alan Turing" };
+const ADA: Author = {
+  id: USER_ID,
+  fullName: "Ada Lovelace",
+  avatarVersion: null,
+};
+const ALAN: Author = {
+  id: OTHER_ID,
+  fullName: "Alan Turing",
+  avatarVersion: null,
+};
 
 const makeComment = (
   value: number,
@@ -828,6 +840,60 @@ describe("replies and edits", () => {
     ).toHaveValue("Draft reply");
   });
 
+  it("draws the first comment with an avatar and the replies as a list under it", async () => {
+    const tree = makeThread(1, {
+      author: ALAN,
+      replies: [
+        makeComment(150, "Second", ADA),
+        makeComment(160, "Third", null),
+      ],
+    });
+
+    mockSave("viewer");
+    mockAllThreads([tree]);
+    render(<Harness />);
+    await openPanel();
+    // The summary carries the first comment; "Show more" reads the rest.
+    await click("Show 2 more comments");
+
+    const card = screen.getByRole("article", { name: /Thread on/u });
+    const root = card.querySelector("[data-slot=comment-root]");
+
+    // Initials stand in for a picture that is not there (jsdom loads none).
+    expect(root).toHaveTextContent("AT");
+    expect(root).toHaveTextContent("First comment");
+
+    const replies = within(
+      within(card).getByRole("list", { name: "Replies" }),
+    ).getAllByRole("listitem");
+
+    expect(replies).toHaveLength(2);
+    expect(replies[0]).toHaveTextContent("AL");
+    expect(replies[0]).toHaveTextContent("Second");
+    expect(replies[1]).toHaveTextContent("Third");
+    expect(
+      replies[1]?.querySelector("[data-slot=comment-avatar-placeholder]"),
+    ).not.toBeNull();
+    // The connector lines are decorative.
+    expect(
+      Array.from(card.querySelectorAll("[data-slot^='comment-tree']")).every(
+        (line) => line.getAttribute("aria-hidden") === "true",
+      ),
+    ).toBe(true);
+  });
+
+  it("has no replies list or connector for a thread of one comment", async () => {
+    mockSave("viewer");
+    mockAllThreads([makeThread(1)]);
+    render(<Harness />);
+    await openPanel();
+
+    const card = screen.getByRole("article", { name: /Thread on/u });
+
+    expect(within(card).queryByRole("list")).toBeNull();
+    expect(card.querySelector("[data-slot^='comment-tree']")).toBeNull();
+  });
+
   it("loads the hidden comments of a long thread on request", async () => {
     const long = makeThread(1, {
       replies: [
@@ -1559,7 +1625,11 @@ describe("anchors in the text", () => {
 
     // A resync that brings a thread nobody told of is no news either.
     const later = makeThread(7, {
-      author: { id: "33333333-3333-4333-8333-333333333333", fullName: "Grace" },
+      author: {
+        id: "33333333-3333-4333-8333-333333333333",
+        fullName: "Grace",
+        avatarVersion: null,
+      },
     });
 
     mockAllThreads([threads[0] as (typeof threads)[number], later]);

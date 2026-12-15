@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { avatarVersion } from "../../../account/libs/validation-schemas/account-avatar.validation-schema";
 import {
   DocumentCommentErrorCode,
   DocumentCommentStatus,
@@ -9,8 +10,10 @@ import {
 } from "./document-comment-fields.validation-schema";
 
 // Never an email: only the owner reads member emails (ADR-0019, decision 4).
+// `avatarVersion` (ADR-0024, decision 10): the picture's address is the id's
+// with `?v=<avatarVersion>`; null draws initials.
 const documentCommentAuthorValidationSchema = z
-  .strictObject({ id: z.guid(), fullName: z.string() })
+  .strictObject({ id: z.guid(), fullName: z.string(), avatarVersion })
   .nullable();
 
 const documentCommentValidationSchema = z.strictObject({

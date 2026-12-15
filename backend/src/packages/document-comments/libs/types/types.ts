@@ -7,7 +7,11 @@ import { type documentCommentModel } from "../../document-comment.model";
 
 type CommentThreadRow = typeof documentCommentThreadModel.$inferSelect;
 type CommentRow = typeof documentCommentModel.$inferSelect;
-type CommentPerson = { id: string; fullName: string } | null;
+type CommentPerson = {
+  id: string;
+  fullName: string;
+  avatarVersion: null | number;
+} | null;
 type ThreadWithPeople = {
   thread: CommentThreadRow;
   author: CommentPerson;

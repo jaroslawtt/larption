@@ -92,7 +92,18 @@ version, deleted })` after the commit (the collaboration barrel connects the
 room registry with `setChangeListener` since ticket 03, which sends the
 `COMMENTS` room notice, "Real-time editing" below; a throwing listener is logged with
 `toSafeLogEntry` and changes no answer). Answers carry `author: { id,
-fullName } | null`, never an email.
+fullName, avatarVersion } | null`, never an email (the same object is a
+comment's `author`, a thread's `author` and `resolvedBy`). `avatarVersion` is
+a positive number, or `null` for an author with no avatar; it is read with a
+left join of `user_avatars` by its primary key in the list, the thread read
+and every write's answer (`DocumentCommentRepository`: the thread's author,
+its resolver and each comment's author join their own alias). It follows
+ADR-0024, decision 10, but in one step: the key is **required** at once in
+the shared schema (no optional `.default(null)` first), so deploy the backend
+and the frontend together; the decision's two-step order protects a running
+old frontend, and there is no production yet. The version of an author who no
+longer shares anything with the reader draws initials: the picture's own route
+answers 404.
 
 Mentions in comments (ADR-0021, decision 5; ticket notifications/04; table
 `document_comment_mentions`, migration `0018`, model
@@ -194,6 +205,23 @@ thread is read on demand), a reply box, "Resolve" / "Reopen" (owner, editor,
 the thread's author), and for a comment's author "Edit" and "Delete" (the
 owner may delete any; the first comment is the thread: "Delete thread",
 the owner's, or its author's while nobody replied) behind an `AlertDialog`.
+**The thread card** (`comment-thread-card.tsx`): a card with a clear border
+and a shadow; the current thread (`aria-current="true"`) has a `primary` border
+and ring, a resolved one a muted fill. The quote (the "Show “…” in the text"
+button, or a `blockquote` where it is not a button) has a 4 px left bar in
+`comment-highlight-active`, the colour of the anchor in the text, and
+`foreground-600` text. The first comment shows its author's `CommentAvatar`
+(32 px, `UserAvatar` with the id and `avatarVersion` of the answer, initials
+from `getNameParts` when there is no picture or it fails; a deleted account,
+author `null`, a neutral person icon) on the left, the name (semibold) and
+the time beside it, the text below the name. The replies are a tree under it:
+a decorative vertical line (`aria-hidden` spans, `CommentTreeBranch`) runs
+from under the first avatar to the last reply, each reply branches off it by
+a short elbow to its own 24 px avatar; "Show N more comments" is the last node
+of that line; the reply field ends the thread, aligned with the replies. The
+replies stay a `<ul aria-label="Replies">`. The indent (`--elbow`) is 1 rem,
+0.5 rem at a window of 400 px and narrower; no sideways scroll at 390 and
+320 px (`pnpm e2e:mobile`).
 The buttons follow ADR-0019's rules, and a refusal the server still makes
 (403 on a write, a limit, `thread-resolved`) is shown in the thread or the
 field, with the text kept; a 404 of a thread removes it. A field is

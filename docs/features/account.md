@@ -458,7 +458,7 @@ Radix keeps the initials until the picture loads and when it fails (404, no
 network). The offline list's tiles and the offline document page pass no
 avatar, and the offline snapshot's `owner` stays `{ email, fullName }` (the
 editor's Recent hands it only those), so earlier snapshots read as before.
-Comments, notifications and history draw no avatars (the spec's «Вне эпика»).
+Comments draw them since the thread-tree change: a comment author's `avatarVersion` is in the comments answers (`docs/features/comments.md`); notifications and history draw no avatars (the spec's «Вне эпика»).
 
 On a phone (below 768 px; `styling.md`, "Phone layout") Settings has no table
 of contents (it is shown from 1100 px only) and the navigation is the slide-in
