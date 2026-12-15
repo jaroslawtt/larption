@@ -133,7 +133,9 @@ const CommentsPanelContent: FC<ContentProperties> = ({ comments, isSheet }) => {
   return (
     <>
       {heading}
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+      {/* `relative`: the live regions (`sr-only` is absolute) of every thread
+          are clipped here instead of stretching the page's scroll height. */}
+      <div className="relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
         <p role="status" aria-live="polite" className="sr-only">
           {notice}
         </p>

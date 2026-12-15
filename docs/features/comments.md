@@ -361,7 +361,11 @@ one). The panel shows the open threads in the order of their text
 reason and the quote; a detached thread can still be answered and resolved.
 Text and panel are linked both ways: a caret in an anchor, a click on one
 or focus inside a thread makes it current (`aria-current="true"` on its
-`article`, scrolled into view in the panel); the quote of a thread with a
+`article`, scrolled into view in the panel's own scroll area only, by
+`scrollIntoContainer`, never the window: the scroll area is `relative`, so the
+`sr-only` live regions of the threads cannot stretch the page's scroll height,
+`e2e:comments` measures `scrollY` 0 and `scrollHeight <= innerHeight` with six
+long threads); the quote of a thread with a
 place is a button, "Show “…” in the text", which selects the text in the
 editor and scrolls to it (no focus move). A plain primary-button click on a
 highlight (`span.comment-anchor[data-thread-id]`) also opens the closed panel

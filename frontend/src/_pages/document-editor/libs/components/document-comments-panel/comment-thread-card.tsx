@@ -7,6 +7,7 @@ import {
 import { type FC, type ReactNode, useEffect, useRef, useState } from "react";
 import { fromCommentMentions } from "../../helpers/comment-mentions.helper";
 import { type CommentDetachedReasonValue } from "../../helpers/resolve-comment-anchor.helper";
+import { scrollIntoContainer } from "../../helpers/scroll-into-container.helper";
 import { type CommentThread } from "../../hooks/use-document-comments.hook";
 import { CommentAvatar } from "./comment-avatar";
 import { CommentBody } from "./comment-body";
@@ -84,7 +85,10 @@ const CommentThreadCard: FC<Properties> = ({
   // The thread the text made current comes into view in the panel.
   useEffect(() => {
     if (isActive) {
-      articleRef.current?.scrollIntoView?.({ block: "nearest" });
+      // Only the panel's own scroll area moves, never the window.
+      if (articleRef.current !== null) {
+        scrollIntoContainer(articleRef.current);
+      }
     }
   }, [isActive]);
 
