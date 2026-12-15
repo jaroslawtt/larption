@@ -88,11 +88,23 @@ const id = (value: number): string => {
   return `00000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
 };
 
-type Author = { id: string; fullName: string } | null;
+type Author = {
+  id: string;
+  fullName: string;
+  avatarVersion: null | number;
+} | null;
 type Mention = { userId: string; start: number; end: number };
 
-const ADA: Author = { id: USER_ID, fullName: "Ada Lovelace" };
-const ALAN: Author = { id: ALAN_ID, fullName: "Alan Turing" };
+const ADA: Author = {
+  id: USER_ID,
+  fullName: "Ada Lovelace",
+  avatarVersion: null,
+};
+const ALAN: Author = {
+  id: ALAN_ID,
+  fullName: "Alan Turing",
+  avatarVersion: null,
+};
 
 const makeComment = (
   value: number,

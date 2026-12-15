@@ -19,6 +19,7 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import { documentMemberModel } from "../document-sharing/document-member.model";
 import { documentModel } from "../documents/document.model";
+import { userAvatarModel } from "../users/user-avatar.model";
 import { userModel } from "../users/user.model";
 import { documentCommentMentionModel as mentions } from "./document-comment-mention.model";
 import { documentCommentThreadModel as threads } from "./document-comment-thread.model";
@@ -41,8 +42,18 @@ const threadAuthor = alias(userModel, "thread_author");
 const threadResolver = alias(userModel, "thread_resolver");
 const commentAuthor = alias(userModel, "comment_author");
 
-const toPerson = (id: null | string, fullName: null | string): CommentPerson =>
-  id === null || fullName === null ? null : { id, fullName };
+const threadAuthorAvatar = alias(userAvatarModel, "thread_author_avatar");
+const threadResolverAvatar = alias(userAvatarModel, "thread_resolver_avatar");
+const commentAuthorAvatar = alias(userAvatarModel, "comment_author_avatar");
+
+// The author's avatar version (ADR-0024, decision 10), by the avatar table's
+// primary key; null for a user with no avatar. Never an email.
+const toPerson = (
+  id: null | string,
+  fullName: null | string,
+  avatarVersion: null | number,
+): CommentPerson =>
+  id === null || fullName === null ? null : { id, fullName, avatarVersion };
 
 // `updated_at` as the cursor of the resolved pages, with its microseconds.
 const cursorColumn = sql<string>`to_char(${threads.updatedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '_' || ${threads.id}::text`;
@@ -51,8 +62,10 @@ const threadColumns = {
   thread: threads,
   authorId: threadAuthor.id,
   authorName: threadAuthor.fullName,
+  authorAvatarVersion: threadAuthorAvatar.version,
   resolverId: threadResolver.id,
   resolverName: threadResolver.fullName,
+  resolverAvatarVersion: threadResolverAvatar.version,
   cursor: cursorColumn,
 };
 
@@ -60,13 +73,19 @@ const toThread = (row: {
   thread: CommentThreadRow;
   authorId: null | string;
   authorName: null | string;
+  authorAvatarVersion: null | number;
   resolverId: null | string;
   resolverName: null | string;
+  resolverAvatarVersion: null | number;
   cursor: string;
 }): ThreadWithPeople => ({
   thread: row.thread,
-  author: toPerson(row.authorId, row.authorName),
-  resolver: toPerson(row.resolverId, row.resolverName),
+  author: toPerson(row.authorId, row.authorName, row.authorAvatarVersion),
+  resolver: toPerson(
+    row.resolverId,
+    row.resolverName,
+    row.resolverAvatarVersion,
+  ),
   cursor: row.cursor,
 });
 
@@ -191,6 +210,14 @@ class DocumentCommentRepository {
       .from(threads)
       .leftJoin(threadAuthor, eq(threadAuthor.id, threads.authorId))
       .leftJoin(threadResolver, eq(threadResolver.id, threads.resolvedBy))
+      .leftJoin(
+        threadAuthorAvatar,
+        eq(threadAuthorAvatar.userId, threads.authorId),
+      )
+      .leftJoin(
+        threadResolverAvatar,
+        eq(threadResolverAvatar.userId, threads.resolvedBy),
+      )
       .where(and(eq(threads.id, threadId), eq(threads.documentId, documentId)));
 
     // FOR UPDATE cannot lock the nullable side of an outer join.
@@ -215,6 +242,14 @@ class DocumentCommentRepository {
       .from(threads)
       .leftJoin(threadAuthor, eq(threadAuthor.id, threads.authorId))
       .leftJoin(threadResolver, eq(threadResolver.id, threads.resolvedBy))
+      .leftJoin(
+        threadAuthorAvatar,
+        eq(threadAuthorAvatar.userId, threads.authorId),
+      )
+      .leftJoin(
+        threadResolverAvatar,
+        eq(threadResolverAvatar.userId, threads.resolvedBy),
+      )
       .where(
         and(
           eq(threads.documentId, documentId),
@@ -255,9 +290,14 @@ class DocumentCommentRepository {
         comment: comments,
         authorId: commentAuthor.id,
         authorName: commentAuthor.fullName,
+        authorAvatarVersion: commentAuthorAvatar.version,
       })
       .from(comments)
       .leftJoin(commentAuthor, eq(commentAuthor.id, comments.authorId))
+      .leftJoin(
+        commentAuthorAvatar,
+        eq(commentAuthorAvatar.userId, comments.authorId),
+      )
       .where(eq(comments.threadId, threadId))
       .orderBy(asc(comments.createdAt), asc(comments.id));
 
@@ -267,7 +307,7 @@ class DocumentCommentRepository {
 
     return rows.map((row) => ({
       comment: row.comment,
-      author: toPerson(row.authorId, row.authorName),
+      author: toPerson(row.authorId, row.authorName, row.authorAvatarVersion),
       mentions: found.get(row.comment.id) ?? [],
     }));
   }
@@ -424,6 +464,14 @@ class DocumentCommentRepository {
       .from(threads)
       .leftJoin(threadAuthor, eq(threadAuthor.id, threads.authorId))
       .leftJoin(threadResolver, eq(threadResolver.id, threads.resolvedBy))
+      .leftJoin(
+        threadAuthorAvatar,
+        eq(threadAuthorAvatar.userId, threads.authorId),
+      )
+      .leftJoin(
+        threadResolverAvatar,
+        eq(threadResolverAvatar.userId, threads.resolvedBy),
+      )
       .where(
         and(
           eq(threads.documentId, documentId),
@@ -452,6 +500,14 @@ class DocumentCommentRepository {
       .from(threads)
       .leftJoin(threadAuthor, eq(threadAuthor.id, threads.authorId))
       .leftJoin(threadResolver, eq(threadResolver.id, threads.resolvedBy))
+      .leftJoin(
+        threadAuthorAvatar,
+        eq(threadAuthorAvatar.userId, threads.authorId),
+      )
+      .leftJoin(
+        threadResolverAvatar,
+        eq(threadResolverAvatar.userId, threads.resolvedBy),
+      )
       .where(
         and(
           eq(threads.documentId, documentId),
@@ -488,9 +544,14 @@ class DocumentCommentRepository {
         comment: comments,
         authorId: commentAuthor.id,
         authorName: commentAuthor.fullName,
+        authorAvatarVersion: commentAuthorAvatar.version,
       })
       .from(comments)
       .leftJoin(commentAuthor, eq(commentAuthor.id, comments.authorId))
+      .leftJoin(
+        commentAuthorAvatar,
+        eq(commentAuthorAvatar.userId, comments.authorId),
+      )
       .where(inArray(comments.threadId, threadIds))
       .orderBy(comments.threadId, asc(comments.createdAt), asc(comments.id));
 
@@ -505,7 +566,11 @@ class DocumentCommentRepository {
             ?.value ?? 1,
         first: {
           comment: first.comment,
-          author: toPerson(first.authorId, first.authorName),
+          author: toPerson(
+            first.authorId,
+            first.authorName,
+            first.authorAvatarVersion,
+          ),
           mentions: found.get(first.comment.id) ?? [],
         },
       });

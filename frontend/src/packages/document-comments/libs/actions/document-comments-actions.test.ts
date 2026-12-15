@@ -28,7 +28,7 @@ const GENERIC = "Something went wrong. Please try again.";
 
 const COMMENT = {
   id: COMMENT_ID,
-  author: { id: DOCUMENT_ID, fullName: "Ada Lovelace" },
+  author: { id: DOCUMENT_ID, fullName: "Ada Lovelace", avatarVersion: null },
   body: "Hi",
   createdAt: "2026-11-01T10:00:00.000Z",
   editedAt: null,

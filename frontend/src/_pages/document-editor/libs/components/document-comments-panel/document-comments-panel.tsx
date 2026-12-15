@@ -239,7 +239,7 @@ const CommentsPanelContent: FC<ContentProperties> = ({ comments, isSheet }) => {
                 </p>
               )}
               {attachedThreads.length > 0 && (
-                <ul aria-label="Open threads" className="flex flex-col gap-3">
+                <ul aria-label="Open threads" className="flex flex-col gap-4">
                   {attachedThreads.map((thread) => (
                     <CommentThreadCard
                       key={thread.id}
@@ -265,7 +265,7 @@ const CommentsPanelContent: FC<ContentProperties> = ({ comments, isSheet }) => {
                   </h3>
                   <ul
                     aria-label="Detached threads"
-                    className="flex flex-col gap-3"
+                    className="flex flex-col gap-4"
                   >
                     {detachedThreads.map((thread) => (
                       <CommentThreadCard
@@ -317,7 +317,7 @@ const CommentsPanelContent: FC<ContentProperties> = ({ comments, isSheet }) => {
               {resolvedThreads.length > 0 && (
                 <ul
                   aria-label="Resolved threads"
-                  className="flex flex-col gap-3"
+                  className="flex flex-col gap-4"
                 >
                   {resolvedThreads.map((thread) => (
                     <CommentThreadCard

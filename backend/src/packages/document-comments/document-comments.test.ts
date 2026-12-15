@@ -23,6 +23,7 @@ import { DocumentSharingRepository } from "~/packages/document-sharing/document-
 import { documentVersionModel } from "~/packages/document-versions/document-version.model";
 import { documentModel } from "~/packages/documents/document.model";
 import { notificationProducer } from "~/packages/notifications/notifications";
+import { userAvatarRepository } from "~/packages/users/users";
 
 const ids: string[] = [];
 
@@ -285,6 +286,7 @@ describe("document comments API", () => {
     expect(thread.author).toEqual({
       id: viewer.id,
       fullName: "Comment Tester",
+      avatarVersion: null,
     });
     expect(thread.comments).toHaveLength(1);
     expect(thread.version).toBe(1);
@@ -325,6 +327,56 @@ describe("document comments API", () => {
       .delete(documentMemberModel)
       .where(eq(documentMemberModel.userId, editor.id));
     expect((await request(editor, path(documentId))).status).toBe(404);
+  });
+
+  test("every author carries the avatar version, null without an avatar, and no email", async () => {
+    const { documentId, owner, editor } = await setup();
+    const { version } = await userAvatarRepository.upsert({
+      contentType: "image/png",
+      sha256: "0".repeat(64),
+      sizeBytes: 1,
+      storageKey: crypto.randomUUID(),
+      userId: editor.id,
+    });
+    const created = await startThread(editor, documentId);
+    expect((await reply(owner, documentId, created.id)).status).toBe(201);
+
+    const replied = documentCommentThreadDetailValidationSchema.parse(
+      await (await request(owner, `${path(documentId)}/${created.id}`)).json(),
+    );
+    const resolved = await request(
+      owner,
+      `${path(documentId)}/${created.id}/resolve`,
+      { method: "POST" },
+    );
+
+    expect(resolved.status).toBe(200);
+
+    const detail = documentCommentThreadDetailValidationSchema.parse(
+      await resolved.json(),
+    );
+    const list = documentCommentListValidationSchema.parse(
+      await (
+        await request(owner, `${path(documentId)}?status=resolved`)
+      ).json(),
+    );
+    const listed = list.threads[0];
+
+    expect(created.author?.avatarVersion).toBe(version);
+    expect(created.comments[0]?.author?.avatarVersion).toBe(version);
+    expect(replied.comments.map((c) => c.author?.avatarVersion)).toEqual([
+      version,
+      null,
+    ]);
+    expect(detail.resolvedBy).toEqual({
+      id: owner.id,
+      fullName: "Comment Tester",
+      avatarVersion: null,
+    });
+    expect(listed?.author?.avatarVersion).toBe(version);
+    expect(listed?.firstComment.author?.avatarVersion).toBe(version);
+    expect(listed?.resolvedBy?.avatarVersion).toBeNull();
+    expect(JSON.stringify(replied)).not.toContain("@example.com");
   });
 
   test("edit is the author's only; delete is the author's or the owner's", async () => {

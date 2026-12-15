@@ -32,7 +32,7 @@ const THREAD = {
   anchor: { start: "AAAA", end: "AAAA" },
   quote: "Quote",
   status: "open" as const,
-  author: { id: USER_ID, fullName: "Ada Lovelace" },
+  author: { id: USER_ID, fullName: "Ada Lovelace", avatarVersion: null },
   version: 1,
   createdAt: "2026-11-01T10:00:00.000Z",
   updatedAt: "2026-11-01T10:00:00.000Z",
@@ -41,7 +41,7 @@ const THREAD = {
   commentCount: 1,
   firstComment: {
     id: "00000000-0000-4000-8000-000000000100",
-    author: { id: USER_ID, fullName: "Ada Lovelace" },
+    author: { id: USER_ID, fullName: "Ada Lovelace", avatarVersion: null },
     body: "First",
     createdAt: "2026-11-01T10:00:00.000Z",
     editedAt: null,

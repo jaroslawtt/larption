@@ -4,12 +4,14 @@ import {
   DocumentAccess,
   DocumentCommentStatus,
 } from "@shared/index";
-import { type FC, useEffect, useRef, useState } from "react";
+import { type FC, type ReactNode, useEffect, useRef, useState } from "react";
 import { fromCommentMentions } from "../../helpers/comment-mentions.helper";
 import { type CommentDetachedReasonValue } from "../../helpers/resolve-comment-anchor.helper";
 import { type CommentThread } from "../../hooks/use-document-comments.hook";
+import { CommentAvatar } from "./comment-avatar";
 import { CommentBody } from "./comment-body";
 import { CommentField } from "./comment-field";
+import { CommentTreeBranch } from "./comment-tree-branch";
 import { type DocumentCommentsContext } from "./document-comments-provider";
 import {
   getCommentFailureMessage,
@@ -30,7 +32,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "~/libs/components/ui/ui";
-import { getRelativeTimeLabel } from "~/libs/helpers/helpers";
+import { cn, getRelativeTimeLabel } from "~/libs/helpers/helpers";
 
 const PANEL_HEADING_ID = "document-comments-heading";
 
@@ -98,6 +100,10 @@ const CommentThreadCard: FC<Properties> = ({
   const hiddenCount = thread.commentCount - shown.length;
   const first = thread.firstComment;
   const hasReplies = thread.commentCount > 1;
+  const root = shown[0] ?? first;
+  const replies = shown.slice(1);
+  // The connector lines are drawn when there is a reply or a "Show more".
+  const hasTree = replies.length > 0 || hiddenCount > 0;
 
   const canEdit = (comment: DocumentCommentDto): boolean => {
     return comment.author?.id === userId;
@@ -188,6 +194,110 @@ const CommentThreadCard: FC<Properties> = ({
     setIsExpanding(false);
   };
 
+  // One comment: its avatar on the left, then the name and the time, the
+  // options menu, and the text (or the edit field) below the name.
+  const renderComment = (
+    comment: DocumentCommentDto,
+    size: "reply" | "root",
+  ): ReactNode => {
+    const editKey = `edit:${comment.id}`;
+    const isEditing = drafts[editKey] !== undefined;
+    const name = getAuthorName(comment.author, userId);
+
+    return (
+      <div
+        data-slot="comment"
+        data-comment-id={comment.id}
+        className={cn("flex min-w-0", size === "root" ? "gap-2.5" : "gap-2")}
+      >
+        <CommentAvatar author={comment.author} size={size} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex min-h-6 items-center gap-1.5 text-[12.5px]">
+            <span className="min-w-0 truncate font-semibold">{name}</span>
+            <span className="shrink-0 text-foreground-600">
+              {getRelativeTimeLabel(comment.createdAt, new Date())}
+              {comment.editedAt === null ? "" : " (edited)"}
+            </span>
+            {(canEdit(comment) || canDelete(comment)) && !isEditing && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Options for ${name}'s comment`}
+                    className="ml-auto size-6 text-foreground-600"
+                  >
+                    <span aria-hidden="true">…</span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {canEdit(comment) && (
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        setError(null);
+                        setDraft(editKey, {
+                          text: comment.body,
+                          base: comment.body,
+                          mentions: fromCommentMentions(
+                            comment.body,
+                            comment.mentions,
+                          ),
+                        });
+                      }}
+                    >
+                      Edit
+                    </DropdownMenuItem>
+                  )}
+                  {canDelete(comment) && (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onSelect={() => {
+                        setError(null);
+                        setDeleting(comment);
+                      }}
+                    >
+                      {comment.id === first.id ? "Delete thread" : "Delete"}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
+          {isEditing ? (
+            <CommentField
+              comments={comments}
+              draftKey={editKey}
+              label="Edit comment"
+              submitLabel="Save"
+              pendingLabel="Saving…"
+              base={comment.body}
+              hasRequestId={false}
+              autoFocus
+              onSubmit={(body, _requestId, mentions) =>
+                comments.edit(thread.id, comment.id, body, mentions)
+              }
+              onSent={(removed) => {
+                announce(getSentMessage("Comment saved.", removed));
+                getThreadElement(thread.id)?.focus();
+              }}
+              onCancel={() => {
+                setDraft(editKey, null);
+                getThreadElement(thread.id)?.focus();
+              }}
+            />
+          ) : (
+            <CommentBody
+              body={comment.body}
+              mentions={comment.mentions}
+              userId={userId}
+            />
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <li className="list-none">
       <article
@@ -197,7 +307,8 @@ const CommentThreadCard: FC<Properties> = ({
         aria-label={`Thread on “${thread.quote}”`}
         aria-current={isActive ? "true" : undefined}
         data-active={isActive ? "true" : undefined}
-        className="flex flex-col gap-2 rounded-lg border p-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 data-[active=true]:border-ring data-[active=true]:ring-1 data-[active=true]:ring-ring/60"
+        data-resolved={isResolved ? "true" : undefined}
+        className="flex flex-col gap-3 rounded-lg border border-foreground-300 bg-background p-3 shadow-xs outline-none [--elbow:1rem] focus-visible:ring-3 focus-visible:ring-ring/50 max-[400px]:[--elbow:0.5rem] data-[active=true]:border-primary data-[active=true]:ring-2 data-[active=true]:ring-primary/70 data-[resolved=true]:bg-muted/50 data-[resolved=true]:shadow-none"
         onFocus={() => {
           comments.setActiveThreadId(thread.id);
         }}
@@ -222,7 +333,7 @@ const CommentThreadCard: FC<Properties> = ({
         {detachedReason === null && !isResolved ? (
           <button
             type="button"
-            className="block rounded-sm border-l-2 pl-2 text-left text-[12.5px] break-words text-foreground-600 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="block rounded-sm border-l-4 border-comment-highlight-active pl-2 text-left text-[12.5px] break-words text-foreground-600 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
             aria-label={`Show “${thread.quote}” in the text`}
             onClick={() => {
               comments.selectThread(thread.id);
@@ -231,141 +342,88 @@ const CommentThreadCard: FC<Properties> = ({
             {thread.quote}
           </button>
         ) : (
-          <blockquote className="border-l-2 pl-2 text-[12.5px] break-words text-foreground-600">
+          <blockquote className="border-l-4 border-comment-highlight-active pl-2 text-[12.5px] break-words text-foreground-600">
             {thread.quote}
           </blockquote>
         )}
-        <ul className="flex flex-col gap-3">
-          {shown.map((comment) => {
-            const editKey = `edit:${comment.id}`;
-            const isEditing = drafts[editKey] !== undefined;
-            const name = getAuthorName(comment.author, userId);
+        <div
+          data-slot="comment-root"
+          className={cn("relative", hasTree && "pb-3")}
+        >
+          {hasTree && (
+            <span
+              aria-hidden="true"
+              data-slot="comment-tree-trunk"
+              className="absolute top-9 bottom-0 left-[15.5px] w-px bg-foreground-400"
+            />
+          )}
+          {renderComment(root, "root")}
+        </div>
+        {hasTree && (
+          <div className="ml-4 flex flex-col">
+            {replies.length > 0 && (
+              <ul aria-label="Replies" className="flex flex-col">
+                {replies.map((comment, index) => {
+                  const isLast =
+                    hiddenCount <= 0 && index === replies.length - 1;
 
-            return (
-              <li key={comment.id} className="flex list-none flex-col gap-1">
-                <div className="flex items-center gap-1.5 text-[12.5px]">
-                  <span className="min-w-0 truncate font-medium">{name}</span>
-                  <span className="shrink-0 text-foreground-600">
-                    {getRelativeTimeLabel(comment.createdAt, new Date())}
-                    {comment.editedAt === null ? "" : " (edited)"}
-                  </span>
-                  {(canEdit(comment) || canDelete(comment)) && !isEditing && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Options for ${name}'s comment`}
-                          className="ml-auto size-6 text-foreground-600"
-                        >
-                          <span aria-hidden="true">…</span>
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        {canEdit(comment) && (
-                          <DropdownMenuItem
-                            onSelect={() => {
-                              setError(null);
-                              setDraft(editKey, {
-                                text: comment.body,
-                                base: comment.body,
-                                mentions: fromCommentMentions(
-                                  comment.body,
-                                  comment.mentions,
-                                ),
-                              });
-                            }}
-                          >
-                            Edit
-                          </DropdownMenuItem>
-                        )}
-                        {canDelete(comment) && (
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() => {
-                              setError(null);
-                              setDeleting(comment);
-                            }}
-                          >
-                            {comment.id === first.id
-                              ? "Delete thread"
-                              : "Delete"}
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
-                </div>
-                {isEditing ? (
-                  <CommentField
-                    comments={comments}
-                    draftKey={editKey}
-                    label="Edit comment"
-                    submitLabel="Save"
-                    pendingLabel="Saving…"
-                    base={comment.body}
-                    hasRequestId={false}
-                    autoFocus
-                    onSubmit={(body, _requestId, mentions) =>
-                      comments.edit(thread.id, comment.id, body, mentions)
-                    }
-                    onSent={(removed) => {
-                      announce(getSentMessage("Comment saved.", removed));
-                      getThreadElement(thread.id)?.focus();
-                    }}
-                    onCancel={() => {
-                      setDraft(editKey, null);
-                      getThreadElement(thread.id)?.focus();
-                    }}
-                  />
-                ) : (
-                  <CommentBody
-                    body={comment.body}
-                    mentions={comment.mentions}
-                    userId={userId}
-                  />
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        {hiddenCount > 0 && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="self-start"
-            aria-disabled={isExpanding}
-            onClick={() => {
-              void handleExpand();
-            }}
-          >
-            {isExpanding
-              ? "Loading…"
-              : `Show ${hiddenCount} more ${hiddenCount === 1 ? "comment" : "comments"}`}
-          </Button>
+                  return (
+                    <li
+                      key={comment.id}
+                      className={cn(
+                        "relative list-none pl-(--elbow)",
+                        !isLast && "pb-3",
+                      )}
+                    >
+                      <CommentTreeBranch isLast={isLast} elbow="reply" />
+                      {renderComment(comment, "reply")}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {hiddenCount > 0 && (
+              <div className="relative flex pl-(--elbow)">
+                <CommentTreeBranch isLast elbow="button" />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-disabled={isExpanding}
+                  onClick={() => {
+                    void handleExpand();
+                  }}
+                >
+                  {isExpanding
+                    ? "Loading…"
+                    : `Show ${hiddenCount} more ${hiddenCount === 1 ? "comment" : "comments"}`}
+                </Button>
+              </div>
+            )}
+          </div>
         )}
         {isResolved ? (
           <p className="text-[12.5px] text-foreground-600">
             Resolved. Reopen the thread to reply.
           </p>
         ) : (
-          <CommentField
-            comments={comments}
-            draftKey={`reply:${thread.id}`}
-            label={`Reply to the thread on “${thread.quote}”`}
-            placeholder="Reply…"
-            submitLabel="Reply"
-            pendingLabel="Sending…"
-            hasRequestId
-            onSubmit={(body, requestId, mentions) =>
-              comments.reply(thread.id, requestId, body, mentions)
-            }
-            onSent={(removed) => {
-              announce(getSentMessage("Reply added.", removed));
-            }}
-          />
+          <div className="ml-[calc(1rem+var(--elbow))]">
+            <CommentField
+              comments={comments}
+              draftKey={`reply:${thread.id}`}
+              label={`Reply to the thread on “${thread.quote}”`}
+              placeholder="Reply…"
+              submitLabel="Reply"
+              pendingLabel="Sending…"
+              hasRequestId
+              onSubmit={(body, requestId, mentions) =>
+                comments.reply(thread.id, requestId, body, mentions)
+              }
+              onSent={(removed) => {
+                announce(getSentMessage("Reply added.", removed));
+              }}
+            />
+          </div>
         )}
         {canResolve && (
           <Button
