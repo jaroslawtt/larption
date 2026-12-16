@@ -1,7 +1,7 @@
 # 01 — «Next change» за краем узкого окна и нестабильный тест строки Google (frontend, e2e)
 
 Type: task
-Status: open
+Status: done 2026-12-06T10:43Z
 PR: #342
 Branch: small-fixes/01
 Blocked by: none
