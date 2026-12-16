@@ -63,8 +63,10 @@ jobs:
     services:
       # The test database. bun-test.setup.ts refuses a database whose name
       # does not end in `_test` and migrates this one before the suites.
+      # Images come from mirrors, not Docker Hub: Docker Hub answers the
+      # shared GitHub runners' anonymous pulls with 429 Too Many Requests.
       postgres:
-        image: postgres:18-alpine
+        image: public.ecr.aws/docker/library/postgres:18-alpine
         env:
           POSTGRES_USER: driftless
           POSTGRES_PASSWORD: driftless
@@ -79,7 +81,7 @@ jobs:
       # The process tests of account and Google sign-in start a backend whose
       # mailer sends to Mailpit and read the mails back over its HTTP API.
       mailpit:
-        image: axllent/mailpit:latest
+        image: ghcr.io/axllent/mailpit:latest
         ports:
           - 1025:1025
           - 8025:8025
