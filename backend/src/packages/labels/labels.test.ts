@@ -20,7 +20,10 @@ import { documentLabelModel } from "./document-label.model";
 import { labelModel } from "./label.model";
 import { database } from "~/libs/packages/database/database";
 import { serverApp } from "~/libs/packages/server-application/server-application";
-import { deleteTestUsers } from "~/libs/test-helpers/test-helpers";
+import {
+  deleteTestUsers,
+  removeWelcomeDocument,
+} from "~/libs/test-helpers/test-helpers";
 
 // driftless_test is shared by every worktree: each test signs up random users
 // and afterEach deletes only those users by id. Their labels, links and
@@ -85,6 +88,10 @@ const signUp = async (): Promise<User> => {
   };
   createdUserIds.push(body.user.id);
   expect(response.status).toBe(200);
+
+  // The fixture account starts with no documents: the welcome document is
+  // checked and removed (ticket demo-content/03).
+  await removeWelcomeDocument(body.user.id);
 
   return { email, id: body.user.id, token: body.session.token };
 };

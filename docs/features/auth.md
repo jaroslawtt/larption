@@ -395,6 +395,35 @@ submit is ignored) and focus goes to the section's heading after a change. Tests
 `account-settings-google.test.tsx`, `account-actions.test.ts`, the link cases of
 `get-google-start-response.test.ts` and `get-google-callback-response.test.ts`.
 
+The welcome document (ticket demo-content/03;
+`backend/src/packages/welcome-document/`). Every new account starts with one
+document, "Welcome to Driftless": two sentences on what Driftless is, a
+checklist of things to try (share, Version history, a comment, a label,
+Publish to web, offline), an info callout, a table of shortcuts, a TypeScript
+code block and a link. It is made only when an account is made:
+`AuthService.signUp` (email and password) and the first `POST /auth/google`
+that creates the account (`GoogleSignInService.createAccount`). A sign-in to an
+existing account, a known Google subject and linking Google to an existing
+account (`POST /auth/google/link`, the settings link) make none, and existing
+accounts never get one. Both services take an `IAccountCreatedListener`
+(`packages/auth/libs/interfaces/`) through `setAccountCreatedListener`; the
+`welcome-document` barrel hands them `WelcomeDocumentService` (documents
+import auth, so it cannot be a constructor argument), and
+`server-application.ts` imports that barrel. The listener runs after the
+account's transaction commits and is awaited, so the first Documents page
+already lists the document; `notifyAccountCreated` logs a failure
+(`console.error("account created listener failed", toSafeLogEntry(error))`)
+and the sign-up answers as usual, with the account and its session. The
+document is made the way `POST /documents` makes one: a Y.Doc state handed to
+`DocumentService.create`, so its title, excerpt, search columns and history
+are those of any document. The text is the constant
+`WELCOME_DOCUMENT_CONTENT` (`libs/constants/welcome-document-content.constant.ts`),
+edited there without touching the logic; `welcome-document.test.ts` checks it
+against `documentContentValidationSchema`. Backend suites whose fixture
+account must start empty call `removeWelcomeDocument(userId)`
+(`~/libs/test-helpers/test-helpers`) after the sign-up: it fails unless the
+account holds exactly the welcome document, then deletes it.
+
 The second table is `sessions` (`backend/src/packages/sessions/`: model,
 entity, repository, service with `create`, `findValid`, `revoke`,
 `revokeAllOfUser`, `revokeOthersOfUser`, `revokeOfUser`, `listOfUser`, `touch`

@@ -11,9 +11,12 @@ import {
 import { InvalidCredentialsError } from "./libs/exceptions/exceptions";
 import {
   createSignInLimiters,
+  NO_ACCOUNT_CREATED_LISTENER,
+  notifyAccountCreated,
   type SignInLimiters,
   UNKNOWN_CLIENT_ADDRESS,
 } from "./libs/helpers/helpers";
+import { type IAccountCreatedListener } from "./libs/interfaces/interfaces";
 import { type Database } from "~/libs/packages/database/database";
 import { type Encrypt } from "~/libs/packages/encrypt/encrypt";
 import { RateLimitedError } from "~/libs/packages/rate-limiter/rate-limiter";
@@ -60,6 +63,9 @@ const toAuthSessionResponse = (
 };
 
 class AuthService {
+  private accountCreatedListener: IAccountCreatedListener =
+    NO_ACCOUNT_CREATED_LISTENER;
+
   private readonly database: Constructor["database"];
 
   private readonly encrypt: Constructor["encrypt"];
@@ -84,6 +90,12 @@ class AuthService {
     this.sessionService = sessionService;
     this.userRepository = userRepository;
     this.signInLimiters = limiters ?? createSignInLimiters({ limits, now });
+  }
+
+  // Set by the welcome-document barrel (it imports documents, which import
+  // auth, so the listener cannot be a constructor argument here).
+  public setAccountCreatedListener(listener: IAccountCreatedListener): void {
+    this.accountCreatedListener = listener;
   }
 
   // The user and the session of a valid session with this token; null for a
@@ -179,13 +191,14 @@ class AuthService {
   // password is hashed before the transaction opens — argon2id takes tens of
   // milliseconds and would otherwise hold a connection for them. A taken
   // email rejects with UserEmailTakenError; the controller answers it with 409.
+  // After the commit the account-created listener runs (the welcome document,
+  // ticket demo-content/03); its failure is logged and the sign-up stands.
   public async signUp(
     { email, fullName, password }: UserSignUpRequestDto,
     { userAgent }: Pick<ForwardedClient, "userAgent"> = {},
   ): Promise<AuthSessionResponseDto> {
     const passwordHash = await this.encrypt.hash(password);
-
-    return await this.database.transaction(async (executor) => {
+    const response = await this.database.transaction(async (executor) => {
       const user = await this.userRepository.create(
         UserEntity.initializeNew({ email, fullName, passwordHash }),
         executor,
@@ -197,6 +210,10 @@ class AuthService {
 
       return toAuthSessionResponse(user, created);
     });
+
+    await notifyAccountCreated(this.accountCreatedListener, response.user.id);
+
+    return response;
   }
 }
 

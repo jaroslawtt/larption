@@ -31,7 +31,12 @@ import {
 import { type SignInLimiters } from "~/packages/auth/auth";
 import { DUMMY_PASSWORD_HASH } from "~/packages/auth/libs/constants/constants";
 import { InvalidCredentialsError } from "~/packages/auth/libs/exceptions/exceptions";
-import { UNKNOWN_CLIENT_ADDRESS } from "~/packages/auth/libs/helpers/helpers";
+import {
+  NO_ACCOUNT_CREATED_LISTENER,
+  notifyAccountCreated,
+  UNKNOWN_CLIENT_ADDRESS,
+} from "~/packages/auth/libs/helpers/helpers";
+import { type IAccountCreatedListener } from "~/packages/auth/libs/interfaces/interfaces";
 import {
   type CreatedSession,
   type SessionService,
@@ -98,6 +103,9 @@ const logEvent = (event: string, details: { reason?: string } = {}): void => {
 // for the code exchange and the ID token's checks (the oidc-client package);
 // the browser never talks to it.
 class GoogleSignInService {
+  private accountCreatedListener: IAccountCreatedListener =
+    NO_ACCOUNT_CREATED_LISTENER;
+
   private readonly authorizationLimiter: RateLimiter;
 
   private readonly database: Constructor["database"];
@@ -141,6 +149,12 @@ class GoogleSignInService {
     this.sessionService = sessionService;
     this.signInLimiters = signInLimiters;
     this.userRepository = userRepository;
+  }
+
+  // Set by the welcome-document barrel, like AuthService's: told only when
+  // createAccount made an account, never on a known subject or a link.
+  public setAccountCreatedListener(listener: IAccountCreatedListener): void {
+    this.accountCreatedListener = listener;
   }
 
   // The address the browser goes to, and the state, nonce and code verifier
@@ -435,6 +449,9 @@ class GoogleSignInService {
 
       return toAuthSessionResponse(user, created);
     });
+
+    // After the commit; a failure is logged and the new account stands.
+    await notifyAccountCreated(this.accountCreatedListener, response.user.id);
 
     return { isCreated: true, response };
   }

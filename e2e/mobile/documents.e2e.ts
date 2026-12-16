@@ -304,6 +304,21 @@ test("a new user's empty screen fits, its button inside the frame", async ({
   browser,
 }) => {
   const empty = await signUp("Grace Empty");
+  // A new account starts with the welcome document (ticket
+  // demo-content/03); it goes to Trash so the All tab shows its empty state.
+  const { items } = (await (
+    await api("GET", "/documents", empty.token)
+  ).json()) as { items: { id: string; title: string }[] };
+
+  expect(items.map((item) => item.title)).toEqual(["Welcome to Driftless"]);
+  expect(
+    (
+      await api("POST", "/documents/trash", empty.token, {
+        ids: items.map((item) => item.id),
+      })
+    ).status,
+  ).toBe(200);
+
   const { context, page } = await openContext(browser, empty);
 
   await page.goto("/");
@@ -361,8 +376,9 @@ test("a space with a folder: every tool, Share and Export included", async ({
 });
 
 // Ticket card-view-more/01: "Show more" under the cards. A user of its own
-// with 30 documents: 24 tiles, then "Show more" (a 40×40 touch target)
-// brings the other six into the same groups, keeps the scroll, moves focus
+// with 31 documents (30 cards and the welcome document every new account
+// gets, the oldest): 24 tiles, then "Show more" (a 40×40 touch target)
+// brings the other seven into the same groups, keeps the scroll, moves focus
 // to the first new tile and writes the count in the URL, which a reload
 // keeps.
 test("Show more adds the next tiles, keeps the scroll and moves focus", async ({
@@ -390,7 +406,7 @@ test("Show more adds the next tiles, keeps the scroll and moves focus", async ({
   expect(scrollTop).toBeGreaterThan(0);
   await more.tap();
   await expect(page).toHaveURL(/[?&]shown=48$/u);
-  await expect(tiles).toHaveCount(30);
+  await expect(tiles).toHaveCount(31);
   await expect(more).toHaveCount(0);
   // The 25th document by the edit date, newest first: Card 6.
   await expect(
@@ -400,12 +416,12 @@ test("Show more adds the next tiles, keeps the scroll and moves focus", async ({
     await getMain(page).evaluate((main) => main.scrollTop),
   ).toBeGreaterThan(0);
   await expect(
-    getMain(page).getByRole("link", { name: "Show all 30 in table" }),
+    getMain(page).getByRole("link", { name: "Show all 31 in table" }),
   ).toBeVisible();
   await expectNoSideScroll(page, "cards after Show more");
 
   await page.reload();
-  await expect(tiles).toHaveCount(30);
+  await expect(tiles).toHaveCount(31);
 
   await context.close();
 });

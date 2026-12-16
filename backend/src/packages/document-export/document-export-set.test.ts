@@ -28,7 +28,10 @@ import { database } from "~/libs/packages/database/database";
 import { RateLimiter } from "~/libs/packages/rate-limiter/rate-limiter";
 import { serverApp } from "~/libs/packages/server-application/server-application";
 import { ServerApplication } from "~/libs/packages/server-application/server-application.package";
-import { deleteTestUsers } from "~/libs/test-helpers/test-helpers";
+import {
+  deleteTestUsers,
+  removeWelcomeDocument,
+} from "~/libs/test-helpers/test-helpers";
 import { sessionPlugin } from "~/packages/auth/auth";
 import { attachmentStorage } from "~/packages/document-attachments/document-attachments";
 import { DocumentSharingRepository } from "~/packages/document-sharing/document-sharing.repository";
@@ -74,6 +77,10 @@ const signUp = async (): Promise<Actor> => {
     .parse(await response.json());
 
   userIds.push(body.user.id);
+
+  // The fixture account starts with no documents: the welcome document is
+  // checked and removed (ticket demo-content/03).
+  await removeWelcomeDocument(body.user.id);
 
   return { id: body.user.id, token: body.session.token };
 };

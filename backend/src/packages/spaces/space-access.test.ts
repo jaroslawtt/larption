@@ -10,7 +10,10 @@ import * as Y from "yjs";
 import { spaceAccessService } from "./spaces";
 import { database } from "~/libs/packages/database/database";
 import { serverApp } from "~/libs/packages/server-application/server-application";
-import { deleteTestUsers } from "~/libs/test-helpers/test-helpers";
+import {
+  deleteTestUsers,
+  removeWelcomeDocument,
+} from "~/libs/test-helpers/test-helpers";
 import { documentModel } from "~/packages/documents/document.model";
 
 // driftless_test is shared by every worktree: each test signs up random users
@@ -71,6 +74,10 @@ const signUp = async (): Promise<Author> => {
     user: { id: string };
   };
   createdUserIds.push(body.user.id);
+
+  // The fixture account starts with no documents: the welcome document is
+  // checked and removed (ticket demo-content/03).
+  await removeWelcomeDocument(body.user.id);
 
   return { id: body.user.id, token: body.session.token };
 };

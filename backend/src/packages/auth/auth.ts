@@ -30,5 +30,9 @@ const authController = new AuthController({
   userAvatarRepository,
 });
 
-export { authController, sessionPlugin, signInLimiters };
-export { type SignInLimiters } from "./libs/helpers/helpers";
+export { authController, authService, sessionPlugin, signInLimiters };
+export {
+  notifyAccountCreated,
+  type SignInLimiters,
+} from "./libs/helpers/helpers";
+export { type IAccountCreatedListener } from "./libs/interfaces/interfaces";

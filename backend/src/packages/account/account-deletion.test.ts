@@ -17,7 +17,10 @@ import { InMemoryMailer } from "~/libs/packages/mailer/mailer";
 import { serverApp } from "~/libs/packages/server-application/server-application";
 import { ServerApplication } from "~/libs/packages/server-application/server-application.package";
 import { token } from "~/libs/packages/token/token";
-import { deleteTestUsers } from "~/libs/test-helpers/test-helpers";
+import {
+  deleteTestUsers,
+  removeWelcomeDocument,
+} from "~/libs/test-helpers/test-helpers";
 import { sessionPlugin } from "~/packages/auth/auth";
 import { documentAttachmentModel } from "~/packages/document-attachments/document-attachment.model";
 import { documentCommentThreadModel } from "~/packages/document-comments/document-comment-thread.model";
@@ -92,6 +95,10 @@ const signUp = async (): Promise<SignedUp> => {
 
   expect(response.status).toBe(200);
   createdIds.push(body.user.id);
+
+  // The fixture account starts with no documents: the welcome document is
+  // checked and removed (ticket demo-content/03).
+  await removeWelcomeDocument(body.user.id);
 
   return { email, id: body.user.id, token: body.session.token };
 };

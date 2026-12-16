@@ -186,6 +186,8 @@ const documentIds: Record<keyof typeof titles, string> = {
 
 test.describe.configure({ mode: "serial" });
 
+// Three documents of its own and the welcome document every new account
+// gets (ticket demo-content/03), which carries no label: the list counts 4.
 test("setup: a user with three documents", async () => {
   owner = await signUp("Ada Labels");
 
@@ -334,7 +336,7 @@ test("the counts, a label's link filters the list, deleting a used label keeps i
   await expect(
     section(page).locator("a[aria-current='page']"),
   ).toHaveAccessibleName("Work, 2");
-  await expect(page.getByText("2 of 3 documents")).toBeVisible();
+  await expect(page.getByText("2 of 4 documents")).toBeVisible();
 
   const main = page.getByRole("main");
 
@@ -373,7 +375,7 @@ test("the counts, a label's link filters the list, deleting a used label keeps i
 
   // A link to the deleted label: the page drops the id, the list is whole.
   await page.goto(`/?labels=${home}`);
-  await expect(page.getByText("3 documents", { exact: true })).toBeVisible();
+  await expect(page.getByText("4 documents", { exact: true })).toBeVisible();
   await expect(section(page).locator("a[aria-current='page']")).toHaveCount(0);
 
   // The editor's sidebar has the section too.
