@@ -274,23 +274,45 @@ const documentRowOf = async (
 };
 
 describe("labels CRUD (ADR-0031, decision 3)", () => {
+  test("the automatic colour skips gray; an explicit gray is kept", async () => {
+    const user = await signUp();
+    const bright = LABEL_COLORS.filter((color) => color !== "gray");
+
+    // Eight labels in a row without a colour walk the seven bright colours
+    // and start over: the first label of an account is never gray.
+    const colors: LabelColor[] = [];
+    for (let index = 0; index < 8; index += 1) {
+      colors.push((await createLabel(user, { name: `Auto ${index}` })).color);
+    }
+    expect(colors).toEqual([...bright, "red"]);
+
+    const explicit = await createLabel(user, { name: "Muted", color: "gray" });
+    expect(explicit.color).toBe("gray");
+
+    // Gray labels are not counted: they neither take nor free a turn.
+    const other = await signUp();
+    await insertLabels(other, 3);
+    const first = await createLabel(other, { name: "First" });
+    expect(first.color).toBe("red");
+  });
+
   test("create, list by name case aside, rename, recolour and delete", async () => {
     const user = await signUp();
 
     const work = await createLabel(user, { name: "  work  " });
     expect(work).toMatchObject({
       name: "work",
-      color: "gray",
+      color: "red",
       documentCount: 0,
     });
 
-    // The least used colour, the first of the palette on a tie.
+    // The least used colour of the seven bright ones, the first on a tie.
     const alpha = await createLabel(user, { name: "Alpha" });
-    expect(alpha.color).toBe("red");
+    expect(alpha.color).toBe("orange");
     const thesis = await createLabel(user, { name: "Thesis", color: "red" });
     expect(thesis.color).toBe("red");
     const next = await createLabel(user, { name: "beta" });
-    expect(next.color).toBe("orange");
+    expect(next.color).toBe("yellow");
 
     expect((await listLabels(user)).map(({ name }) => name)).toEqual([
       "Alpha",
@@ -309,7 +331,7 @@ describe("labels CRUD (ADR-0031, decision 3)", () => {
     expect(labelValidationSchema.parse(await renamed.json())).toMatchObject({
       id: work.id,
       name: "Read later",
-      color: "gray",
+      color: "red",
     });
 
     const recoloured = await request({

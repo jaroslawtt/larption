@@ -35,14 +35,19 @@ type Constructor = {
 
 type LabelDocuments = { id: string; ids: readonly string[]; userId: string };
 
-// The least used colour of the set, the first of LABEL_COLORS on a tie:
-// new labels differ without a choice (ADR-0031, decision 3).
+// The colours a label gets without a choice: every one but gray, which
+// looks faded on a white card and stays an explicit choice only.
+const AUTOMATIC_LABEL_COLORS = LABEL_COLORS.filter((color) => color !== "gray");
+
+// The least used of the automatic colours, the first of them in LABEL_COLORS
+// order on a tie: new labels differ without a choice (ADR-0031, decision 3).
+// Gray labels are not counted.
 const leastUsedColor = (
   counts: ReadonlyMap<LabelColor, number>,
 ): LabelColor => {
-  let best: LabelColor = LABEL_COLORS[0];
+  let best: LabelColor = "red";
 
-  for (const color of LABEL_COLORS) {
+  for (const color of AUTOMATIC_LABEL_COLORS) {
     if ((counts.get(color) ?? 0) < (counts.get(best) ?? 0)) {
       best = color;
     }
