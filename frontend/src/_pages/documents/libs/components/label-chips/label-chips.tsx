@@ -9,7 +9,7 @@ const LABEL_CHIPS_SHOWN = 3;
 // A pill with a thin edge: the softest fill (gray on a white tile) still
 // reads as a chip, not as loose text.
 const CHIP_CLASS =
-  "inline-flex h-6 min-w-0 items-center gap-1.5 rounded-full px-2 text-xs leading-none font-medium ring-1 ring-foreground/10 ring-inset";
+  "inline-flex h-5 min-w-0 items-center rounded-full px-1.5 text-xs leading-none ring-1 ring-foreground/10 ring-inset";
 
 // The table's narrower Labels column (below 1536 px) has room for one chip.
 const COMPACT_CHIPS_SHOWN = 1;
@@ -57,9 +57,8 @@ const MoreChip: FC<MoreProperties> = ({ labels, shownCount, className }) => {
 // case aside), then "+N", whose `title` names every label and whose hidden
 // text names the rest for a screen reader. A chip is the label's soft fill
 // with text of the same tone (`--label-<color>-bg` / `-fg`, 4.5:1 or more
-// in both themes, `theme-contrast.test.ts`), a pill with a thin edge and
-// the label's dot (`--label-<color>`, 3:1 on the fill) before the name, as
-// in the sidebar. Text, not buttons: on a tile
+// in both themes, `theme-contrast.test.ts`), a pill with a thin edge.
+// Text, not buttons: on a tile
 // the chips lie under the title link's overlay, so the whole tile stays one
 // link. One line: a long name is cut with an ellipsis, "+N" never is. No
 // labels, no list.
@@ -90,13 +89,6 @@ const LabelChips: FC<Properties> = ({
             isCompact && index >= COMPACT_CHIPS_SHOWN && "max-2xl:hidden",
           )}
         >
-          <span
-            aria-hidden="true"
-            className={cn(
-              "size-1.5 shrink-0 rounded-full",
-              LABEL_COLOR_STYLES[label.color].dot,
-            )}
-          />
           <span className="truncate">{label.name}</span>
         </li>
       ))}
