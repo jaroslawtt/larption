@@ -133,7 +133,9 @@ decision 5). `LabelChips` (`_pages/documents/libs/components/label-chips/`)
 is a `<ul aria-label="Labels">` in one line: up to three chips in the order
 the API gives (`name_key`), then "+N" (`shrink-0`) whose `title` names every
 label and whose hidden text says "N more: …". A chip is text, not a button
-(`text-xs`, `rounded-md`, the colour's `-bg` / `-fg` pair, the name cut with
+(`text-xs`, a `rounded-full` pill with a `ring-1 ring-inset` edge so the
+pale gray fill still shows on a white tile, the colour's `-bg` / `-fg` pair,
+the name cut with
 `truncate`); no labels, no list. A tile draws them under the excerpt on every
 tab (Archive and Trash too); the Recent strip draws none. On a tile
 "+N" lies under the title link's `::after`, so a mouse user gets no
