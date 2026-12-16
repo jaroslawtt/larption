@@ -65,8 +65,11 @@ document-labels/02). A 409 answers `{ code, message }`; the codes are
   aside within the user's set (`label-name-taken`). A rename that changes only
   the case ("work" → "Work") is not a conflict. Another user's set is apart.
 - **Default colour.** `POST /labels` without `color` takes the least used
-  colour of the set, the first of `LABEL_COLORS` (`gray`, `red`, `orange`,
-  `yellow`, `green`, `teal`, `blue`, `purple`) on a tie.
+  of the seven bright colours, the first of them in `LABEL_COLORS` order
+  (`red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`) on a tie, so
+  an account's first label is red. `gray` is never picked automatically and
+  gray labels are not counted; it comes only from an explicit `color` or the
+  Labels dialog.
 - **Adding and removing are all or nothing.** `ids` are 1–50 lowercase UUIDs,
   none twice. Every id must be readable by the caller (`readableBy`: the owner
   in any state, a member while the document is not in Trash), otherwise the
