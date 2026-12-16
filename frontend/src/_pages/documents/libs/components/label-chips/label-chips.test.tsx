@@ -71,14 +71,24 @@ describe("LabelChips (ADR-0031, document-labels/04)", () => {
     ["teal", "bg-label-teal-bg", "text-label-teal-fg"],
     ["gray", "bg-label-gray-bg", "text-label-gray-fg"],
   ] as const)(
-    "a %s chip has its colour's fill and text tokens, text-xs and a cut name",
+    "a %s chip has its colour's fill, text and dot tokens, an edge, text-xs and a cut name",
     (color, fill, text) => {
       render(<LabelChips labels={makeLabels(["Work"], color)} />);
 
       const chip = screen.getByRole("listitem");
 
-      expect(chip).toHaveClass(fill, text, "text-xs", "rounded-md");
-      expect(chip.firstElementChild).toHaveClass("truncate");
+      expect(chip).toHaveClass(
+        fill,
+        text,
+        "text-xs",
+        "rounded-full",
+        "ring-1",
+        "ring-inset",
+      );
+      const [dot, name] = chip.children;
+      expect(dot).toHaveClass(`bg-label-${color}`, "rounded-full");
+      expect(dot).toHaveAttribute("aria-hidden", "true");
+      expect(name).toHaveClass("truncate");
     },
   );
 
