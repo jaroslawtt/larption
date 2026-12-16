@@ -70,32 +70,59 @@ contrast walk of `e2e/dark-theme/contrast.ts` and `expectInViewport` of
 before it measures an opening dialog. The scenario is in `labels.md`.
 
 Demo data for one account (`backend/src/scripts/seed-demo-data.ts`,
-`pnpm --filter @driftless/backend db:seed-demo --user <uuid>`), for looking at
-the screens with many documents on the database `DATABASE_URL` names (the
-working one by default). In under ten seconds it gives the user 250 active
-documents, 30 archived and 20 in Trash (titles long, Ukrainian, with emoji,
-untitled, one long word, 20 sharing the prefix "Project Atlas"; notes, lists,
-tables, code, links, quotes, a few of 30–50 KB; dates spread over 18 months
-with today, yesterday and this week filled), six spaces with ten folders
-(folders do not nest; one space empty, one named with 95 characters) holding 60
-of the documents, four fake users (`seed-demo-<n>-<random>@example.com`, no
-password) who share 25 documents by link and one space with the user, 36
-comment threads with 90 comments and mentions (so the bell fills), eight named
-versions and two published pages. Documents are made by
-`DocumentService.create` from a Y.Doc state, as `POST /documents` makes them,
-so the stored Yjs state, excerpt and search columns are the app's own; sharing,
-spaces, comments, versions and publications go through their services, and
-only the timestamps are set by an UPDATE afterwards (Trash dates stay inside
-the 30 days of the purge). Every created id goes to
+`pnpm --filter @driftless/backend db:seed-demo --user <uuid>`), for showing
+the app with many documents on the database `DATABASE_URL` names (the working
+one by default). The account reads like the workspace of a small product team
+building "Plover", an appointment and reminder service for clinics; all text
+is English and lives in `backend/src/scripts/seed-demo-content.ts` (pure, no
+database; `seed-demo-content.test.ts` checks it). In a few seconds it gives the
+user 250 active documents, 30 archived and 20 in Trash. About forty are
+written by hand (specs, RFCs, postmortems, runbooks, user research, onboarding,
+a roadmap, a launch plan and checklist, a changelog, a help article, guidelines,
+one untitled note) and use headings, lists, task lists, tables, code blocks
+with a language, info and warning callouts, quotes, links and marks; three are
+long (30–45 KB: a support knowledge base, a customer interview archive, an
+engineering handbook). The rest come from templates of what a team writes
+every week (product syncs, engineering reports, support digests, bug triage,
+1:1s, sprint retros and planning, release notes, metrics reviews, customer
+calls, design reviews, specs, research notes, runbooks, competitor
+teardowns, interview debriefs), titled by their week, sprint, release,
+customer or subject, so no title repeats. Dates spread over 18 months with
+today, yesterday and this week filled, and a dated title matches its
+document's date. Six spaces (Product, Engineering, Design, Customer Success,
+Marketing, People & Operations) with ten folders hold the documents that
+belong there (about 90). Four fake users with plausible names
+(`seed-demo-<n>-<random>@example.com`, no password) share 25 documents by
+link and Maya's space "Mobile app squad" (6 documents) with the user. Ten of
+the user's recent documents and five of the fake users' carry 36 comment
+threads with 78 comments and mentions about their own text (each anchored on
+a sentence it quotes; five resolved), so the bell fills. Four documents grow
+through two named versions each ("First draft", "Ready for review"): each
+version is taken from a shorter draft, then the text grows as a room stores an
+edit (`DocumentRepository.saveCollaborationState`), so comparing versions
+shows real additions. Two documents are published. Eight labels of the user
+(Spec, Meeting notes, Incident, Research, Release, Planning, How-to, Needs
+review; one colour each) are put by subject on about two thirds of the
+user's documents, 0–2 a document, and on some of the fake users' documents;
+a label the user already has under the same name (case aside) is used and
+neither recorded nor removed. Documents are made by `DocumentService.create`
+from a Y.Doc state, as `POST /documents` makes them, so the stored Yjs state,
+excerpt and search columns are the app's own; sharing, spaces, labels,
+comments, versions and publications go through their services, and only the
+timestamps are set by an UPDATE afterwards (Trash dates stay inside the 30
+days of the purge). Every created id (labels in `labelIds`) goes to
 `backend/.seed-demo/<userId>.json` (git-ignored) the moment its row exists,
 written through a temporary file and a rename; on SIGINT or SIGTERM the seed
 starts nothing new, lets the writes in flight finish and record their ids, and
 exits with the manifest complete (a second signal writes it as it is and exits
 at once; only SIGKILL can leave a row unrecorded). A second seed of the same
 user is refused while that file exists, and `--clean` deletes exactly those
-rows (the rest by cascade), checks that none is left and removes the file. It
-refuses, deleting nothing, while a document the seed did not make lies in a
-seeded space. The manifest is the only record of what the seed made and lives
-in the checkout that ran it: before removing that checkout or worktree, copy
-the file into `backend/.seed-demo/` of the checkout you will clean from.
-Comments stay under the limit of 30 writes a minute per user.
+rows (the rest by cascade; a seeded label takes its links, also ones the user
+put on their own documents since), checks that none is left and removes the
+file. A manifest written before labels were seeded has no `labelIds` and
+cleans as before. It refuses, deleting nothing, while a document the seed did
+not make lies in a seeded space. The manifest is the only record of what the
+seed made and lives in the checkout that ran it: before removing that checkout
+or worktree, copy the file into `backend/.seed-demo/` of the checkout you will
+clean from. Comment writes, resolves included, stay under the limit of 30 a
+minute per user (the content test counts them).

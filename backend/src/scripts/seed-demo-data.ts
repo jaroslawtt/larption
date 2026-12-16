@@ -3,21 +3,40 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   COLLABORATION_FRAGMENT_NAME,
+  DEFAULT_DOCUMENT_TITLE,
   type DocumentBlockNode,
-  type DocumentContent,
-  type DocumentInlineNode,
   DocumentRole,
-  type DocumentRoleValue,
   DocumentValidationRule,
+  checkYjsDocument,
   documentCommentReplyValidationSchema,
   documentCommentThreadCreateValidationSchema,
   documentContentToYXmlFragment,
-  documentContentValidationSchema,
   encodeCollaborationState,
+  getDocumentExcerpt,
+  getDocumentTitle,
+  sanitizeDocumentContent,
 } from "@shared/index";
 import { and, eq, inArray, like, notInArray, or, sql } from "drizzle-orm";
 import * as Y from "yjs";
 import { z } from "zod";
+import {
+  FAKE_PEOPLE,
+  OWNER_SPACES,
+  type PlannedOwnerDocument,
+  SEED_LABELS,
+  type SeedAuthor,
+  type SeedDocument,
+  type SeedLabelName,
+  type SeedThread,
+  type SharedDocument,
+  TEAM_SPACE,
+  type TeamDocument,
+  contentOf,
+  createRandom,
+  findQuote,
+  planDemo,
+  toYDoc,
+} from "./seed-demo-content";
 import { database } from "~/libs/packages/database/database";
 import { documentCommentThreadModel } from "~/packages/document-comments/document-comment-thread.model";
 import { documentCommentModel } from "~/packages/document-comments/document-comment.model";
@@ -29,7 +48,15 @@ import { documentSharingService } from "~/packages/document-sharing/document-sha
 import { documentVersionModel } from "~/packages/document-versions/document-version.model";
 import { documentVersionService } from "~/packages/document-versions/document-versions";
 import { documentModel } from "~/packages/documents/document.model";
-import { documentService } from "~/packages/documents/documents";
+import {
+  DocumentRepository,
+  documentService,
+  getDocumentSearchFields,
+} from "~/packages/documents/documents";
+import { documentLabelModel } from "~/packages/labels/document-label.model";
+import { labelModel } from "~/packages/labels/label.model";
+import { LabelRepository } from "~/packages/labels/label.repository";
+import { LabelService } from "~/packages/labels/label.service";
 import { notificationModel } from "~/packages/notifications/notification.model";
 // The notifications barrel wires the producer into the comment, sharing and
 // space services, so the seeded mentions, replies and grants reach the bell.
@@ -41,15 +68,17 @@ import { spaceService } from "~/packages/spaces/spaces";
 import { userModel } from "~/packages/users/user.model";
 import { UserEntity, userRepository } from "~/packages/users/users";
 
-// Fills one account of the database DATABASE_URL names with a lot of varied
-// data, to see how the screens hold up with many documents:
+// Fills one account of the database DATABASE_URL names with the documents
+// of a small product team (the text is seed-demo-content.ts), to show the
+// app with many documents:
 //   pnpm --filter @driftless/backend db:seed-demo --user <uuid>
 //   pnpm --filter @driftless/backend db:seed-demo --user <uuid> --clean
 // Everything goes through the backend's own services (documentService.create
 // from a Y.Doc state, as POST /documents, so the stored Yjs state, excerpt
 // and search columns are those of a document made in the app; sharing by
-// link and join; spaces, folders, comments, versions and publications
-// through their services). Only the timestamps are set afterwards, by an
+// link and join; spaces, folders, labels, comments, versions and
+// publications through their services; a named version's later text as a
+// room stores an edit). Only the timestamps are set afterwards, by an
 // UPDATE of the rows the script made. Every created id is written to
 // backend/.seed-demo/<userId>.json; `--clean` deletes exactly those rows and
 // nothing else, then the file. A second seed of the same user without
@@ -58,7 +87,13 @@ import { UserEntity, userRepository } from "~/packages/users/users";
 const FAKE_USER_EMAIL_PATTERN = "seed-demo-%@example.com";
 const MANIFEST_DIRECTORY = join(import.meta.dir, "../../.seed-demo");
 const CREATE_CONCURRENCY = 6;
-const DAY = 86_400_000;
+// The labels barrel exports only its controller; the seed builds the
+// service the same way.
+const labelService = new LabelService({
+  database,
+  labelRepository: new LabelRepository(database.client),
+});
+const documentRepository = new DocumentRepository(database.client);
 
 const manifestSchema = z.object({
   userId: z.guid(),
@@ -79,6 +114,9 @@ const manifestSchema = z.object({
   versionIds: z.array(z.guid()),
   publishedDocumentIds: z.array(z.guid()),
   notificationIds: z.array(z.guid()),
+  // Labels the seed made (one the user already had is not here). Absent
+  // from a manifest written before the seed made labels.
+  labelIds: z.array(z.guid()).default([]),
 });
 
 type Manifest = z.infer<typeof manifestSchema>;
@@ -204,47 +242,7 @@ const handleStopSignals = (manifest: Manifest): void => {
   process.on("SIGTERM", onSignal);
 };
 
-// ------------------------------------------------------------------- random
-
-// mulberry32: a seeded generator, so two seeds of different users look alike.
-const createRandom = (seed: number): (() => number) => {
-  let state = seed >>> 0;
-
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let value = state;
-    value = Math.imul(value ^ (value >>> 15), value | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-
-    return ((value ^ (value >>> 14)) >>> 0) / 4_294_967_296;
-  };
-};
-
-const random = createRandom(20_261_213);
-
-const pick = <T>(values: readonly T[]): T => {
-  const value = values[Math.floor(random() * values.length)];
-
-  if (value === undefined) throw new Error("pick from an empty list");
-
-  return value;
-};
-
-const between = (min: number, max: number): number =>
-  min + Math.floor(random() * (max - min + 1));
-
-const shuffle = <T>(values: readonly T[]): T[] => {
-  const result = [...values];
-
-  for (let index = result.length - 1; index > 0; index -= 1) {
-    const other = Math.floor(random() * (index + 1));
-    const current = result[index] as T;
-    result[index] = result[other] as T;
-    result[other] = current;
-  }
-
-  return result;
-};
+// ---------------------------------------------------------------- batching
 
 const mapLimited = async <T, R>(
   values: readonly T[],
@@ -285,538 +283,30 @@ const chunks = <T>(values: readonly T[], size: number): T[][] =>
     values.slice(index * size, index * size + size),
   );
 
-// ------------------------------------------------------------------ content
-
-const WORDS = [
-  "roadmap",
-  "release",
-  "customer",
-  "feedback",
-  "latency",
-  "budget",
-  "migration",
-  "design",
-  "review",
-  "draft",
-  "editor",
-  "search",
-  "offline",
-  "workspace",
-  "deadline",
-  "experiment",
-  "metric",
-  "onboarding",
-  "invoice",
-  "contract",
-  "prototype",
-  "backlog",
-  "incident",
-  "retro",
-  "hiring",
-  "strategy",
-  "document",
-  "comment",
-  "version",
-  "space",
-] as const;
-
-const UKRAINIAN_WORDS = [
-  "зустріч",
-  "план",
-  "команда",
-  "реліз",
-  "відгук",
-  "бюджет",
-  "дизайн",
-  "чернетка",
-  "пошук",
-  "звіт",
-  "задача",
-  "проєкт",
-  "клієнт",
-  "графік",
-  "нотатка",
-  "ідея",
-  "результат",
-  "тиждень",
-] as const;
-
-const sentence = (words: readonly string[], length: number): string => {
-  const text = Array.from({ length }, () => pick(words)).join(" ");
-
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
-};
-
-const paragraphText = (words: readonly string[], sentences: number): string =>
-  Array.from({ length: sentences }, () => sentence(words, between(6, 16))).join(
-    " ",
-  );
-
-const text = (value: string, marks?: DocumentInlineNode["marks"]) =>
-  ({
-    type: "text",
-    text: value,
-    ...(marks === undefined ? {} : { marks }),
-  }) satisfies DocumentInlineNode;
-
-type ParagraphNode = Extract<DocumentBlockNode, { type: "paragraph" }>;
-type ListItemNode = Extract<
-  DocumentBlockNode,
-  { type: "bulletList" }
->["content"][number];
-
-const paragraph = (...content: DocumentInlineNode[]): ParagraphNode =>
-  content.length === 0 ? { type: "paragraph" } : { type: "paragraph", content };
-
-const heading = (level: 1 | 2 | 3, value: string): DocumentBlockNode =>
-  value === ""
-    ? { type: "heading", attrs: { level } }
-    : { type: "heading", attrs: { level }, content: [text(value)] };
-
-const listItem = (value: string): ListItemNode => ({
-  type: "listItem",
-  content: [paragraph(text(value))],
-});
-
-const bulletList = (items: string[]): DocumentBlockNode => ({
-  type: "bulletList",
-  content: items.map(listItem),
-});
-
-const orderedList = (items: string[]): DocumentBlockNode => ({
-  type: "orderedList",
-  attrs: { start: 1, type: null },
-  content: items.map(listItem),
-});
-
-const nestedBulletList = (words: readonly string[]): DocumentBlockNode => ({
-  type: "bulletList",
-  content: Array.from({ length: 3 }, (_, index) => ({
-    type: "listItem" as const,
-    content: [
-      paragraph(text(`${sentence(words, 4)} (${index + 1})`)),
-      bulletList([sentence(words, 3), sentence(words, 5)]),
-    ],
-  })),
-});
-
-const taskList = (items: string[]): DocumentBlockNode => ({
-  type: "taskList",
-  content: items.map((value, index) => ({
-    type: "taskItem" as const,
-    attrs: { checked: index % 3 === 0 },
-    content: [paragraph(text(value))],
-  })),
-});
-
-const cell = (type: "tableCell" | "tableHeader", value: string) => ({
-  type,
-  attrs: { colspan: 1, rowspan: 1, colwidth: null },
-  content: [paragraph(text(value))],
-});
-
-const table = (
-  words: readonly string[],
-  rows: number,
-  columns: number,
-): DocumentBlockNode => ({
-  type: "table",
-  content: Array.from({ length: rows }, (_, row) => ({
-    type: "tableRow" as const,
-    content: Array.from({ length: columns }, (_, column) =>
-      row === 0
-        ? cell("tableHeader", `${pick(words)} ${column + 1}`)
-        : cell(
-            "tableCell",
-            column === 0 ? pick(words) : String(between(1, 9999)),
-          ),
-    ),
-  })),
-});
-
-const CODE_SAMPLES = [
-  {
-    language: "typescript",
-    code: "type Role = `viewer` | `editor`;\n\nconst canEdit = (role: Role): boolean => role === `editor`;\n\nexport { canEdit };",
-  },
-  {
-    language: "sql",
-    code: "select id, title, updated_at\nfrom documents\nwhere owner_id = $1\norder by updated_at desc\nlimit 50;",
-  },
-  {
-    language: "bash",
-    code: "pnpm install\npnpm --filter @driftless/backend dev\ncurl -s http://localhost:3001/health",
-  },
-  {
-    language: "python",
-    code: "def chunks(values, size):\n    for start in range(0, len(values), size):\n        yield values[start:start + size]\n\nprint(list(chunks([1, 2, 3, 4, 5], 2)))",
-  },
-  {
-    language: "yaml",
-    code: "name: driftless\nprivate: true\nworkspaces:\n  - backend\n  - frontend\n  - shared",
-  },
-] as const;
-
-const codeBlock = (): DocumentBlockNode => {
-  const sample = pick(CODE_SAMPLES);
-
-  return {
-    type: "codeBlock",
-    attrs: { language: sample.language },
-    content: [text(sample.code)],
-  };
-};
-
-const linksParagraph = (words: readonly string[]): DocumentBlockNode =>
-  paragraph(
-    text(`${sentence(words, 5)} See `),
-    text("the project wiki", [
-      { type: "link", attrs: { href: "https://example.com/wiki" } },
-    ]),
-    text(", "),
-    text("the design file", [
-      { type: "link", attrs: { href: "https://example.org/design?id=42" } },
-    ]),
-    text(" and "),
-    text("mail the team", [
-      { type: "link", attrs: { href: "mailto:team@example.com" } },
-    ]),
-    text("."),
-  );
-
-const richParagraph = (words: readonly string[]): DocumentBlockNode =>
-  paragraph(
-    text(sentence(words, 5)),
-    text(" Bold part", [{ type: "bold" }]),
-    text(", italic part", [{ type: "italic" }]),
-    text(", "),
-    text("inline_code()", [{ type: "code" }]),
-    text(", "),
-    text("highlighted", [{ type: "highlight", attrs: { color: "yellow" } }]),
-    text(" and "),
-    text("struck", [{ type: "strike" }]),
-    text("."),
-  );
-
-const CONTENT_KINDS = [
-  "note",
-  "article",
-  "lists",
-  "table",
-  "code",
-  "links",
-  "quote",
-  "mixed",
-] as const;
-
-type ContentKind = (typeof CONTENT_KINDS)[number] | "long";
-
-const bodyBlocks = (
-  kind: ContentKind,
-  words: readonly string[],
-): DocumentBlockNode[] => {
-  switch (kind) {
-    case "note": {
-      return [paragraph(text(paragraphText(words, between(1, 3))))];
-    }
-
-    case "article": {
-      return [
-        paragraph(text(paragraphText(words, 3))),
-        heading(2, sentence(words, 3).slice(0, -1)),
-        paragraph(text(paragraphText(words, 4))),
-        heading(3, sentence(words, 2).slice(0, -1)),
-        paragraph(text(paragraphText(words, 2))),
-      ];
-    }
-
-    case "lists": {
-      return [
-        paragraph(text(paragraphText(words, 1))),
-        bulletList([
-          sentence(words, 4),
-          sentence(words, 6),
-          sentence(words, 3),
-        ]),
-        orderedList([sentence(words, 5), sentence(words, 4)]),
-        nestedBulletList(words),
-        taskList([
-          sentence(words, 3),
-          sentence(words, 4),
-          sentence(words, 5),
-          sentence(words, 2),
-        ]),
-      ];
-    }
-
-    case "table": {
-      return [
-        paragraph(text(paragraphText(words, 1))),
-        table(words, between(3, 8), between(2, 5)),
-      ];
-    }
-
-    case "code": {
-      return [
-        paragraph(text(paragraphText(words, 1))),
-        codeBlock(),
-        paragraph(text(paragraphText(words, 1))),
-      ];
-    }
-
-    case "links": {
-      return [linksParagraph(words), paragraph(text(paragraphText(words, 2)))];
-    }
-
-    case "quote": {
-      return [
-        { type: "blockquote", content: [paragraph(text(sentence(words, 12)))] },
-        paragraph(text(paragraphText(words, 2))),
-        {
-          type: "callout",
-          attrs: { variant: pick(["info", "warning"] as const) },
-          content: [paragraph(text(sentence(words, 8)))],
-        },
-      ];
-    }
-
-    case "mixed": {
-      return [
-        richParagraph(words),
-        bulletList([sentence(words, 3), sentence(words, 4)]),
-        { type: "horizontalRule" },
-        table(words, 3, 3),
-        codeBlock(),
-        {
-          type: "blockquote",
-          content: [paragraph(text(sentence(words, 9)))],
-        },
-        paragraph(
-          text(sentence(words, 4)),
-          { type: "hardBreak" },
-          text(sentence(words, 4)),
-        ),
-      ];
-    }
-
-    case "long": {
-      // About 30–50 KB of text: sections of a heading and paragraphs, with a
-      // list and a table here and there.
-      const target = between(30_000, 50_000);
-      const blocks: DocumentBlockNode[] = [];
-      let size = 0;
-      let section = 0;
-
-      while (size < target) {
-        section += 1;
-        blocks.push(heading(2, `Section ${section}: ${pick(words)}`));
-
-        for (let index = 0; index < 4; index += 1) {
-          const value = paragraphText(words, between(4, 8));
-          size += value.length;
-          blocks.push(paragraph(text(value)));
-        }
-
-        if (section % 3 === 0) blocks.push(bulletList([sentence(words, 5)]));
-        if (section % 5 === 0) blocks.push(table(words, 4, 3));
-      }
-
-      return blocks;
-    }
-
-    default: {
-      const exhaustive: never = kind;
-
-      return exhaustive;
-    }
-  }
-};
-
-// `title`: the first heading's text; "" an empty heading, null no heading
-// at all (both are listed as "Untitled").
-const buildContent = ({
-  kind,
-  title,
-  ukrainian,
-}: {
-  kind: ContentKind;
-  title: null | string;
-  ukrainian: boolean;
-}): DocumentContent => {
-  const words = ukrainian ? UKRAINIAN_WORDS : WORDS;
-  const body = bodyBlocks(kind, words);
-  const content: DocumentContent = {
-    type: "doc",
-    content: title === null ? body : [heading(1, title), ...body],
-  };
-  const checked = documentContentValidationSchema.safeParse(content);
-
-  if (!checked.success) {
-    throw new Error(`Seed content of kind ${kind} is invalid`, {
-      cause: checked.error,
-    });
-  }
-
-  return content;
-};
-
-const toYDoc = (content: DocumentContent): Y.Doc => {
-  const doc = new Y.Doc();
-
-  documentContentToYXmlFragment(
-    content,
-    doc.getXmlFragment(COLLABORATION_FRAGMENT_NAME),
-  );
-
-  return doc;
-};
-
-// ------------------------------------------------------------------- titles
-
-const NORMAL_TITLES = [
-  "Meeting notes",
-  "Weekly sync",
-  "Quarterly planning",
-  "Product roadmap",
-  "Release checklist",
-  "Interview feedback",
-  "Onboarding guide",
-  "Incident report",
-  "Design review",
-  "Budget draft",
-  "Reading list",
-  "Retro",
-  "Ideas",
-  "API notes",
-  "Customer call",
-  "Hiring plan",
-  "OKRs",
-  "Travel plans",
-  "Recipes",
-  "Bug triage",
-] as const;
-
-const UKRAINIAN_TITLES = [
-  "Нотатки зустрічі з командою",
-  "План на тиждень",
-  "Звіт за квартал",
-  "Ідеї для нового проєкту",
-  "Список покупок",
-  "Чернетка статті про пошук",
-  "Відгуки клієнтів",
-  "Графік відпусток",
-  "Рецепт борщу",
-  "Підготовка до релізу",
-] as const;
-
-const EMOJI_TITLES = [
-  "🚀 Launch checklist",
-  "📚 Reading list 2026",
-  "🎉 Party planning 🎂",
-  "🐛 Bugs to fix",
-  "💡 Ideas & 🧪 experiments",
-  "✈️ Trip to Lviv",
-  "🔥🔥🔥",
-] as const;
-
-const SEARCH_TOPICS = [
-  "kickoff",
-  "requirements",
-  "architecture",
-  "risks",
-  "timeline",
-  "budget",
-  "demo script",
-  "QA plan",
-  "launch",
-  "postmortem",
-] as const;
-
-const LONG_TITLE =
-  "A very long document title that keeps going well past what any list row, card or breadcrumb could reasonably show on one line without wrapping or truncation";
-
-const LONG_WORD =
-  "Supercalifragilisticexpialidocious_Pneumonoultramicroscopicsilicovolcanoconiosis_Hippopotomonstrosesquippedaliophobia_Antidisestablishmentarianism";
-
-type DocumentSpec = {
-  kind: ContentKind;
-  title: null | string;
-  ukrainian: boolean;
-};
-
-const ownerDocumentSpecs = (count: number): DocumentSpec[] => {
-  const specs: DocumentSpec[] = [];
-  const add = (title: null | string, ukrainian = false): void => {
-    // A document without a title has no heading at all, or its first
-    // heading further down would become the title.
-    const kind = pick(CONTENT_KINDS.filter((value) => value !== "article"));
-
-    specs.push({
-      kind: title === null || title === "" ? kind : pick(CONTENT_KINDS),
-      title,
-      ukrainian,
-    });
-  };
-
-  for (let index = 0; index < 20; index += 1) {
-    add(
-      `Project Atlas — ${SEARCH_TOPICS[index % SEARCH_TOPICS.length]} ${Math.floor(index / SEARCH_TOPICS.length) + 1}`,
-    );
-  }
-
-  for (let index = 0; index < 3; index += 1)
-    add(`${LONG_TITLE} (${index + 1})`);
-
-  for (let index = 0; index < 25; index += 1) {
-    add(
-      `${UKRAINIAN_TITLES[index % UKRAINIAN_TITLES.length]}${index < UKRAINIAN_TITLES.length ? "" : ` ${index}`}`,
-      true,
-    );
-  }
-
-  for (let index = 0; index < 14; index += 1) {
-    add(EMOJI_TITLES[index % EMOJI_TITLES.length] ?? "🙂");
-  }
-
-  for (let index = 0; index < 6; index += 1) add(null);
-  for (let index = 0; index < 4; index += 1) add("");
-  for (let index = 0; index < 3; index += 1)
-    add(LONG_WORD.slice(0, 120 + index * 10));
-
-  while (specs.length < count) {
-    const base = pick(NORMAL_TITLES);
-    add(random() < 0.5 ? base : `${base} ${between(1, 99)}`);
-  }
-
-  return shuffle(specs.slice(0, count)).map((spec, index) =>
-    // A few long documents, spread over the list.
-    index % 60 === 7 && spec.title !== null && spec.title !== ""
-      ? { ...spec, kind: "long" }
-      : spec,
-  );
-};
-
 // ---------------------------------------------------------------- creation
 
 type Created = { doc: Y.Doc; id: string };
 
 const createDocument = async ({
+  blocks,
+  document,
   folderId,
   ownerId,
   spaceId,
-  spec,
 }: {
-  folderId?: string;
+  // Only the first `blocks` of the body: a draft that grows later.
+  blocks?: number;
+  document: SeedDocument;
+  folderId?: string | undefined;
   ownerId: string;
-  spaceId?: string;
-  spec: DocumentSpec;
+  spaceId?: string | undefined;
 }): Promise<Created> => {
   stopIfRequested();
-  const doc = toYDoc(buildContent(spec));
+  const doc = toYDoc(contentOf(document, blocks));
   // The path of POST /documents: the state is read back, sanitized and
   // checked, and the row gets the state, content, title, excerpt and search
   // columns from it (DocumentService.create).
-  const { document } = await documentService.create({
+  const { document: row } = await documentService.create({
     ownerId,
     payload: {
       state: encodeCollaborationState(Y.encodeStateAsUpdate(doc)),
@@ -825,44 +315,7 @@ const createDocument = async ({
     },
   });
 
-  return { doc, id: document.id };
-};
-
-// A comment's anchor: relative positions in the first paragraph's text of
-// the document's own Y.Doc, as the editor makes them.
-const anchorOf = (
-  doc: Y.Doc,
-  offset: number,
-): { anchor: { end: string; start: string }; quote: string } => {
-  const fragment = doc.getXmlFragment(COLLABORATION_FRAGMENT_NAME);
-  const textNode = fragment
-    .toArray()
-    .filter(
-      (node): node is Y.XmlElement =>
-        node instanceof Y.XmlElement && node.nodeName === "paragraph",
-    )
-    .flatMap((element) => element.toArray())
-    .find(
-      (node): node is Y.XmlText =>
-        node instanceof Y.XmlText && node.length > offset + 10,
-    );
-
-  if (textNode === undefined) {
-    throw new Error("A commented document needs a paragraph with text");
-  }
-
-  const end = Math.min(textNode.length, offset + between(12, 40));
-  const encode = (index: number): string =>
-    Buffer.from(
-      Y.encodeRelativePosition(
-        Y.createRelativePositionFromTypeIndex(textNode, index),
-      ),
-    ).toString("base64");
-
-  return {
-    anchor: { start: encode(offset), end: encode(end) },
-    quote: textNode.toString().slice(offset, end),
-  };
+  return { doc, id: row.id };
 };
 
 const generationOf = async (documentId: string): Promise<string> => {
@@ -874,6 +327,73 @@ const generationOf = async (documentId: string): Promise<string> => {
   if (row === undefined) throw new Error(`No document ${documentId}`);
 
   return row.generation;
+};
+
+// Appends `blocks` to the document's own Y.Doc and stores it the way a
+// collaboration room stores an edit (DocumentRepository.
+// saveCollaborationState): checked and sanitized content, title, excerpt
+// and search columns from it, the version raised by one.
+const appendToDocument = async (
+  created: Created,
+  blocks: DocumentBlockNode[],
+): Promise<void> => {
+  stopIfRequested();
+  documentContentToYXmlFragment(
+    { type: "doc", content: blocks },
+    created.doc.getXmlFragment(COLLABORATION_FRAGMENT_NAME),
+  );
+  const checked = checkYjsDocument(created.doc);
+
+  if (checked === null) throw new Error("A seed edit is not a valid document");
+
+  const content = sanitizeDocumentContent(checked.content);
+  const title = getDocumentTitle({ content, fallback: DEFAULT_DOCUMENT_TITLE });
+  const { searchText, searchTextHash } = getDocumentSearchFields({
+    content,
+    title,
+  });
+  const result = await documentRepository.saveCollaborationState({
+    id: created.id,
+    initialVersion: null,
+    ensureBaseline: true,
+    generation: await generationOf(created.id),
+    state: Y.encodeStateAsUpdate(created.doc),
+    content,
+    excerpt: getDocumentExcerpt(content),
+    search: { isWritten: false, searchText, searchTextHash },
+    title,
+    updatedAt: new Date(),
+  });
+
+  if (result !== "saved") {
+    throw new Error(`Seed edit of ${created.id} was not saved: ${result}`);
+  }
+};
+
+// A comment's anchor: relative positions around `quote` in the document's
+// own Y.Doc, as the editor makes them.
+const anchorOf = (
+  doc: Y.Doc,
+  quote: string,
+): { anchor: { end: string; start: string }; quote: string } => {
+  const found = findQuote(doc, quote);
+
+  if (found === null) throw new Error(`No paragraph holds "${quote}"`);
+
+  const encode = (index: number): string =>
+    Buffer.from(
+      Y.encodeRelativePosition(
+        Y.createRelativePositionFromTypeIndex(found.text, index),
+      ),
+    ).toString("base64");
+
+  return {
+    anchor: {
+      start: encode(found.index),
+      end: encode(found.index + quote.length),
+    },
+    quote,
+  };
 };
 
 type Person = { fullName: string; id: string };
@@ -889,87 +409,49 @@ const mentionBody = (person: Person, rest: string) => {
   };
 };
 
+// One thread and its replies; the first comment opens it.
 const createThread = async ({
-  author,
   created,
-  mention,
-  offset,
-  text: body,
+  personOf,
+  thread,
 }: {
-  author: string;
   created: Created;
-  mention?: Person;
-  offset: number;
-  text: string;
+  personOf: (author: SeedAuthor) => Person;
+  thread: SeedThread;
 }): Promise<string> => {
   stopIfRequested();
+  const [first, ...replies] = thread.comments;
+  const bodyOf = ({ body, mention }: { body: string; mention?: SeedAuthor }) =>
+    mention === undefined ? { body } : mentionBody(personOf(mention), body);
   const payload = documentCommentThreadCreateValidationSchema.parse({
     requestId: crypto.randomUUID(),
     generation: await generationOf(created.id),
-    ...anchorOf(created.doc, offset),
-    ...(mention === undefined ? { body } : mentionBody(mention, body)),
+    ...anchorOf(created.doc, thread.quote),
+    ...bodyOf(first),
   });
   const { detail } = await documentCommentService.createThread({
     documentId: created.id,
     payload,
-    userId: author,
+    userId: personOf(first.author).id,
   });
+
+  for (const comment of replies) {
+    stopIfRequested();
+    await documentCommentService.reply({
+      documentId: created.id,
+      payload: documentCommentReplyValidationSchema.parse({
+        requestId: crypto.randomUUID(),
+        ...bodyOf(comment),
+      }),
+      threadId: detail.id,
+      userId: personOf(comment.author).id,
+    });
+  }
 
   return detail.id;
 };
 
-const reply = async ({
-  author,
-  documentId,
-  mention,
-  text: body,
-  threadId,
-}: {
-  author: string;
-  documentId: string;
-  mention?: Person;
-  text: string;
-  threadId: string;
-}): Promise<void> => {
-  stopIfRequested();
-  const payload = documentCommentReplyValidationSchema.parse({
-    requestId: crypto.randomUUID(),
-    ...(mention === undefined ? { body } : mentionBody(mention, body)),
-  });
-
-  await documentCommentService.reply({
-    documentId,
-    payload,
-    threadId,
-    userId: author,
-  });
-};
-
 // --------------------------------------------------------------- timestamps
-
-const startOfToday = (): number => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  return today.getTime();
-};
-
-// The rank-th most recent of the user's active documents: clusters of
-// today, yesterday, this week and this month, then months back to 18.
-const activeDate = (rank: number): Date => {
-  const now = Date.now();
-  const midnight = startOfToday();
-
-  if (rank < 12) return new Date(midnight + random() * (now - midnight));
-  if (rank < 22) return new Date(midnight - DAY + random() * DAY);
-  if (rank < 47)
-    return new Date(midnight - between(2, 6) * DAY - random() * DAY);
-  if (rank < 87)
-    return new Date(midnight - between(7, 30) * DAY - random() * DAY);
-  if (rank < 157) return new Date(now - between(31, 182) * DAY);
-
-  return new Date(now - between(183, 548) * DAY);
-};
 
 const setDates = async ({
   archivedAt,
@@ -978,10 +460,10 @@ const setDates = async ({
   trashedAt,
   updatedAt,
 }: {
-  archivedAt?: Date;
+  archivedAt?: Date | undefined;
   createdAt: Date;
   documentId: string;
-  trashedAt?: Date;
+  trashedAt?: Date | undefined;
   updatedAt: Date;
 }): Promise<void> => {
   await database.client
@@ -995,47 +477,7 @@ const setDates = async ({
     .where(eq(documentModel.id, documentId));
 };
 
-const earlier = (date: Date, maxDays: number): Date =>
-  new Date(date.getTime() - random() * maxDays * DAY);
-
 // --------------------------------------------------------------------- seed
-
-const ACTIVE_COUNT = 250;
-const ARCHIVED_COUNT = 30;
-const TRASHED_COUNT = 20;
-// Ranks among the active documents (0 is the most recent).
-const COMMENTED_RANKS = 10;
-const VERSIONED_RANKS = [10, 11, 12, 13];
-const PUBLISHED_RANKS = [14, 15];
-
-const FAKE_USERS = [
-  "Alice Johnson",
-  "Олександра Володимирівна Шевченко-Коваленко",
-  "Bob Martinez",
-  "Kenji Watanabe",
-] as const;
-
-// Shared with the user by link, per fake user (25 in all).
-const SHARED_PER_FAKE = [7, 6, 6, 6] as const;
-
-const OWNER_SPACES = [
-  {
-    name: "Engineering",
-    folders: ["Backend", "Frontend", "Infrastructure", "RFCs", "Archive 2024"],
-    documents: 20,
-  },
-  { name: "Product & Design", folders: ["Research", "Specs"], documents: 12 },
-  { name: "Особисте", folders: ["Подорожі", "Рецепти"], documents: 10 },
-  {
-    name: "Cross-functional working group for the long-term platform modernization and migration plan",
-    folders: [
-      "A folder whose name is also rather long, to see how the sidebar copes with it",
-    ],
-    documents: 8,
-  },
-  { name: "Marketing 📣", folders: [], documents: 10 },
-  { name: "Empty space", folders: [], documents: 0 },
-] as const;
 
 const seed = async (userId: string): Promise<void> => {
   const started = performance.now();
@@ -1070,6 +512,7 @@ const seed = async (userId: string): Promise<void> => {
     versionIds: [],
     publishedDocumentIds: [],
     notificationIds: [],
+    labelIds: [],
   };
 
   // Written before the first row, so a seed that fails or is stopped
@@ -1092,6 +535,42 @@ const seed = async (userId: string): Promise<void> => {
   );
 };
 
+// The user's labels of SEED_LABELS by name: one the user already has (case
+// aside, as LabelRepository compares names) is used and not recorded, so
+// `--clean` leaves it; the others are made and recorded.
+const seedLabels = async ({
+  manifest,
+  owner,
+}: {
+  manifest: Manifest;
+  owner: Person;
+}): Promise<Map<SeedLabelName, string>> => {
+  const keyOf = (name: string): string => name.normalize("NFC").toLowerCase();
+  const existing = new Map(
+    (await labelService.list(owner.id)).items.map(({ id, name }) => [
+      keyOf(name),
+      id,
+    ]),
+  );
+  const ids = new Map<SeedLabelName, string>();
+
+  for (const { color, name } of SEED_LABELS) {
+    stopIfRequested();
+    const found = existing.get(keyOf(name));
+
+    if (found !== undefined) {
+      ids.set(name, found);
+      continue;
+    }
+
+    const label = await labelService.create({ color, name, userId: owner.id });
+    ids.set(name, label.id);
+    await record(manifest, "labelIds", label.id);
+  }
+
+  return ids;
+};
+
 const seedInto = async ({
   manifest,
   owner,
@@ -1099,10 +578,12 @@ const seedInto = async ({
   manifest: Manifest;
   owner: Person;
 }): Promise<void> => {
+  const plan = planDemo({ now: new Date(), random: createRandom(20_261_216) });
+
   // Fake users: no password (nobody signs in as them).
   const fakes: Person[] = [];
 
-  for (const [index, fullName] of FAKE_USERS.entries()) {
+  for (const [index, { fullName }] of FAKE_PEOPLE.entries()) {
     const user = await userRepository.create(
       UserEntity.initializeNew({
         email: `seed-demo-${index + 1}-${crypto.randomUUID().slice(0, 8)}@example.com`,
@@ -1115,11 +596,25 @@ const seedInto = async ({
     await record(manifest, "fakeUserIds", id);
   }
 
-  await saveManifest(manifest);
+  const personOf = (author: SeedAuthor): Person => {
+    const person = author === "owner" ? owner : fakes[author];
+
+    if (person === undefined) throw new Error(`No fake user ${author}`);
+
+    return person;
+  };
+
   say(`fake users: ${fakes.length}`);
 
-  // The user's spaces and folders.
-  const placements: { folderId?: string; spaceId: string }[] = [];
+  const labelIds = await seedLabels({ manifest, owner });
+
+  say(
+    `labels: ${SEED_LABELS.length} (${manifest.labelIds.length} new, ${SEED_LABELS.length - manifest.labelIds.length} already the user's)`,
+  );
+
+  // The user's spaces and folders, by the key and the folder's name the
+  // documents are placed by.
+  const places = new Map<string, { folderId?: string; spaceId: string }>();
 
   for (const definition of OWNER_SPACES) {
     const space = await spaceService.create({
@@ -1127,7 +622,7 @@ const seedInto = async ({
       ownerId: owner.id,
     });
     await record(manifest, "spaceIds", space.id);
-    const folderIds: string[] = [];
+    places.set(definition.key, { spaceId: space.id });
 
     for (const name of definition.folders) {
       const folder = await spaceService.createFolder({
@@ -1136,159 +631,83 @@ const seedInto = async ({
         spaceId: space.id,
       });
       await record(manifest, "folderIds", folder.id);
-      folderIds.push(folder.id);
-    }
-
-    // The last folder of a space with several stays empty; a quarter of
-    // the documents lie at the space's root.
-    const usable = folderIds.length > 1 ? folderIds.slice(0, -1) : folderIds;
-
-    for (let index = 0; index < definition.documents; index += 1) {
-      const folderId =
-        usable.length === 0 || index % 4 === 0
-          ? undefined
-          : usable[index % usable.length];
-      placements.push(
-        folderId === undefined
-          ? { spaceId: space.id }
-          : { folderId, spaceId: space.id },
-      );
+      places.set(`${definition.key}/${name}`, {
+        folderId: folder.id,
+        spaceId: space.id,
+      });
     }
   }
 
-  await saveManifest(manifest);
   say(
     `spaces: ${manifest.spaceIds.length}, folders: ${manifest.folderIds.length}`,
   );
 
-  // The user's documents: active (with ranks), then archived and in Trash.
-  const specs = ownerDocumentSpecs(
-    ACTIVE_COUNT + ARCHIVED_COUNT + TRASHED_COUNT,
-  );
-  const activeSpecs = specs.slice(0, ACTIVE_COUNT);
-  // Every fourth active document from rank 8 goes into a space.
-  const placedRanks = activeSpecs
-    .map((_, rank) => rank)
-    .filter((rank) => rank >= 8 && rank % 4 === 0)
-    .slice(0, placements.length);
-  const placementOf = new Map(
-    placedRanks.map((rank, index) => [rank, placements[index]]),
-  );
-
-  const active = await mapLimited(
-    activeSpecs,
+  // The user's documents: active ones in their spaces, then archived and
+  // in Trash. A document with named versions starts as its first draft.
+  const own = await mapLimited(
+    plan.owner,
     CREATE_CONCURRENCY,
-    async (spec, rank) => {
+    async (document) => {
+      const place =
+        document.place === undefined
+          ? undefined
+          : places.get(
+              document.place.folder === undefined
+                ? document.place.space
+                : `${document.place.space}/${document.place.folder}`,
+            );
       const created = await createDocument({
+        document,
         ownerId: owner.id,
-        spec,
-        ...placementOf.get(rank),
+        ...(document.revisions?.[0] === undefined
+          ? {}
+          : { blocks: document.revisions[0].blocks }),
+        ...place,
       });
       await record(manifest, "documentIds", created.id);
 
-      return created;
+      return { created, document };
     },
   );
-  const archived = await mapLimited(
-    specs.slice(ACTIVE_COUNT, ACTIVE_COUNT + ARCHIVED_COUNT),
-    CREATE_CONCURRENCY,
-    async (spec) => {
-      const created = await createDocument({ ownerId: owner.id, spec });
-      await record(manifest, "documentIds", created.id);
-
-      return created;
-    },
-  );
-  const trashed = await mapLimited(
-    specs.slice(ACTIVE_COUNT + ARCHIVED_COUNT),
-    CREATE_CONCURRENCY,
-    async (spec) => {
-      const created = await createDocument({ ownerId: owner.id, spec });
-      await record(manifest, "documentIds", created.id);
-
-      return created;
-    },
-  );
-
-  await saveManifest(manifest);
-
-  for (const batch of chunks(archived, DocumentValidationRule.BULK_IDS_MAX)) {
-    await documentService.archive({
-      ids: batch.map(({ id }) => id),
-      userId: owner.id,
-    });
-  }
-
-  for (const batch of chunks(trashed, DocumentValidationRule.BULK_IDS_MAX)) {
-    await documentService.trash({
-      ids: batch.map(({ id }) => id),
-      userId: owner.id,
-    });
-  }
 
   say(
-    `own documents: ${active.length} active (${placedRanks.length} in spaces), ${archived.length} archived, ${trashed.length} in Trash`,
+    `own documents: ${own.length} (${plan.owner.filter(({ place }) => place !== undefined).length} in spaces)`,
   );
 
   // Fake users' documents shared with the user by link (editor and viewer
-  // in turn), and one fake user's space the user joins.
-  const sharedEditable: { created: Created; owner: Person }[] = [];
-  const fakeDated: string[] = [];
+  // in turn), and Maya's space the user joins.
+  const shared: { created: Created; document: SharedDocument }[] = [];
 
-  for (const [fakeIndex, fake] of fakes.entries()) {
-    const count = SHARED_PER_FAKE[fakeIndex] ?? 0;
-
-    for (let index = 0; index < count; index += 1) {
-      const created = await createDocument({
-        ownerId: fake.id,
-        spec: {
-          kind: index === 0 ? "article" : pick(CONTENT_KINDS),
-          title:
-            fakeIndex === 1
-              ? `${pick(UKRAINIAN_TITLES)} від Олександри`
-              : `${pick(NORMAL_TITLES)} (${fake.fullName.split(" ")[0] ?? ""})`,
-          ukrainian: fakeIndex === 1,
-        },
-      });
-      await record(manifest, "fakeDocumentIds", created.id);
-      fakeDated.push(created.id);
-      const role: DocumentRoleValue =
-        index % 2 === 0 ? DocumentRole.EDITOR : DocumentRole.VIEWER;
-      const link = await documentSharingService.setLink({
-        documentId: created.id,
-        role,
-        userId: fake.id,
-      });
-      await documentSharingService.join({
-        token: link.token,
-        userId: owner.id,
-      });
-
-      if (index === 0 || (index === 2 && fakeIndex === 0)) {
-        sharedEditable.push({ created, owner: fake });
-      }
-    }
+  for (const document of plan.shared) {
+    const fake = personOf(document.fakeIndex);
+    const created = await createDocument({ document, ownerId: fake.id });
+    await record(manifest, "fakeDocumentIds", created.id);
+    shared.push({ created, document });
+    const link = await documentSharingService.setLink({
+      documentId: created.id,
+      role:
+        document.role === "editor" ? DocumentRole.EDITOR : DocumentRole.VIEWER,
+      userId: fake.id,
+    });
+    await documentSharingService.join({ token: link.token, userId: owner.id });
   }
 
-  const spaceOwner = fakes[0];
-
-  if (spaceOwner === undefined) throw new Error("No fake users");
-
+  const spaceOwner = personOf(0);
   const teamSpace = await spaceService.create({
-    name: "Team Atlas (shared with you)",
+    name: TEAM_SPACE.name,
     ownerId: spaceOwner.id,
   });
   await record(manifest, "fakeSpaceIds", teamSpace.id);
-  const teamFolders: string[] = [];
+  const teamFolders = new Map<string, string>();
 
-  for (const name of ["Specs", "Meeting notes"]) {
+  for (const name of TEAM_SPACE.folders) {
     const folder = await spaceService.createFolder({
       name,
       ownerId: spaceOwner.id,
       spaceId: teamSpace.id,
     });
     await record(manifest, "folderIds", folder.id);
-    teamFolders.push(folder.id);
+    teamFolders.set(name, folder.id);
   }
 
   const teamLink = await spaceService.setLink({
@@ -1297,187 +716,152 @@ const seedInto = async ({
     userId: spaceOwner.id,
   });
   await spaceService.join({ token: teamLink.token, userId: owner.id });
+  const team: { created: Created; document: TeamDocument }[] = [];
 
-  for (let index = 0; index < 6; index += 1) {
-    const folderId = index < 2 ? undefined : teamFolders[index % 2];
+  for (const document of plan.team) {
+    const folderId =
+      document.folder === undefined
+        ? undefined
+        : teamFolders.get(document.folder);
     const created = await createDocument({
+      document,
+      folderId,
       ownerId: spaceOwner.id,
       spaceId: teamSpace.id,
-      spec: {
-        kind: pick(CONTENT_KINDS),
-        title: `Team Atlas — ${pick(SEARCH_TOPICS)}`,
-        ukrainian: false,
-      },
-      ...(folderId === undefined ? {} : { folderId }),
     });
     await record(manifest, "fakeDocumentIds", created.id);
-    fakeDated.push(created.id);
+    team.push({ created, document });
   }
 
-  await saveManifest(manifest);
   say(
-    `fake documents: ${manifest.fakeDocumentIds.length} (25 shared by link, 6 in the shared space)`,
+    `fake documents: ${manifest.fakeDocumentIds.length} (${shared.length} shared by link, ${team.length} in the shared space)`,
   );
 
-  // The user's most recent documents shared with two fake users each, who
-  // then comment on them; the user answers.
-  const commented = active.slice(0, COMMENTED_RANKS);
+  // The user's labels, before anything goes to Trash (a document in Trash
+  // takes no label), on the user's documents and on the fake users' ones
+  // the user reads.
+  const labelled = new Map<string, string[]>();
 
-  for (const [index, created] of commented.entries()) {
+  for (const { created, document } of [...own, ...shared, ...team]) {
+    for (const name of document.labels) {
+      const labelId = labelIds.get(name);
+
+      if (labelId === undefined) continue;
+
+      labelled.set(labelId, [...(labelled.get(labelId) ?? []), created.id]);
+    }
+  }
+
+  let links = 0;
+
+  for (const [labelId, documentIds] of labelled) {
+    for (const batch of chunks(
+      documentIds,
+      DocumentValidationRule.BULK_IDS_MAX,
+    )) {
+      stopIfRequested();
+      await labelService.addDocuments({
+        id: labelId,
+        ids: batch,
+        userId: owner.id,
+      });
+      links += batch.length;
+    }
+  }
+
+  say(`label links: ${links}`);
+
+  const lifecycleIds = (lifecycle: PlannedOwnerDocument["lifecycle"]) =>
+    own
+      .filter(({ document }) => document.lifecycle === lifecycle)
+      .map(({ created }) => created.id);
+
+  for (const batch of chunks(
+    lifecycleIds("archived"),
+    DocumentValidationRule.BULK_IDS_MAX,
+  )) {
+    await documentService.archive({ ids: batch, userId: owner.id });
+  }
+
+  for (const batch of chunks(
+    lifecycleIds("trashed"),
+    DocumentValidationRule.BULK_IDS_MAX,
+  )) {
+    await documentService.trash({ ids: batch, userId: owner.id });
+  }
+
+  // Discussed documents of the user: shared by link with the fake users
+  // who comment or are mentioned there; then the threads, in order.
+  const discussed = own.filter(
+    ({ document }) => document.threads !== undefined,
+  );
+
+  for (const { created, document } of discussed) {
+    const people = new Set(
+      (document.threads ?? []).flatMap(({ comments }) =>
+        comments.flatMap(({ author, mention }) =>
+          [author, mention].filter(
+            (value): value is Exclude<SeedAuthor, "owner"> =>
+              value !== undefined && value !== "owner",
+          ),
+        ),
+      ),
+    );
     const link = await documentSharingService.setLink({
       documentId: created.id,
       role: DocumentRole.EDITOR,
       userId: owner.id,
     });
 
-    for (const fake of [fakes[index % 4], fakes[(index + 1) % 4]]) {
-      if (fake !== undefined) {
-        await documentSharingService.join({
-          token: link.token,
-          userId: fake.id,
+    for (const index of people) {
+      await documentSharingService.join({
+        token: link.token,
+        userId: personOf(index).id,
+      });
+    }
+  }
+
+  for (const { created, document } of [...discussed, ...shared]) {
+    for (const thread of document.threads ?? []) {
+      const threadId = await createThread({ created, personOf, thread });
+      await record(manifest, "threadIds", threadId);
+
+      if (thread.resolved === true) {
+        await documentCommentService.resolve({
+          documentId: created.id,
+          threadId,
+          userId: owner.id,
         });
       }
     }
   }
 
-  const ownThreads: { documentId: string; threadId: string }[] = [];
-
-  for (const [index, created] of commented.entries()) {
-    const first = fakes[index % 4] as Person;
-    const second = fakes[(index + 1) % 4] as Person;
-    const askId = await createThread({
-      author: first.id,
-      created,
-      offset: 0,
-      text: "could you take a look at this part? I am not sure it is right.",
-      ...(index % 2 === 0 ? { mention: owner } : {}),
-    });
-    await record(manifest, "threadIds", askId);
-
-    if (index < 8) {
-      await reply({
-        author: owner.id,
-        documentId: created.id,
-        text: "Good catch, I will rewrite it today.",
-        threadId: askId,
-      });
-    }
-
-    await reply({
-      author: second.id,
-      documentId: created.id,
-      text: "Agreed — and the numbers below need another pass too.",
-      threadId: askId,
-    });
-
-    const noteId = await createThread({
-      author: second.id,
-      created,
-      offset: 2,
-      text: "Typo here? 🙂",
-    });
-    await record(manifest, "threadIds", noteId);
-    await reply({
-      author: first.id,
-      documentId: created.id,
-      text: "Looks fine to me.",
-      threadId: noteId,
-    });
-
-    if (index < 6) {
-      const ownId = await createThread({
-        author: owner.id,
-        created,
-        offset: 4,
-        text: "thoughts on this wording?",
-        mention: first,
-      });
-      await record(manifest, "threadIds", ownId);
-      ownThreads.push({ documentId: created.id, threadId: ownId });
-      await reply({
-        author: first.id,
-        documentId: created.id,
-        text: "I would shorten it, otherwise good. Довгий текст відповіді, щоб перевірити перенесення рядків у панелі коментарів.",
-        threadId: ownId,
-      });
-    }
-  }
-
-  // Comments on fake users' documents the user may edit.
-  for (const { created, owner: fake } of sharedEditable) {
-    const threadId = await createThread({
-      author: fake.id,
-      created,
-      offset: 0,
-      text: "what do you think about this section?",
-      mention: owner,
-    });
-    await record(manifest, "threadIds", threadId);
-    await reply({
-      author: owner.id,
-      documentId: created.id,
-      text: "Reads well. One question about the second paragraph.",
-      threadId,
-    });
-    await reply({
-      author: fake.id,
-      documentId: created.id,
-      text: "Sure, ask away.",
-      threadId,
-    });
-
-    const secondId = await createThread({
-      author: fake.id,
-      created,
-      offset: 3,
-      text: "Reminder to myself: update the dates.",
-    });
-    await record(manifest, "threadIds", secondId);
-    await reply({
-      author: owner.id,
-      documentId: created.id,
-      text: "Done for the first two.",
-      threadId: secondId,
-    });
-    await reply({
-      author: fake.id,
-      documentId: created.id,
-      mention: owner,
-      text: "thanks!",
-      threadId: secondId,
-    });
-  }
-
-  for (const { documentId, threadId } of ownThreads.slice(0, 3)) {
-    await documentCommentService.resolve({
-      documentId,
-      threadId,
-      userId: owner.id,
-    });
-  }
-
   say(`comment threads: ${manifest.threadIds.length}`);
 
-  // Named versions and publications.
-  for (const rank of VERSIONED_RANKS) {
-    const created = active[rank];
+  // Named versions: each takes the draft as it is, then the text grows to
+  // the next draft and at last to the whole document.
+  for (const { created, document } of own) {
+    const revisions = document.revisions ?? [];
 
-    if (created === undefined) continue;
-
-    for (const name of ["First draft", "Before the review"]) {
+    for (const [index, revision] of revisions.entries()) {
       const { version } = await documentVersionService.create({
         documentId: created.id,
-        payload: { name },
+        payload: { name: revision.name },
         userId: owner.id,
       });
       await record(manifest, "versionIds", version.id);
+      await appendToDocument(
+        created,
+        document.blocks.slice(
+          revision.blocks,
+          revisions[index + 1]?.blocks ?? document.blocks.length,
+        ),
+      );
     }
   }
 
-  for (const rank of PUBLISHED_RANKS) {
-    const created = active[rank];
-
-    if (created === undefined) continue;
+  for (const { created, document } of own) {
+    if (document.published !== true) continue;
 
     await documentPublicationService.publish({
       documentId: created.id,
@@ -1491,45 +875,23 @@ const seedInto = async ({
   );
 
   // Timestamps last: every write above left them at now.
-  await mapLimited(active, CREATE_CONCURRENCY, async ({ id }, rank) => {
-    const updatedAt = activeDate(rank);
-    await setDates({
-      createdAt: earlier(updatedAt, 60),
-      documentId: id,
-      updatedAt,
-    });
-  });
-  await mapLimited(archived, CREATE_CONCURRENCY, async ({ id }) => {
-    const updatedAt = new Date(Date.now() - between(20, 400) * DAY);
-    const archivedAt = new Date(
-      updatedAt.getTime() + random() * (Date.now() - updatedAt.getTime()),
-    );
-    await setDates({
-      archivedAt,
-      createdAt: earlier(updatedAt, 90),
-      documentId: id,
-      updatedAt,
-    });
-  });
-  await mapLimited(trashed, CREATE_CONCURRENCY, async ({ id }) => {
-    const updatedAt = new Date(Date.now() - between(25, 180) * DAY);
-    // Within the 30 days of Trash, or the purger would delete them.
-    const trashedAt = new Date(Date.now() - random() * 20 * DAY);
-    await setDates({
-      createdAt: earlier(updatedAt, 90),
-      documentId: id,
-      trashedAt,
-      updatedAt,
-    });
-  });
-  await mapLimited(fakeDated, CREATE_CONCURRENCY, async (id, index) => {
-    const updatedAt = activeDate(index * 6);
-    await setDates({
-      createdAt: earlier(updatedAt, 30),
-      documentId: id,
-      updatedAt,
-    });
-  });
+  await mapLimited(
+    [...own, ...shared, ...team],
+    CREATE_CONCURRENCY,
+    async ({ created, document }) => {
+      await setDates({
+        documentId: created.id,
+        createdAt: document.createdAt,
+        updatedAt: document.updatedAt,
+        ...("lifecycle" in document
+          ? {
+              archivedAt: document.archivedAt,
+              trashedAt: document.trashedAt,
+            }
+          : {}),
+      });
+    },
+  );
   say("timestamps spread");
 };
 
@@ -1650,6 +1012,7 @@ const clean = async (userId: string): Promise<void> => {
       documents: 0,
       spaces: 0,
       fakeUsers: 0,
+      labels: 0,
     };
 
     if (manifest.notificationIds.length > 0) {
@@ -1692,6 +1055,22 @@ const clean = async (userId: string): Promise<void> => {
       ).length;
     }
 
+    // A label takes its links to documents (a seeded document's links to
+    // the user's own labels went with the document).
+    if (manifest.labelIds.length > 0) {
+      deleted.labels = (
+        await executor
+          .delete(labelModel)
+          .where(
+            and(
+              inArray(labelModel.id, manifest.labelIds),
+              eq(labelModel.userId, userId),
+            ),
+          )
+          .returning({ id: labelModel.id })
+      ).length;
+    }
+
     // The fake users take their documents, space, comments and memberships.
     if (manifest.fakeUserIds.length > 0) {
       deleted.fakeUsers = (
@@ -1720,7 +1099,7 @@ const clean = async (userId: string): Promise<void> => {
 
   await rm(manifestPath(userId));
   say(
-    `Cleaned user ${userId}: ${counts.documents} documents, ${counts.spaces} spaces, ${counts.fakeUsers} fake users, ${counts.notifications} notifications deleted (the rest by cascade); nothing seeded is left.`,
+    `Cleaned user ${userId}: ${counts.documents} documents, ${counts.spaces} spaces, ${counts.fakeUsers} fake users, ${counts.labels} labels, ${counts.notifications} notifications deleted (the rest by cascade); nothing seeded is left.`,
   );
 };
 
@@ -1825,6 +1204,22 @@ const remaining = async (manifest: Manifest): Promise<number> => {
             .select({ total })
             .from(spaceMemberModel)
             .where(inArray(spaceMemberModel.spaceId, spaceIds)),
+        ),
+    manifest.labelIds.length === 0
+      ? 0
+      : count(
+          database.client
+            .select({ total })
+            .from(labelModel)
+            .where(inArray(labelModel.id, manifest.labelIds)),
+        ),
+    documentIds.length === 0
+      ? 0
+      : count(
+          database.client
+            .select({ total })
+            .from(documentLabelModel)
+            .where(inArray(documentLabelModel.documentId, documentIds)),
         ),
   ]);
 
