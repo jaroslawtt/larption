@@ -2478,6 +2478,10 @@ const sprintStart = (sprint: number): Date =>
 const releaseOf = (date: Date): string =>
   `2.${(date.getFullYear() - 2024) * 12 + date.getMonth()}`;
 
+// The first day of the date's month: the day a monthly document is about.
+const monthStart = (date: Date): Date =>
+  new Date(date.getFullYear(), date.getMonth(), 1);
+
 type Drafted = Omit<SeedDocument, "labels"> & {
   // The day the text is about (a meeting, a week): the document was
   // created on it, if that is not after its last edit.
@@ -2793,6 +2797,7 @@ const TEMPLATES: Record<string, Template> = {
 
     return {
       title: `Release notes — ${version}`,
+      day: monthStart(date),
       labels: ["Release"],
       ...placeSometimes(tools, { space: "marketing" }),
       blocks: [
@@ -2834,6 +2839,7 @@ const TEMPLATES: Record<string, Template> = {
 
     return {
       title: `Metrics review — ${month}`,
+      day: monthStart(date),
       labels: ["Planning"],
       ...placeSometimes(tools, { space: "product", folder: "Roadmap" }),
       blocks: [
