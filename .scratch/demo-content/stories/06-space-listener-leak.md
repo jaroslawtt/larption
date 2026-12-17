@@ -1,6 +1,6 @@
 # Code story — demo-content 06: a space test left the room registry unplugged
 
-Kind: pr · Epic: demo-content · Ticket: 06 · PR: #TBD · Language: en
+Kind: pr · Epic: demo-content · Ticket: 06 · PR: #388 · Language: en
 
 ## 1. What was wrong
 Three backend tests in `collaboration.test.ts`, the group "access through a space mid-session", timed out on CI and passed locally. Main went red after #386. The cause was test order, not timing: another test file left a no-op in place of the room registry, so a space change no longer closed the member's connection.
