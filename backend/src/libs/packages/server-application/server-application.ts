@@ -25,6 +25,9 @@ import { labelController } from "~/packages/labels/labels";
 import { notificationController } from "~/packages/notifications/notifications";
 import { spaceController, spaceLinkController } from "~/packages/spaces/spaces";
 import { userAvatarController } from "~/packages/user-avatars/user-avatars";
+// Hands the welcome-document listener to both sign-up paths (ticket
+// demo-content/03); the server needs nothing else from it.
+import "~/packages/welcome-document/welcome-document";
 
 const serverApp = new ServerApplication({
   controllers: {

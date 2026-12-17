@@ -35,10 +35,15 @@ import {
 import { AuthService } from "~/packages/auth/auth.service";
 import { DUMMY_PASSWORD_HASH } from "~/packages/auth/libs/constants/constants";
 import { createSignInLimiters } from "~/packages/auth/libs/helpers/helpers";
+import { documentModel } from "~/packages/documents/document.model";
 import { sessionModel } from "~/packages/sessions/session.model";
 import { sessionService } from "~/packages/sessions/sessions";
 import { userModel } from "~/packages/users/user.model";
 import { UserEntity, userRepository } from "~/packages/users/users";
+import {
+  WELCOME_DOCUMENT_TITLE,
+  welcomeDocumentService,
+} from "~/packages/welcome-document/welcome-document";
 
 // Google sign-in on the fake provider (ticket google-sign-in/02, ADR-0026).
 // driftless_test is shared by every worktree: each test uses addresses and
@@ -85,6 +90,8 @@ const buildApp = (
     signInLimiters: createSignInLimiters(overrides.limits),
     userRepository,
   });
+  // As the welcome-document barrel wires the process's own service.
+  service.setAccountCreatedListener(welcomeDocumentService);
 
   return new ServerApplication({
     controllers: {
@@ -419,6 +426,44 @@ describe("POST /auth/google, a known subject", () => {
     expect((second.body["session"] as Json)["token"]).not.toBe(
       (first.body["session"] as Json)["token"],
     );
+  });
+});
+
+describe("the welcome document (ticket demo-content/03)", () => {
+  const titlesOf = async (ownerId: string): Promise<string[]> => {
+    const rows = await database.client
+      .select({ title: documentModel.title })
+      .from(documentModel)
+      .where(eq(documentModel.ownerId, ownerId));
+
+    return rows.map((row) => row.title);
+  };
+
+  test("the sign-in that makes the account gives it one; a later sign-in adds none", async () => {
+    const user = uniqueUser();
+    const first = await signInWith(user);
+    const accountId = String((first.body["user"] as Json)["id"]);
+
+    expect(first.response.status).toBe(201);
+    expect(await titlesOf(accountId)).toEqual([WELCOME_DOCUMENT_TITLE]);
+
+    const second = await signInWith(user);
+
+    expect(second.response.status).toBe(200);
+    expect(await titlesOf(accountId)).toEqual([WELCOME_DOCUMENT_TITLE]);
+  });
+
+  test("linking Google to an existing account adds no document", async () => {
+    const email = uniqueEmail();
+    const accountId = await createPasswordUser(email);
+    const { body } = await signInWith(uniqueUser({ email }));
+    const response = await post(app, "/google/link", {
+      linkToken: String(body["linkToken"]),
+      password: PASSWORD,
+    });
+
+    expect(response.status).toBe(200);
+    expect(await titlesOf(accountId)).toEqual([]);
   });
 });
 

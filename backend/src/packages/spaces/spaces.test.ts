@@ -13,7 +13,10 @@ import { spaceFolderModel } from "./space-folder.model";
 import { spaceModel } from "./space.model";
 import { database } from "~/libs/packages/database/database";
 import { serverApp } from "~/libs/packages/server-application/server-application";
-import { deleteTestUsers } from "~/libs/test-helpers/test-helpers";
+import {
+  deleteTestUsers,
+  removeWelcomeDocument,
+} from "~/libs/test-helpers/test-helpers";
 import { documentMemberModel } from "~/packages/document-sharing/document-member.model";
 import { documentModel } from "~/packages/documents/document.model";
 
@@ -87,6 +90,10 @@ const signUp = async (): Promise<Author> => {
   };
   createdUserIds.push(body.user.id);
   expect(response.status).toBe(200);
+
+  // The fixture account starts with no documents: the welcome document is
+  // checked and removed (ticket demo-content/03).
+  await removeWelcomeDocument(body.user.id);
 
   return { id: body.user.id, token: body.session.token };
 };
