@@ -30,6 +30,12 @@ const DOCUMENT = {
   updatedAt: "2026-09-25T09:30:00.000Z",
   archivedAt: null,
   trashedAt: null,
+  owner: {
+    id: "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+    email: "ada@example.com",
+    fullName: "Ada Lovelace",
+    avatarVersion: null,
+  },
   access: "owner",
   space: null,
   labels: [],
@@ -71,6 +77,15 @@ describe("getDocument", () => {
 
     expect(url).toBe(`http://localhost:3001/documents/${ID}`);
     expect(init.headers).toMatchObject({ authorization: `Bearer ${TOKEN}` });
+  });
+
+  // demo-content/04: a backend from before `owner` still parses.
+  it("an answer without owner reads as owner null", async () => {
+    const withoutOwner: Partial<typeof DOCUMENT> = { ...DOCUMENT };
+    delete withoutOwner.owner;
+    stubFetch(200, withoutOwner);
+
+    expect(await getDocument(ID)).toEqual({ ...withoutOwner, owner: null });
   });
 
   it("404 — null", async () => {

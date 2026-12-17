@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { avatarVersion } from "../../../account/libs/validation-schemas/account-avatar.validation-schema";
 import { DocumentAccess, DocumentValidationRule } from "../enums/enums";
 import { documentLabels } from "./document-labels.validation-schema";
+import { documentOwner } from "./document-owner.validation-schema";
 import { documentSpace } from "./document-space.validation-schema";
 
 // One row of a document list: no content, its first lines as `excerpt`
@@ -34,16 +34,7 @@ const documentSummary = z.object({
   // from `trashedAt`.
   archivedAt: z.iso.datetime().nullable(),
   trashedAt: z.iso.datetime().nullable(),
-  owner: z.object({
-    // The owner's id and avatar version (ADR-0024, decision 10): the
-    // picture's address is the id's, with `?v=<avatarVersion>`; a null
-    // version draws initials. Both required since ticket account/09, the
-    // second step of decision 10 (the backend and the frontend together).
-    id: z.string(),
-    email: z.string(),
-    fullName: z.string(),
-    avatarVersion,
-  }),
+  owner: documentOwner,
   access: z.enum(DocumentAccess),
   // The owner's own place of the document, null for everyone else and for a
   // document outside every space (ADR-0020, decision 3). A missing key reads

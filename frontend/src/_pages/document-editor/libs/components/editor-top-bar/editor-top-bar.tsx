@@ -1,10 +1,11 @@
-import { type DocumentSpaceDto } from "@shared/index";
+import { type DocumentOwnerDto, type DocumentSpaceDto } from "@shared/index";
 import Link from "next/link";
 import { type ComponentProps, type FC, type ReactNode } from "react";
 import { ArchivedBadge } from "../archived-badge/archived-badge";
 import { CollaboratorPresence } from "../collaborator-presence/collaborator-presence";
 import { DocumentCommentsButton } from "../document-comments-panel/document-comments-button";
 import { DocumentOptionsMenu } from "../document-options-menu/document-options-menu";
+import { DocumentOwnerBadge } from "../document-owner-badge/document-owner-badge";
 import { DocumentVersionHistory } from "../document-version-history/document-version-history";
 import { VersionHistoryOpenerProvider } from "../document-version-history/version-history-opener";
 import { DraftBadge } from "../draft-badge/draft-badge";
@@ -30,6 +31,9 @@ type Properties = {
   place?: ComponentProps<typeof DocumentOptionsMenu>["place"];
   // "Labels…" of the options menu (ADR-0031); the offline bar has no menu.
   labels?: ComponentProps<typeof DocumentOptionsMenu>["labels"];
+  // The stored document's owner (GET /documents/:id), named to a member
+  // beside the role badge; a draft has none.
+  owner?: DocumentOwnerDto | null;
   // The page was opened with no network from the offline shell (ADR-0023):
   // no Next router there (a `<Link>` asks for an RSC payload that fails), so
   // the breadcrumbs are plain anchors, and what needs the server (Share,
@@ -39,7 +43,8 @@ type Properties = {
 
 // Breadcrumbs back to Documents, the Draft badge and the save state — or
 // "View only" for a member who may only read — (all from
-// DocumentSaveProvider, which the page puts around the top bar), who has the
+// DocumentSaveProvider, which the page puts around the top bar), for a
+// member the owner's avatar and "Owned by <name>" (DocumentOwnerBadge), who has the
 // document open now (CollaboratorPresence, from the room's presence),
 // Publish to web with its popover (PublishToWebButton: the owner's, while
 // publishing is available), Share
@@ -58,6 +63,7 @@ const EditorTopBar: FC<Properties> = ({
   space = null,
   place,
   labels,
+  owner = null,
   isOffline = false,
 }) => {
   const BreadcrumbLink = isOffline ? "a" : Link;
@@ -157,6 +163,7 @@ const EditorTopBar: FC<Properties> = ({
           <div className="flex items-center gap-2.5 max-md:contents md:shrink-0">
             <SaveStatus />
             <ViewOnlyBadge />
+            <DocumentOwnerBadge owner={owner} />
             <CollaboratorPresence />
             <PublishToWebButton />
             <ShareDialog />

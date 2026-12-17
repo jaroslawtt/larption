@@ -408,7 +408,9 @@ changes. The popover stands under "More options" below 768 px (a
 `PopoverAnchor` on it) and is at most `100vw - 1.5rem` wide. Presence draws two
 counters (`data-presence-count="phone"` with everyone but you, `"desktop"`
 with the old "+N"), each with its own screen-reader caption. "View only" and
-Share are icons whose names stay; the buttons of the bar are 40×40.
+Share are icons whose names stay; the buttons of the bar are 40×40. A
+member's "Owned by <name>" (`DocumentOwnerBadge`, `sharing.md`) is the
+owner's avatar alone, the caption `max-md:sr-only`.
 
 **Labels… in "More options"** (ADR-0031; ticket document-labels/04;
 `labels.md`). `DocumentOptionsMenu` takes `labels` (`DocumentOptionsLabels`:

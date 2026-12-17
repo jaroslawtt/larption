@@ -51,8 +51,7 @@
   `patchedDependencies` в `pnpm-workspace.yaml`): элемент, который ProseMirror не строит,
   не удаляется из Y.Doc. При любом обновлении y-tiptap патч проверить заново. Лог Next
   dev-сервера пишет «Yjs was already imported» уже на `/sign-in` (в браузере
-  предупреждения нет), источник не найден. Участник не видит, кто владелец документа:
-  `GET /documents/:id` не отдаёт владельца. Колонка «Shared with» из макета не сделана.
+  предупреждения нет), источник не найден. Колонка «Shared with» из макета не сделана.
 - Схема содержимого на сервере (`documentContentValidationSchema`) меняется вместе с
   расширениями редактора; `document-schema-sync.test.ts` ловит расхождение. В server action
   уходит только простой JSON (`toPlainDocumentContent`: у `attrs` ProseMirror нулевой

@@ -229,6 +229,7 @@ const DocumentEditorPage: FC<Properties> = async ({ params }) => {
                   documentLabels: document.labels,
                   isRefreshedOnClose: true,
                 }}
+                owner={document.owner}
               />
               {document.trashedAt === null ? (
                 <CollaborativeDocumentWorkspace
