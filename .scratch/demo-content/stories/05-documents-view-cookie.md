@@ -1,13 +1,13 @@
 # Code story — demo-content 05: the Documents list remembers its view
 
-Kind: pr · Epic: demo-content · Ticket: 05 · PR: #PR · Language: en
+Kind: pr · Epic: demo-content · Ticket: 05 · PR: #390 · Language: en
 
 ## 1. What was wrong
 The Documents screen showed a table only while the URL said `?view=table`. The editor's way back, the sidebar's "Documents" and the logo all link to `/` with no `view`, so after opening a document the list came back as cards. Only the browser's Back button restored the table, because it restores the URL.
 - Requirement: [Essence](../issues/05-список-помнит-вид.md#суть)
 
 ## 2. The page reads the remembered view when the URL names none
-Code: `frontend/src/_pages/documents/documents.tsx:141-155` · key lines: 152-155
+Code: `frontend/src/_pages/documents/documents.tsx:141-155` · key lines: 152, 154
 ```ts
   const [searchParameters, cookieStore] = await Promise.all([
     searchParams,
@@ -32,7 +32,7 @@ Code: `frontend/src/_pages/documents/documents.tsx:141-155` · key lines: 152-15
 - Requirement: [Decision](../issues/05-список-помнит-вид.md#решение-оркестратор)
 
 ## 3. The URL first, then the cookie, then cards
-Code: `frontend/src/_pages/documents/libs/helpers/get-documents-view.helper.ts:13-22` · key lines: 17-21
+Code: `frontend/src/_pages/documents/libs/helpers/get-documents-view.helper.ts:13-22` · key lines: 17, 21
 ```ts
 const getDocumentsView = (
   value: string | string[] | undefined,
@@ -52,7 +52,7 @@ const getDocumentsView = (
 - Requirement: [Decision](../issues/05-список-помнит-вид.md#решение-оркестратор)
 
 ## 4. The page writes the view its URL names
-Code: `frontend/src/_pages/documents/documents.tsx:317-319` · key lines: 317-318
+Code: `frontend/src/_pages/documents/documents.tsx:317-319` · key lines: 317, 318
 ```tsx
         {isDocumentsView(viewParameter) && (
           <DocumentsViewCookie view={viewParameter} />
