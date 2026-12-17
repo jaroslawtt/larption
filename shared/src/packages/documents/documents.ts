@@ -77,6 +77,7 @@ export {
   type DocumentListSortValue,
   type DocumentMark,
   type DocumentMemberResponseDto,
+  type DocumentOwnerDto,
   type DocumentResponseDto,
   type DocumentRoleUpdateRequestDto,
   type DocumentRoleValue,

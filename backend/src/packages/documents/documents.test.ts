@@ -69,6 +69,7 @@ type DocumentBody = {
   createdAt: string;
   id: string;
   labels: unknown[];
+  owner: object;
   space: null | object;
   title: string;
   trashedAt: null | string;
@@ -303,6 +304,13 @@ describe("POST /documents", () => {
       updatedAt: expect.any(String),
       archivedAt: null,
       trashedAt: null,
+      // The author, as GET /documents/:id has the owner (demo-content/04).
+      owner: {
+        id: author.id,
+        email: await emailOf(author),
+        fullName: "Ada Lovelace",
+        avatarVersion: null,
+      },
       access: "owner",
       space: null,
       labels: [],
@@ -2496,6 +2504,55 @@ describe("GET /documents/:id", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(created);
+  });
+
+  // Ticket demo-content/04: the editor names the owner to a member, in the
+  // shape a list row carries the owner (ADR-0013, decision 2).
+  test("200: the owner and a member both get the document's owner", async () => {
+    const owner = await signUp("Alan Turing");
+    const member = await signUp("Grace Hopper");
+    const created = await createDocument(owner);
+    await database.client.insert(documentMemberModel).values({
+      documentId: created.id,
+      directRole: "viewer",
+      userId: member.id,
+      role: "viewer",
+    });
+    // The owner has an avatar (ADR-0024, decision 10): its version comes too.
+    const { version: avatarVersion } = await userAvatarRepository.upsert({
+      contentType: "image/png",
+      sha256: "0".repeat(64),
+      sizeBytes: 1,
+      storageKey: crypto.randomUUID(),
+      userId: owner.id,
+    });
+    const ownerOf = {
+      id: owner.id,
+      email: await emailOf(owner),
+      fullName: "Alan Turing",
+      avatarVersion,
+    };
+
+    const [asOwner, asMember] = await Promise.all(
+      [owner, member].map((reader) =>
+        request({
+          method: "GET",
+          path: `/documents/${created.id}`,
+          token: reader.token,
+        }),
+      ),
+    );
+
+    expect(asOwner?.status).toBe(200);
+    expect(asMember?.status).toBe(200);
+    expect(await asOwner?.json()).toMatchObject({
+      access: "owner",
+      owner: ownerOf,
+    });
+    expect(await asMember?.json()).toMatchObject({
+      access: "viewer",
+      owner: ownerOf,
+    });
   });
 
   test("404: someone else's, a missing and a malformed id get the same answer", async () => {

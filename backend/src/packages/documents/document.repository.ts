@@ -1,6 +1,7 @@
 import {
   type DocumentAccessValue,
   type DocumentContent,
+  type DocumentOwnerDto,
   type DocumentSpaceDto,
   DocumentEditedWithin,
   type DocumentEditedWithinValue,
@@ -615,20 +616,34 @@ class DocumentRepository implements Pick<
     });
   }
 
-  // The document and the caller's access to it, or null when the caller is
-  // neither its owner nor a member.
+  // The document, its owner (as a list row has them; ticket
+  // demo-content/04) and the caller's access to it, or null when the caller
+  // is neither its owner nor a member.
   public async findAccessible(accessed: AccessedDocument): Promise<null | {
     access: DocumentAccessValue;
     document: DocumentEntity;
+    owner: DocumentOwnerDto;
     space: DocumentSpaceDto | null;
   }> {
     const [row] = await this.client
       .select({
         document: documentColumns,
+        owner: {
+          id: documentModel.ownerId,
+          email: userModel.email,
+          fullName: userModel.fullName,
+          avatarVersion: userAvatarModel.version,
+        },
         access: accessOf(accessed.userId),
         place: spaceColumns,
       })
       .from(documentModel)
+      .innerJoin(userModel, eq(userModel.id, documentModel.ownerId))
+      // The owner's avatar version by its primary key; null without one.
+      .leftJoin(
+        userAvatarModel,
+        eq(userAvatarModel.userId, documentModel.ownerId),
+      )
       .leftJoin(documentMemberModel, membershipOf(accessed.userId))
       .leftJoin(spaceModel, ownSpaceOf(accessed.userId))
       .leftJoin(
@@ -642,6 +657,7 @@ class DocumentRepository implements Pick<
       ? {
           access: row.access,
           document: DocumentEntity.initialize(row.document),
+          owner: row.owner,
           space: spaceOf(row.place),
         }
       : null;

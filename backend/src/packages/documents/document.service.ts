@@ -8,6 +8,7 @@ import {
   type DocumentListResponseDto,
   DocumentListScope,
   type DocumentMoveRequestDto,
+  type DocumentOwnerDto,
   type DocumentResponseDto,
   type DocumentSpaceDto,
   type DocumentSummaryDto,
@@ -108,13 +109,21 @@ type AccessedDocument = {
 // `live` is the document's open collaboration room, when it holds changes
 // the row has not got yet: its content, title and last change win.
 // `labels` are the caller's own (ADR-0031).
-const toDocumentResponse = (
-  document: DocumentEntity,
-  access: DocumentAccessValue,
-  live: LiveDocumentObject | null = null,
-  space: DocumentSpaceDto | null = null,
-  labels: DocumentResponseDto["labels"] = [],
-): DocumentResponseDto => {
+const toDocumentResponse = ({
+  access,
+  document,
+  labels,
+  live,
+  owner,
+  space,
+}: {
+  access: DocumentAccessValue;
+  document: DocumentEntity;
+  labels: DocumentResponseDto["labels"];
+  live: LiveDocumentObject | null;
+  owner: DocumentOwnerDto;
+  space: DocumentSpaceDto | null;
+}): DocumentResponseDto => {
   const {
     archivedAt,
     content,
@@ -138,6 +147,7 @@ const toDocumentResponse = (
     updatedAt: updatedAt.toISOString(),
     archivedAt: archivedAt?.toISOString() ?? null,
     trashedAt: trashedAt?.toISOString() ?? null,
+    owner,
     access,
     space,
     labels,
@@ -575,8 +585,12 @@ class DocumentService {
     if (spaceId === undefined) {
       const created = await insert();
 
+      // Read again for the answer's owner, as GET /documents/:id has it.
       return {
-        document: toDocumentResponse(created.document, DocumentAccess.OWNER),
+        document: await this.find({
+          id: created.document.toObject().id,
+          userId: ownerId,
+        }),
         isCreated: created.isCreated,
       };
     }
@@ -745,13 +759,11 @@ class DocumentService {
       userId: accessed.userId,
     });
 
-    return toDocumentResponse(
-      found.document,
-      found.access,
-      this.liveDocuments.findLive(accessed.id),
-      found.space,
-      labels.get(accessed.id) ?? [],
-    );
+    return toDocumentResponse({
+      ...found,
+      labels: labels.get(accessed.id) ?? [],
+      live: this.liveDocuments.findLive(accessed.id),
+    });
   }
 
   // All or nothing (ADR-0011, decision 5), in one transaction: the

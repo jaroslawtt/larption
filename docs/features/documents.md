@@ -841,7 +841,11 @@ is checked (a bad one is still 422) but not written; another owner's
 `access`: `"owner" | "editor" | "viewer"` and `archivedAt`, `trashedAt`,
 and the caller's own `labels` as a list row has them (ADR-0031; read by a
 second query after the access check, `POST /documents` answers through the
-same read).
+same read), and `owner` (`{ id, email, fullName, avatarVersion }`, the
+`documentOwner` schema a list row's owner uses too; ticket demo-content/04),
+the owner's too; `findAccessible` joins `users` and `user_avatars` for it.
+The schema reads a missing `owner` as null, so an older backend's answer and
+an older local copy still parse.
 Every query is scoped by access,
 owner or member (ADR-0008), and by Trash (ADR-0011, decision 3): reading
 (`findAccessible`, `GET /documents/:id`) takes the owner in any state and

@@ -37,6 +37,12 @@ vi.mock("../publish-to-web/publish-to-web-button", () => ({
 }));
 vi.mock("../save-status/save-status", () => ({ SaveStatus: () => null }));
 vi.mock("../share-dialog/share-dialog", () => ({ ShareDialog: () => null }));
+// A stand-in that shows which owner the bar handed on (demo-content/04).
+vi.mock("../document-owner-badge/document-owner-badge", () => ({
+  DocumentOwnerBadge: ({ owner }: { owner: { fullName: string } | null }) => (
+    <div data-testid="owner-badge" data-owner={owner?.fullName ?? "none"} />
+  ),
+}));
 vi.mock("../view-only-badge/view-only-badge", () => ({
   ViewOnlyBadge: () => null,
 }));
@@ -117,5 +123,29 @@ describe("EditorTopBar: Labels… (ADR-0031, document-labels/04)", () => {
     render(<EditorTopBar title="Plan" isOffline labels={LABELS} />);
 
     expect(screen.queryByTestId("options-menu")).toBeNull();
+  });
+});
+
+describe("EditorTopBar: the owner (demo-content/04)", () => {
+  const OWNER = {
+    id: "owner-1",
+    email: "alan@example.com",
+    fullName: "Alan Turing",
+    avatarVersion: null,
+  };
+
+  it("the online bar hands the owner to the owner badge", () => {
+    renderBar({ owner: OWNER });
+
+    expect(screen.getByTestId("owner-badge")).toHaveAttribute(
+      "data-owner",
+      "Alan Turing",
+    );
+  });
+
+  it("a document in Trash shows no owner badge", () => {
+    renderBar({ owner: OWNER, isTrashed: true });
+
+    expect(screen.queryByTestId("owner-badge")).toBeNull();
   });
 });

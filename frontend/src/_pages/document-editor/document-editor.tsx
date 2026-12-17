@@ -169,9 +169,10 @@ const DocumentEditorPage: FC<Properties> = async ({ params }) => {
         owner:
           document.access === DocumentAccess.OWNER
             ? { email, fullName }
-            : (recentDocuments.find(
-                ({ id: recentId }) => recentId === document.id,
-              )?.owner ?? null),
+            : document.owner && {
+                email: document.owner.email,
+                fullName: document.owner.fullName,
+              },
         createdAt: document.createdAt,
         updatedAt: document.updatedAt,
         archivedAt: document.archivedAt,
@@ -229,6 +230,7 @@ const DocumentEditorPage: FC<Properties> = async ({ params }) => {
                   documentLabels: document.labels,
                   isRefreshedOnClose: true,
                 }}
+                owner={document.owner}
               />
               {document.trashedAt === null ? (
                 <CollaborativeDocumentWorkspace

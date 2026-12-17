@@ -278,6 +278,7 @@ export {
   type DocumentMemberResponseDto,
   documentMemberResponseValidationSchema,
   DocumentNodeType,
+  type DocumentOwnerDto,
   type DocumentResponseDto,
   documentResponseValidationSchema,
   DocumentRole,

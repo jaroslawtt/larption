@@ -25,6 +25,7 @@ export { type DocumentListScopeValue } from "./document-list-scope-value.type";
 export { type DocumentListSortValue } from "./document-list-sort-value.type";
 export { type DocumentMark } from "./document-mark.type";
 export { type DocumentResponseDto } from "./document-response-dto.type";
+export { type DocumentOwnerDto } from "./document-owner-dto.type";
 export { type DocumentSpaceDto } from "./document-space-dto.type";
 export { type DocumentRoleValue } from "./document-role-value.type";
 export {

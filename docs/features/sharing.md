@@ -54,7 +54,12 @@ presence shares only while the editor has focus, reaches the others, no formatti
 writing" hints, before mount either), "View only" (`ViewOnlyBadge`) where
 `SaveStatus` would be, and sends no change: its connection only receives
 (the server closes a viewer with 4000 when its message holds anything
-the room lacks). An `editor` works as the owner does, without Share. The owner's
+the room lacks). An `editor` works as the owner does, without Share. Either
+member sees whose the document is beside the role badge
+(`DocumentOwnerBadge`, from `GET /documents/:id`'s `owner`; ticket
+demo-content/04): the owner's avatar as the list's "Owner" column draws it
+and "Owned by <name>"; below 768 px only the avatar, the caption kept as
+its accessible name and the `title`. The owner sees nothing there. The owner's
 Share button (`ShareDialog`, shadcn `Dialog`; on `/documents/new` it
 appears once the first edit created the document) opens the sharing
 dialog: it loads `GET /documents/:id/sharing` on every opening, "Anyone
