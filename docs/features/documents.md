@@ -268,6 +268,28 @@ query)` is the order on screen; `DocumentsSortParts`,
 its dash. Ordered by anything but the edit date the card view's one
 heading names the key, not the direction: "Recently created", "By title",
 "Recently deleted"; ordered by the edit date it has groups (below).
+
+The remembered view (ticket demo-content/05): the view switch's two links
+name their view, `/?view=cards` and `/?view=table`, and `view` in the URL
+always decides. A URL without `view` (or with an unknown or repeated one)
+shows the view the `documents-view` cookie remembers (`table` or `cards`;
+`getDocumentsView(viewParameter, cookie)`), the card view without a cookie
+or with one that does not read; the page never redirects and never rewrites
+the URL to add it. So the editor's way back, the sidebar's "Documents", the
+logo and a label's link (`/?labels=<id>`, `view` only when the screen is on
+the table, as before) open in the last view. The cookie is written in the
+browser as `documents-hidden-columns` is (`setDocumentsViewCookie` through
+`setDocumentsCookie`: `Path=/`, a year, `SameSite=Lax`, `Secure` outside
+development, not httpOnly) by `DocumentsViewCookie`, a client component
+that draws nothing and that the page renders only when its URL names a
+view: after the switch's link, a table page link, Back to such a URL or a
+shared one. Writing on every URL that names a view, not only on the
+switch's click, keeps the screen's own links consistent: they name `view`
+only for the table, so `/?view=cards` reached by Back with a `table`
+cookie would otherwise turn into the table at the next filter or "Show
+more". Only the view is remembered: page, filters, order and `shown` are
+not. The phone layout is the same; below `md` both views stay available.
+
 Columns (ADR-0012, decision 7; ticket document-filters/05, its «Решено
 при согласовании»): the table's "Columns" button (`DocumentsColumnsMenu`,
 a shadcn `DropdownMenu` of `DropdownMenuCheckboxItem`s, table view only)

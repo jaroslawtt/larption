@@ -7,5 +7,6 @@ export { DocumentsSidebar } from "./documents-sidebar/documents-sidebar";
 export { DocumentsTable } from "./documents-table/documents-table";
 export { DocumentsPageSizeSelect } from "./documents-page-size-select/documents-page-size-select";
 export { DocumentsTablePagination } from "./documents-table-pagination/documents-table-pagination";
+export { DocumentsViewCookie } from "./documents-view-cookie/documents-view-cookie";
 export { LocalChangesProvider } from "./local-changes-provider/local-changes-provider";
 export { RecentDocuments } from "./recent-documents/recent-documents";

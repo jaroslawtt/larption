@@ -12,6 +12,7 @@ import {
   DocumentsSidebar,
   DocumentsTable,
   DocumentsTablePagination,
+  DocumentsViewCookie,
   LocalChangesProvider,
   RecentDocuments,
 } from "./libs/components/components";
@@ -20,6 +21,7 @@ import {
   DOCUMENTS_HIDDEN_COLUMNS_COOKIE,
   DOCUMENTS_PAGE_SIZE_COOKIE,
   DOCUMENTS_TAB_TITLES,
+  DOCUMENTS_VIEW_COOKIE,
 } from "./libs/constants/constants";
 import {
   getDocumentListItems,
@@ -34,6 +36,7 @@ import {
   getDocumentsView,
   getHiddenDocumentColumns,
   getNewDocumentPlace,
+  isDocumentsView,
   isRecentStripShown,
   getPageNumber,
   keepKnownLabels,
@@ -114,7 +117,8 @@ const getDocumentList = async (
 // table, a page at a time (`&page=2`), of 10, 25 or 50 rows as the
 // `documents-page-size` cookie says ("Rows per page", 10 without it; read
 // here, so the first render asks for and draws that size, and kept out of
-// the URL); anything else shows the cards:
+// the URL); `?view=cards` shows the cards (and so does no `view` without
+// a remembered one, below):
 // the first 24 documents, in groups by the date of the last edit when the
 // order is that (ADR-0015), and 24 more for each "Show more" up to 240, 72
 // with a search (`&shown=48`, getDocumentsShownCount; ADR-0015, «Уточнение
@@ -125,11 +129,19 @@ const getDocumentList = async (
 // views show the tab's empty state instead; with documents none of which
 // matches the filters, "No documents match your filters".
 //
+// With no `view` in the URL the view is the one the `documents-view` cookie
+// remembers (ticket demo-content/05), the card view without one; a URL that
+// names a view is not rewritten, and the page writes that view into the
+// cookie (DocumentsViewCookie).
+//
 // The table's hidden columns come from the `documents-hidden-columns`
 // cookie (ADR-0012, decision 7), read here, so the server draws the table
 // without them; Columns changes them in the browser and writes the cookie.
 const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
-  const searchParameters = await searchParams;
+  const [searchParameters, cookieStore] = await Promise.all([
+    searchParams,
+    cookies(),
+  ]);
   const {
     tab: tabParameter,
     view: viewParameter,
@@ -137,7 +149,10 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
     shown: shownParameter,
   } = searchParameters;
   const tab = getDocumentsTab(tabParameter);
-  const view = getDocumentsView(viewParameter);
+  const view = getDocumentsView(
+    viewParameter,
+    cookieStore.get(DOCUMENTS_VIEW_COOKIE)?.value,
+  );
   const requestedQuery = getDocumentsQuery(searchParameters, tab);
   const page = view === "table" ? getPageNumber(pageParameter) : 1;
   // The table has no `shown`: its pages are its own. With a search the card
@@ -156,13 +171,7 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
     { id: userId, fullName, email, avatarVersion = null },
     spaces,
     labelsRead,
-    cookieStore,
-  ] = await Promise.all([
-    getCurrentUser(),
-    getSpaces(),
-    getLabelsOrEmpty(),
-    cookies(),
-  ]);
+  ] = await Promise.all([getCurrentUser(), getSpaces(), getLabelsOrEmpty()]);
   const { place, query, isStale } = getDocumentsPlace(
     labelsRead.status === "success"
       ? keepKnownLabels(
@@ -305,6 +314,9 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
       }
     >
       <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto px-4 py-7 md:px-8">
+        {isDocumentsView(viewParameter) && (
+          <DocumentsViewCookie view={viewParameter} />
+        )}
         {/* The rows' "…" menus and the selection bar run their archive and
             Trash actions through it, one at a time; `path` is this URL,
             where a rejected session returns after sign-in. */}
