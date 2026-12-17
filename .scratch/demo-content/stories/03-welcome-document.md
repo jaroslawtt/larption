@@ -1,6 +1,6 @@
 # Code story — demo-content 03: a new account starts with "Welcome to Driftless"
 
-Kind: pr · Epic: demo-content · Ticket: 03 · PR: #PR_NUMBER · Language: en
+Kind: pr · Epic: demo-content · Ticket: 03 · PR: #386 · Language: en
 
 ## 1. What was wrong
 A new account opened on an empty Documents list. At the thesis defence the sign-up is done live, and the first screen showed nothing of the editor. The owner wants one document there that shows the editor and points to the main features.
