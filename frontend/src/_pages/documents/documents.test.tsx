@@ -7447,8 +7447,8 @@ describe("labels: the sidebar section and the URL keys (document-labels/03)", ()
 });
 
 // Вид списка в cookie documents-view (demo-content/05): адрес без view берёт
-// запомненный вид, view в адресе главнее, без cookie — карточки. Страница с
-// view в адресе пишет его в cookie.
+// запомненный вид, view в адресе главнее, без cookie — карточки. Страница
+// всегда пишет в cookie вид, который показывает.
 describe("Запомненный вид: cookie documents-view", () => {
   const COOKIE_NAME = "documents-view";
   let cookieSpy: { mockRestore: () => void } | undefined;
@@ -7582,17 +7582,24 @@ describe("Запомненный вид: cookie documents-view", () => {
   );
 
   it.each([
-    ["без view", {}],
-    ["неизвестный view", { view: "grid" }],
-  ])(
-    "%s — cookie не пишется, запомненный вид остаётся",
-    async (_, searchParameters) => {
-      setViewCookie("table");
+    ["без view, cookie table", {}, "table", "table"],
+    ["неизвестный view, cookie table", { view: "grid" }, "table", "table"],
+    ["без view и без cookie", {}, undefined, "cards"],
+    ["неизвестный view без cookie", { view: "grid" }, undefined, "cards"],
+  ] as const)(
+    "%s — страница пишет показанный вид (%s)",
+    async (_, searchParameters, cookie, shown) => {
+      setViewCookie(cookie);
       const setter = spyOnCookieWrites();
 
       await renderSignedIn(searchParameters);
 
-      expect(getViewWrites(setter)).toEqual([]);
+      const writes = getViewWrites(setter);
+
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toMatch(
+        new RegExp(`^documents-view=${shown}; Path=/;`),
+      );
     },
   );
 });

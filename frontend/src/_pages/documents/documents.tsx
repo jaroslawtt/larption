@@ -36,7 +36,6 @@ import {
   getDocumentsView,
   getHiddenDocumentColumns,
   getNewDocumentPlace,
-  isDocumentsView,
   isRecentStripShown,
   getPageNumber,
   keepKnownLabels,
@@ -131,8 +130,8 @@ const getDocumentList = async (
 //
 // With no `view` in the URL the view is the one the `documents-view` cookie
 // remembers (ticket demo-content/05), the card view without one; a URL that
-// names a view is not rewritten, and the page writes that view into the
-// cookie (DocumentsViewCookie).
+// names a view is not rewritten. The page writes the view it shows into the
+// cookie (DocumentsViewCookie), whatever decided it.
 //
 // The table's hidden columns come from the `documents-hidden-columns`
 // cookie (ADR-0012, decision 7), read here, so the server draws the table
@@ -314,9 +313,7 @@ const DocumentsPage: FC<Properties> = async ({ searchParams }) => {
       }
     >
       <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto px-4 py-7 md:px-8">
-        {isDocumentsView(viewParameter) && (
-          <DocumentsViewCookie view={viewParameter} />
-        )}
+        <DocumentsViewCookie view={view} />
         {/* The rows' "…" menus and the selection bar run their archive and
             Trash actions through it, one at a time; `path` is this URL,
             where a rejected session returns after sign-in. */}

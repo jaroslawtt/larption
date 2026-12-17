@@ -32,7 +32,6 @@ export { getPageNumber } from "./get-page-number.helper";
 export { setDocumentsPageSizeCookie } from "./set-documents-page-size-cookie.helper";
 export { setDocumentsViewCookie } from "./set-documents-view-cookie.helper";
 export { setHiddenDocumentColumnsCookie } from "./set-hidden-document-columns-cookie.helper";
-export { isDocumentsView } from "./is-documents-view.helper";
 export { isRecentStripShown } from "./is-recent-strip-shown.helper";
 export {
   getImportFileCheck,

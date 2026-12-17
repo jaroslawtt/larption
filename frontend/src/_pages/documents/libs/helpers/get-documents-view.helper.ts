@@ -1,8 +1,11 @@
 import { DOCUMENTS_VIEWS } from "../constants/constants";
 import { type DocumentsView } from "../types/types";
-import { isDocumentsView } from "./is-documents-view.helper";
 
 const DEFAULT_VIEW = DOCUMENTS_VIEWS[0];
+
+const isDocumentsView = (value: unknown): value is DocumentsView => {
+  return DOCUMENTS_VIEWS.some((view) => view === value);
+};
 
 // The view the screen shows: the `view` search parameter when it names one,
 // else the one the `documents-view` cookie remembers (ticket

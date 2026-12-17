@@ -8,14 +8,16 @@ type Properties = {
   view: DocumentsView;
 };
 
-// Remembers the view the URL names in the `documents-view` cookie (ticket
+// Remembers the view on screen in the `documents-view` cookie (ticket
 // demo-content/05), so a link to the screen without `view` — the editor's
 // way back, the sidebar's "Documents", the logo — opens in it. The page
-// renders it only when its URL names a view: the view switch's two links
-// (`/?view=cards`, `/?view=table`) and every link of the table do, so a
-// switch is remembered, and so is a view reached by Back or a shared link,
-// which every link of the screen without `view` then keeps. Written after
-// mount, in the browser, as Columns writes its cookie; draws nothing.
+// always renders it with the view it shows, whether the URL, the cookie or
+// the default decided it. The screen's own links name `view` only for the
+// table, so the cookie must match the screen on display: after the switch,
+// after Back to a URL that names the other view, and after Back to `/`
+// restored from the client router's cache, where the effect runs again for
+// the new `view` while the server is not asked. Written after mount, in the
+// browser, as Columns writes its cookie; draws nothing.
 const DocumentsViewCookie: FC<Properties> = ({ view }) => {
   useEffect(() => {
     setDocumentsViewCookie(view);
