@@ -4,7 +4,7 @@ import {
   encodeCollaborationState,
   SpaceRule,
 } from "@shared/index";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 import * as Y from "yjs";
 import { spaceAccessService } from "./spaces";
@@ -14,6 +14,7 @@ import {
   deleteTestUsers,
   removeWelcomeDocument,
 } from "~/libs/test-helpers/test-helpers";
+import { collaborationRooms } from "~/packages/collaboration/collaboration";
 import { documentModel } from "~/packages/documents/document.model";
 
 // driftless_test is shared by every worktree: each test signs up random users
@@ -911,6 +912,14 @@ describe("two roles in document_members (ADR-0020, decision 1)", () => {
 type Told = { documentId: string; kind: string; role?: string; userId: string };
 
 describe("the listener is told after the commit (ADR-0020, decision 1)", () => {
+  // `spaceAccessService` is the one instance of the whole process, and `bun
+  // test` runs every test file in that process: a file that runs after this
+  // one (collaboration.test.ts) needs the room registry the collaboration
+  // barrel set as the listener, not a no-op (ticket demo-content/06).
+  const restoreListener = (): void => {
+    spaceAccessService.setAccessListener(collaborationRooms);
+  };
+
   const record = (): Told[] => {
     const told: Told[] = [];
 
@@ -1006,10 +1015,7 @@ describe("the listener is told after the commit (ADR-0020, decision 1)", () => {
       ]);
       expect(told.some(({ userId }) => userId === owner.id)).toBe(false);
     } finally {
-      spaceAccessService.setAccessListener({
-        onMemberRemoved: () => {},
-        onRoleChanged: () => {},
-      });
+      restoreListener();
     }
   });
 
@@ -1034,10 +1040,28 @@ describe("the listener is told after the commit (ADR-0020, decision 1)", () => {
 
       expect(response.status).toBe(204);
     } finally {
-      spaceAccessService.setAccessListener({
-        onMemberRemoved: () => {},
-        onRoleChanged: () => {},
+      restoreListener();
+    }
+  });
+
+  test("the room registry is the listener again after these tests", () => {
+    const removed = spyOn(collaborationRooms, "onMemberRemoved");
+
+    try {
+      const change = {
+        after: null,
+        before: "viewer" as const,
+        documentId: crypto.randomUUID(),
+        userId: crypto.randomUUID(),
+      };
+
+      spaceAccessService.announce([change]);
+      expect(removed).toHaveBeenCalledWith({
+        documentId: change.documentId,
+        userId: change.userId,
       });
+    } finally {
+      removed.mockRestore();
     }
   });
 });
