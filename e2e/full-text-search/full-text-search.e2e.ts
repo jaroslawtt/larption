@@ -259,6 +259,16 @@ test("an owner and a viewer search by a word deep in a document", async ({
   await ownerPage.getByRole("menuitemradio", { name: "Relevance" }).click();
   await expect(ownerPage).not.toHaveURL(/sort=/);
   await ownerPage.getByRole("link", { name: "Card view" }).click();
+  // The card screen remembers its view in the `documents-view` cookie
+  // (ticket demo-content/05); `/` below opens in it only once it is written.
+  await expect(ownerPage).toHaveURL(/view=cards/);
+  await expect
+    .poll(async () => {
+      const cookies = await ownerPage.context().cookies();
+
+      return cookies.find(({ name }) => name === "documents-view")?.value;
+    })
+    .toBe("cards");
 
   // 4. What the owner typed live is found too (the room wrote it).
   await ownerPage.goto(`${FRONTEND}/`);

@@ -2,4 +2,8 @@
 // search parameter spells them. The first is the default.
 const DOCUMENTS_VIEWS = ["cards", "table"] as const;
 
-export { DOCUMENTS_VIEWS };
+// The cookie that remembers the last view the URL named (ticket
+// demo-content/05): a URL without `view` opens in it.
+const DOCUMENTS_VIEW_COOKIE = "documents-view";
+
+export { DOCUMENTS_VIEW_COOKIE, DOCUMENTS_VIEWS };

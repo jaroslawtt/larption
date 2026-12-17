@@ -268,6 +268,29 @@ query)` is the order on screen; `DocumentsSortParts`,
 its dash. Ordered by anything but the edit date the card view's one
 heading names the key, not the direction: "Recently created", "By title",
 "Recently deleted"; ordered by the edit date it has groups (below).
+
+The remembered view (ticket demo-content/05): the view switch's two links
+name their view, `/?view=cards` and `/?view=table`, and `view` in the URL
+always decides. A URL without `view` (or with an unknown or repeated one)
+shows the view the `documents-view` cookie remembers (`table` or `cards`;
+`getDocumentsView(viewParameter, cookie)`), the card view without a cookie
+or with one that does not read; the page never redirects and never rewrites
+the URL to add it. So the editor's way back, the sidebar's "Documents", the
+logo and a label's link (`/?labels=<id>`, `view` only when the screen is on
+the table, as before) open in the last view. The cookie is written in the
+browser as `documents-hidden-columns` is (`setDocumentsViewCookie` through
+`setDocumentsCookie`: `Path=/`, a year, `SameSite=Lax`, `Secure` outside
+development, not httpOnly) by `DocumentsViewCookie`, a client component
+that draws nothing and that the page always renders with the view it shows,
+whatever decided it; its effect depends on the view, so it writes again
+whenever the view on screen changes. The cookie therefore always matches the
+screen on display, which the screen's own links rely on: they name `view`
+only for the table. Without that, Back to `/` restored from the client
+router's cache (no request to the server) would show cards while the cookie
+said `table`, and "Show more", a filter, an order, a tab or the search chip
+would open the table (and "Show more" would lose `shown`). Only the view is remembered: page, filters, order and `shown` are
+not. The phone layout is the same; below `md` both views stay available.
+
 Columns (ADR-0012, decision 7; ticket document-filters/05, its «Решено
 при согласовании»): the table's "Columns" button (`DocumentsColumnsMenu`,
 a shadcn `DropdownMenu` of `DropdownMenuCheckboxItem`s, table view only)

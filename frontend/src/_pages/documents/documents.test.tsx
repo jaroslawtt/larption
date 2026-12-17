@@ -7445,3 +7445,161 @@ describe("labels: the sidebar section and the URL keys (document-labels/03)", ()
     expect(search.has("labelMatch")).toBe(false);
   });
 });
+
+// Вид списка в cookie documents-view (demo-content/05): адрес без view берёт
+// запомненный вид, view в адресе главнее, без cookie — карточки. Страница
+// всегда пишет в cookie вид, который показывает.
+describe("Запомненный вид: cookie documents-view", () => {
+  const COOKIE_NAME = "documents-view";
+  let cookieSpy: { mockRestore: () => void } | undefined;
+
+  afterEach(() => {
+    cookieSpy?.mockRestore();
+    cookieSpy = undefined;
+  });
+
+  const setViewCookie = (value: string | undefined): void => {
+    cookieStore.get.mockImplementation((name: string) => {
+      if (name === "session") {
+        return { name, value: TOKEN };
+      }
+
+      return name === COOKIE_NAME && value !== undefined
+        ? { name, value }
+        : undefined;
+    });
+  };
+
+  const spyOnCookieWrites = (): ReturnType<typeof vi.fn> => {
+    const setter = vi.fn<(value: string) => void>();
+
+    cookieSpy = vi
+      .spyOn(globalThis.document, "cookie", "set")
+      .mockImplementation(setter);
+
+    return setter;
+  };
+
+  const getViewWrites = (setter: ReturnType<typeof vi.fn>): string[] => {
+    return setter.mock.calls
+      .map(([value]) => String(value))
+      .filter((value) => value.startsWith(`${COOKIE_NAME}=`));
+  };
+
+  it("без view и с cookie table — таблица, ссылки страниц называют вид", async () => {
+    setViewCookie("table");
+
+    const fetchMock = await renderSignedIn({}, makeDocuments(30));
+
+    expect(getListRequestUrls(fetchMock)).toEqual([
+      "http://localhost:3001/documents?page=1&pageSize=10",
+    ]);
+    expect(screen.getByRole("table", { name: "All documents" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Table view" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    expect(
+      within(screen.getByRole("navigation", { name: "Pagination" })).getByRole(
+        "link",
+        { name: "Next page" },
+      ),
+    ).toHaveAttribute("href", "/?view=table&page=2");
+  });
+
+  it.each([
+    ["view=cards", { view: "cards" }],
+    ["view=cards и page=2", { view: "cards", page: "2" }],
+  ])("%s при cookie table — карточки", async (_, searchParameters) => {
+    setViewCookie("table");
+
+    const fetchMock = await renderSignedIn(searchParameters);
+
+    expect(getListRequestUrls(fetchMock)).toEqual([
+      "http://localhost:3001/documents?page=1&pageSize=24",
+    ]);
+    expect(screen.getByRole("region", { name: "Today" })).toBeVisible();
+    expect(screen.queryByRole("table")).toBeNull();
+
+    const cardView = screen.getByRole("link", { name: "Card view" });
+
+    expect(cardView).toHaveAttribute("aria-current", "true");
+    expect(cardView).toHaveAttribute("href", "/?view=cards");
+  });
+
+  it("без view и с cookie cards — карточки", async () => {
+    setViewCookie("cards");
+
+    await renderSignedIn({});
+
+    expect(screen.getByRole("region", { name: "Today" })).toBeVisible();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it.each([
+    ["неизвестный view", { view: "grid" }],
+    ["повтор view", { view: ["cards", "grid"] }],
+  ])("%s при cookie table — таблица", async (_, searchParameters) => {
+    setViewCookie("table");
+
+    await renderSignedIn(searchParameters);
+
+    expect(screen.getByRole("table", { name: "All documents" })).toBeVisible();
+  });
+
+  it.each([["TABLE"], [""], ["table,cards"]])(
+    "cookie %j не читается — карточки",
+    async (value) => {
+      setViewCookie(value);
+
+      await renderSignedIn({});
+
+      expect(screen.getByRole("region", { name: "Today" })).toBeVisible();
+      expect(screen.queryByRole("table")).toBeNull();
+    },
+  );
+
+  it.each([
+    ["table", { view: "table" }],
+    ["cards", { view: "cards" }],
+  ] as const)(
+    "view=%s в адресе — страница пишет его в cookie на год",
+    async (view, searchParameters) => {
+      setViewCookie(undefined);
+      const setter = spyOnCookieWrites();
+
+      await renderSignedIn(searchParameters);
+
+      const writes = getViewWrites(setter);
+
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toMatch(
+        new RegExp(
+          `^documents-view=${view}; Path=/; Max-Age=31536000; SameSite=Lax`,
+        ),
+      );
+    },
+  );
+
+  it.each([
+    ["без view, cookie table", {}, "table", "table"],
+    ["неизвестный view, cookie table", { view: "grid" }, "table", "table"],
+    ["без view и без cookie", {}, undefined, "cards"],
+    ["неизвестный view без cookie", { view: "grid" }, undefined, "cards"],
+  ] as const)(
+    "%s — страница пишет показанный вид (%s)",
+    async (_, searchParameters, cookie, shown) => {
+      setViewCookie(cookie);
+      const setter = spyOnCookieWrites();
+
+      await renderSignedIn(searchParameters);
+
+      const writes = getViewWrites(setter);
+
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toMatch(
+        new RegExp(`^documents-view=${shown}; Path=/;`),
+      );
+    },
+  );
+});

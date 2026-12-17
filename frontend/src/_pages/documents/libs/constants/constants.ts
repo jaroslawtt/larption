@@ -48,6 +48,9 @@ export {
 export { DOCUMENTS_TAB_TITLES } from "./documents-tab-titles.constant";
 export { DOCUMENTS_TAB_ACTIONS } from "./documents-tab-actions.constant";
 export { DOCUMENTS_TABS } from "./documents-tabs.constant";
-export { DOCUMENTS_VIEWS } from "./documents-views.constant";
+export {
+  DOCUMENTS_VIEW_COOKIE,
+  DOCUMENTS_VIEWS,
+} from "./documents-views.constant";
 export { LOCAL_CHANGES_READ_TIMEOUT } from "./local-changes-read-timeout.constant";
 export { SIDEBAR_NAV_ITEMS } from "./sidebar-nav.constant";

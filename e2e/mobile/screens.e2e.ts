@@ -285,13 +285,6 @@ test("Documents: cards, table, Archive, Trash, search, a space and a folder, the
     [getMain(page).getByRole("button", { name: "Filter" })],
     { minTouchSize: true },
   );
-  await visit(
-    page,
-    "/?view=table",
-    "/?view=table",
-    getMain(page).getByRole("table"),
-    "screens-documents-table",
-  );
   await page.goto("/?tab=archived");
   await expect(getMain(page).getByRole("heading", { level: 1 })).toBeVisible();
   await expectNoSideScroll(page, "/?tab=archived");
@@ -321,6 +314,16 @@ test("Documents: cards, table, Archive, Trash, search, a space and a folder, the
   await expectInViewport(page, [bell]);
   await expectNoSideScroll(page, "the notifications dropdown");
   await shot(page, "screens-notifications");
+  // The table comes last: the page remembers the view it shows in the
+  // `documents-view` cookie (ticket demo-content/05), so the screens above,
+  // opened without `view`, would otherwise draw the table too.
+  await visit(
+    page,
+    "/?view=table",
+    "/?view=table",
+    getMain(page).getByRole("table"),
+    "screens-documents-table",
+  );
 
   await context.close();
 });
