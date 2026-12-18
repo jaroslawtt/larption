@@ -36,6 +36,9 @@ const toCollaborator = ({
 
 type Properties = {
   members: DocumentMembersDto;
+  // The document lies in a space: its members can open it without a role
+  // of their own, so no direct member does not mean "not shared".
+  isInSpace?: boolean;
   // The avatars' ring takes the selected row's fill.
   isOnSelectedRow?: boolean;
 };
@@ -47,11 +50,22 @@ type Properties = {
 // Past the avatars shown, "+N", whose `title` says everyone the row names
 // and how many more. The avatars are `aria-hidden` (CollaboratorAvatars), so
 // a screen reader hears the same text, hidden, once for both widths. No one:
-// "—", read as "Not shared".
+// "—", read as "Not shared" — unless the document lies in a space, whose
+// members read it anyway: then nothing shows, and the hidden text and
+// `title` say "Shared through the space".
 const SharedWithAvatars: FC<Properties> = ({
   members,
+  isInSpace = false,
   isOnSelectedRow = false,
 }) => {
+  if (members.total === 0 && isInSpace) {
+    return (
+      <span title="Shared through the space" className="block min-h-5">
+        <span className="sr-only">Shared through the space</span>
+      </span>
+    );
+  }
+
   if (members.total === 0) {
     return (
       <span title="Not shared" className="text-[12.5px] text-muted-foreground">

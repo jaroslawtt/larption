@@ -241,6 +241,7 @@ const DocumentsTableRow: FC<Properties> = ({
           {isOwn && document.members !== null && (
             <SharedWithAvatars
               members={document.members}
+              isInSpace={document.space !== null}
               isOnSelectedRow={isSelected}
             />
           )}
