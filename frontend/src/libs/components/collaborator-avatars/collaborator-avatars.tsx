@@ -26,6 +26,8 @@ type Properties = {
   collaborators: readonly Collaborator[];
   // People beyond the avatars shown, drawn as a "+N" avatar.
   overflowCount?: number;
+  // The "+N" avatar's `title`, a hint for the mouse.
+  overflowTitle?: string;
   size?: keyof typeof SIZE_CLASS;
   // The ring takes the colour of what the avatars sit on: white by default,
   // the selected-row fill in a selected table row.
@@ -40,10 +42,13 @@ type Properties = {
 // initials until it loads and when it fails (a 404, no network), so offline
 // and with no access the initials stay. The static data holds initials, not
 // names, and a screen reader spelling out "M K" says nothing, so the group is
-// hidden from it; a caller with names gives them in text of its own.
+// hidden from it; a caller with names gives them in text of its own, and may
+// give each avatar its name and "+N" a hint as `title`s for the mouse.
+// Avatars are keyed by position: two people may share initials.
 const CollaboratorAvatars: FC<Properties> = ({
   collaborators,
   overflowCount = 0,
+  overflowTitle,
   size = "sm",
   isOnSelectedRow = false,
 }) => {
@@ -56,9 +61,10 @@ const CollaboratorAvatars: FC<Properties> = ({
           "*:data-[slot=avatar]:ring-row-selected *:data-[slot=avatar-group-count]:ring-row-selected",
       )}
     >
-      {collaborators.map(({ avatar, initials, tone }) => (
+      {collaborators.map(({ avatar, initials, name, tone }, index) => (
         <Avatar
-          key={initials}
+          key={index}
+          title={name}
           className={cn(SIZE_CLASS[size].box, "after:hidden")}
         >
           {avatar !== null && (
@@ -80,6 +86,7 @@ const CollaboratorAvatars: FC<Properties> = ({
       ))}
       {overflowCount > 0 && (
         <AvatarGroupCount
+          title={overflowTitle}
           className={cn(
             SIZE_CLASS[size].box,
             SIZE_CLASS[size].text,

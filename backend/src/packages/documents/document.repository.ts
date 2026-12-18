@@ -994,6 +994,81 @@ class DocumentRepository implements Pick<
     return labels;
   }
 
+  // Who the caller's own documents among `ids` are shared with (ticket
+  // shared-with-column/01): the members with a role of their own (the
+  // owner's or the link's, `direct_role`), not those through the space
+  // alone (ADR-0020); the first `limit` by the time they joined, then by
+  // id, and how many in all. One query for the page: the window functions
+  // number and count each document's members over the primary key's
+  // `document_id` prefix, and only the rows kept are joined to the users.
+  // A document the caller does not own, or one shared with nobody, is
+  // absent. Run in the page's transaction.
+  public async findOwnMembers(
+    { ids, limit, userId }: { ids: string[]; limit: number; userId: string },
+    executor: DatabaseExecutor = this.client,
+  ): Promise<Map<string, { items: DocumentOwnerDto[]; total: number }>> {
+    if (ids.length === 0) {
+      return new Map();
+    }
+
+    const ranked = executor
+      .select({
+        documentId: documentMemberModel.documentId,
+        userId: documentMemberModel.userId,
+        position:
+          sql<number>`(row_number() over (partition by ${documentMemberModel.documentId} order by ${documentMemberModel.createdAt}, ${documentMemberModel.userId}))::int`.as(
+            "position",
+          ),
+        total:
+          sql<number>`(count(*) over (partition by ${documentMemberModel.documentId}))::int`.as(
+            "total",
+          ),
+      })
+      .from(documentMemberModel)
+      .innerJoin(
+        documentModel,
+        eq(documentModel.id, documentMemberModel.documentId),
+      )
+      .where(
+        and(
+          inArray(documentMemberModel.documentId, ids),
+          eq(documentModel.ownerId, userId),
+          isNotNull(documentMemberModel.directRole),
+        ),
+      )
+      .as("ranked");
+    const rows = await executor
+      .select({
+        documentId: ranked.documentId,
+        total: ranked.total,
+        id: userModel.id,
+        email: userModel.email,
+        fullName: userModel.fullName,
+        avatarVersion: userAvatarModel.version,
+      })
+      .from(ranked)
+      .innerJoin(userModel, eq(userModel.id, ranked.userId))
+      .leftJoin(userAvatarModel, eq(userAvatarModel.userId, ranked.userId))
+      .where(sql`${ranked.position} <= ${limit}`)
+      .orderBy(asc(ranked.documentId), asc(ranked.position));
+    const members = new Map<
+      string,
+      { items: DocumentOwnerDto[]; total: number }
+    >();
+
+    for (const { documentId, total, ...member } of rows) {
+      const found = members.get(documentId);
+
+      if (found === undefined) {
+        members.set(documentId, { items: [member], total });
+      } else {
+        found.items.push(member);
+      }
+    }
+
+    return members;
+  }
+
   // The rows findOwnedPage pages through with the same filters; with none,
   // the whole list in that state. One count over the documents: the two
   // sets never overlap, and summing a count per set measured the same

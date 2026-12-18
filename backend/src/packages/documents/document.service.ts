@@ -7,12 +7,14 @@ import {
   type DocumentListQueryDto,
   type DocumentListResponseDto,
   DocumentListScope,
+  type DocumentMembersDto,
   type DocumentMoveRequestDto,
   type DocumentOwnerDto,
   type DocumentResponseDto,
   type DocumentSpaceDto,
   type DocumentSummaryDto,
   type DocumentTrashResponseDto,
+  DocumentValidationRule,
   documentContentValidationSchema,
   getDefaultDocumentListSort,
   getDocumentExcerpt,
@@ -72,6 +74,7 @@ type Constructor = {
     | "findOwnedPage"
     | "findOwnedPlaces"
     | "findOwnLabels"
+    | "findOwnMembers"
     | "findSnippetHeadlines"
     | "updateLifecycle"
     | "updatePlacement"
@@ -171,7 +174,8 @@ const NO_LIFECYCLE_LISTENER: IDocumentLifecycleListener = {
 };
 
 // A list row as the API sends it: ISO dates, the stored excerpt, the owner
-// and the caller's access and own labels.
+// and the caller's access and own labels; on the caller's own row who it is
+// shared with (`members`, none read is nobody), null on anyone else's.
 const toDocumentSummary = (
   {
     access,
@@ -187,6 +191,7 @@ const toDocumentSummary = (
   }: DocumentSummaryObject,
   snippet: DocumentSummaryDto["snippet"],
   labels: DocumentSummaryDto["labels"],
+  members: DocumentMembersDto | undefined,
 ): DocumentSummaryDto => {
   return {
     ...summary,
@@ -202,6 +207,10 @@ const toDocumentSummary = (
     },
     access,
     labels,
+    members:
+      access === DocumentAccess.OWNER
+        ? (members ?? { items: [], total: 0 })
+        : null,
     snippet,
   };
 };
@@ -665,7 +674,7 @@ class DocumentService {
       (value) => value !== undefined,
     );
 
-    const [documents, total, unfilteredTotal, headlines, labels] =
+    const [documents, total, unfilteredTotal, headlines, labels, members] =
       await this.readPage(async (executor) => {
         if (space !== undefined) {
           if (
@@ -713,6 +722,19 @@ class DocumentService {
           { ids: page.map(({ id }) => id), userId },
           executor,
         );
+        // Who the caller's own rows are shared with, for the table's
+        // "Shared with" (ticket shared-with-column/01): one more query by
+        // the page's own ids, in the same snapshot.
+        const members = await this.documentRepository.findOwnMembers(
+          {
+            ids: page
+              .filter(({ access }) => access === DocumentAccess.OWNER)
+              .map(({ id }) => id),
+            limit: DocumentValidationRule.LIST_MEMBERS_MAX,
+            userId,
+          },
+          executor,
+        );
 
         return [
           page,
@@ -725,6 +747,7 @@ class DocumentService {
             : filtered,
           headlines,
           labels,
+          members,
         ] as const;
       });
 
@@ -736,6 +759,7 @@ class DocumentService {
           document,
           headline === undefined ? null : parseSnippet(headline),
           labels.get(document.id) ?? [],
+          members.get(document.id),
         );
       }),
       total,

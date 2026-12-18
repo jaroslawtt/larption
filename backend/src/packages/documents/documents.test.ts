@@ -1089,6 +1089,8 @@ describe("GET /documents", () => {
       snippet: null,
       space: null,
       labels: [],
+      // Shared with nobody (ticket shared-with-column/01).
+      members: { items: [], total: 0 },
     });
     expect(documentListResponseValidationSchema.safeParse(body).success).toBe(
       true,
@@ -1264,6 +1266,199 @@ describe("GET /documents", () => {
       ].sort(),
     );
   });
+  // The table's "Shared with" (ticket shared-with-column/01): on the caller's
+  // own rows the people the document is shared with by its link or by the
+  // owner, the first three by the time they joined and how many in all; on
+  // a row shared with the caller none.
+  describe("members of the caller's own documents", () => {
+    type Members = {
+      items: Record<string, unknown>[];
+      total: number;
+    } | null;
+
+    const joinedAt = (minutes: number): Date => {
+      return new Date(Date.now() - minutes * 60_000);
+    };
+
+    const share = async (
+      documentId: string,
+      people: Author[],
+    ): Promise<void> => {
+      // The first person joined earliest: the order under test is set,
+      // not left to inserts that may share a timestamp.
+      for (const [index, person] of people.entries()) {
+        await database.client.insert(documentMemberModel).values({
+          documentId,
+          userId: person.id,
+          role: "viewer",
+          directRole: "viewer",
+          createdAt: joinedAt(people.length - index),
+        });
+      }
+    };
+
+    const membersOf = (body: ListBody, id: string): Members => {
+      const item = body.items.find((row) => row["id"] === id);
+      expect(item).toBeDefined();
+
+      return item?.["members"] as Members;
+    };
+
+    const personOf = async (person: Author, fullName: string) => {
+      return {
+        id: person.id,
+        email: await emailOf(person),
+        fullName,
+        avatarVersion: null,
+      };
+    };
+
+    test("200: 0, 2 and 5 members; three in join order and the total", async () => {
+      const owner = await signUp("Ada Lovelace");
+      const names = [
+        "Alan Turing",
+        "Grace Hopper",
+        "Edsger Dijkstra",
+        "Barbara Liskov",
+        "Donald Knuth",
+      ];
+      const people: Author[] = [];
+
+      for (const name of names) {
+        people.push(await signUp(name));
+      }
+
+      const alone = await createDocument(owner);
+      const pair = await createDocument(owner);
+      const crowd = await createDocument(owner);
+      await share(pair.id, people.slice(0, 2));
+      // Inserted in reverse join order: the answer must follow the time of
+      // joining, not the insert.
+      for (const [index, person] of people.entries()) {
+        await database.client.insert(documentMemberModel).values({
+          documentId: crowd.id,
+          userId: person.id,
+          role: "editor",
+          directRole: "editor",
+          createdAt: joinedAt(10 - index),
+        });
+      }
+      // The third person has an avatar: its version comes with them.
+      const { version: avatarVersion } = await userAvatarRepository.upsert({
+        contentType: "image/png",
+        sha256: "0".repeat(64),
+        sizeBytes: 1,
+        storageKey: crypto.randomUUID(),
+        userId: people[2]?.id ?? "",
+      });
+
+      const body = await listBody(owner);
+
+      expect(membersOf(body, alone.id)).toEqual({ items: [], total: 0 });
+      expect(membersOf(body, pair.id)).toEqual({
+        items: [
+          await personOf(people[0] as Author, "Alan Turing"),
+          await personOf(people[1] as Author, "Grace Hopper"),
+        ],
+        total: 2,
+      });
+      expect(membersOf(body, crowd.id)).toEqual({
+        items: [
+          await personOf(people[0] as Author, "Alan Turing"),
+          await personOf(people[1] as Author, "Grace Hopper"),
+          {
+            ...(await personOf(people[2] as Author, "Edsger Dijkstra")),
+            avatarVersion,
+          },
+        ],
+        total: 5,
+      });
+      expect(documentListResponseValidationSchema.safeParse(body).success).toBe(
+        true,
+      );
+    });
+
+    test("200: a row shared with the caller has no members; the owner's has the caller", async () => {
+      const owner = await signUp("Ada Lovelace");
+      const member = await signUp("Alan Turing");
+      const other = await signUp("Grace Hopper");
+      const shared = await createDocument(owner);
+      await share(shared.id, [member, other]);
+
+      const own = await listBody(owner);
+      const theirs = await listBody(member);
+
+      expect(membersOf(theirs, shared.id)).toBeNull();
+      expect(membersOf(own, shared.id)).toMatchObject({
+        items: [{ id: member.id }, { id: other.id }],
+        total: 2,
+      });
+    });
+
+    test("200: a member through the space alone is not listed", async () => {
+      const owner = await signUp("Ada Lovelace");
+      const direct = await signUp("Alan Turing");
+      const viaSpace = await signUp("Grace Hopper");
+      const both = await signUp("Barbara Liskov");
+      const created = await createDocument(owner);
+      await share(created.id, [direct]);
+      // Rows a space's recompute writes (ADR-0020): `space_role` only, or
+      // both sources.
+      await database.client.insert(documentMemberModel).values([
+        {
+          documentId: created.id,
+          userId: viaSpace.id,
+          role: "editor",
+          spaceRole: "editor",
+        },
+        {
+          documentId: created.id,
+          userId: both.id,
+          role: "editor",
+          directRole: "viewer",
+          spaceRole: "editor",
+          createdAt: joinedAt(0),
+        },
+      ]);
+
+      const body = await listBody(owner);
+
+      expect(membersOf(body, created.id)).toMatchObject({
+        items: [{ id: direct.id }, { id: both.id }],
+        total: 2,
+      });
+    });
+
+    test("200: Archive and Trash carry the members of their rows", async () => {
+      const owner = await signUp("Ada Lovelace");
+      const member = await signUp("Alan Turing");
+      const archived = await createDocument(owner);
+      const trashed = await createDocument(owner);
+      await share(archived.id, [member]);
+      await share(trashed.id, [member]);
+      await database.client
+        .update(documentModel)
+        .set({ archivedAt: new Date() })
+        .where(eq(documentModel.id, archived.id));
+      await database.client
+        .update(documentModel)
+        .set({ trashedAt: new Date() })
+        .where(eq(documentModel.id, trashed.id));
+      const expected = {
+        items: [await personOf(member, "Alan Turing")],
+        total: 1,
+      };
+
+      const archive = await listBody(owner, "?scope=archived");
+      const trash = await listBody(owner, "?scope=trashed");
+
+      expect(ids(archive)).toEqual([archived.id]);
+      expect(membersOf(archive, archived.id)).toEqual(expected);
+      expect(ids(trash)).toEqual([trashed.id]);
+      expect(membersOf(trash, trashed.id)).toEqual(expected);
+    });
+  });
+
   // Filters, sort and search (ADR-0012, decisions 1–4).
   describe("filters, sort and search", () => {
     const DAY = 24 * 60 * 60_000;

@@ -100,6 +100,8 @@ const makeItems = (tab: DocumentsTab, hasSpace = false): DocumentListItem[] => {
           }
         : null,
     labels: [],
+    // Shared with nobody on the user's own rows; not known on Document 2.
+    members: tab === "all" && index === 2 ? null : { items: [], total: 0 },
   }));
 };
 
@@ -383,6 +385,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Owner",
       "Access",
       "Space",
+      "Shared with",
       "Labels",
       "Versions",
       "Last edited",
@@ -400,6 +403,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Owner",
       "Access",
       "Space",
+      "Shared with",
       "Labels",
       "Versions",
       "Created",
@@ -412,6 +416,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "GHYou",
       "Owner",
       "",
+      "—Not shared",
       "",
       "1",
       "1 Sep",
@@ -447,6 +452,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
         "Owner",
         "Access",
         "Space",
+        "Shared with",
         "Labels",
         "Created",
         "Last edited",
@@ -461,6 +467,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
         "Owner",
         "Access",
         "Space",
+        "Shared with",
         "Labels",
         "Versions",
         "Created",
@@ -468,7 +475,16 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       ],
     ],
     [
-      ["owner", "access", "space", "labels", "versions", "created", "edited"],
+      [
+        "owner",
+        "access",
+        "space",
+        "shared-with",
+        "labels",
+        "versions",
+        "created",
+        "edited",
+      ],
       ["", "Name", "Actions"],
     ],
   ] as const)(
@@ -514,6 +530,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Name",
       "Access",
       "Space",
+      "Shared with",
       "Labels",
       "Versions",
       "Last edited",
@@ -523,6 +540,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "",
       "Document 2SharedOpen",
       "Can edit",
+      "",
       "",
       "",
       "2",
@@ -541,6 +559,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Name",
       "Owner",
       "Space",
+      "Shared with",
       "Labels",
       "Versions",
       "Last edited",
@@ -551,6 +570,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Document 1Open",
       "GHYou",
       "",
+      "—Not shared",
       "",
       "1",
       "1 hours ago",
@@ -568,6 +588,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       "Owner",
       "Access",
       "Space",
+      "Shared with",
       "Labels",
       "Last edited",
       "Actions",
@@ -591,6 +612,7 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
     expect(getHeaderNames()).toEqual([
       "",
       "Name",
+      "Shared with",
       "Labels",
       "Versions",
       "Created",
@@ -602,45 +624,54 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
   it.each([
     // Выбор 29 + Name не уже 160 + видимые колонки (+ Actions 52): узкие
     // ширины от 768px, широкие от 1536px.
+    // Owner, Access, Space, Shared with (56 / 100), Labels, Versions,
+    // Last edited: «Shared with» (shared-with-column/01) взяла место у
+    // Owner, Access, Space, Labels и, от 1536px, у Last edited.
     [
       "all",
       ["created"],
-      29 + 160 + 130 + 100 + 110 + 120 + 80 + 130 + 52,
-      29 + 160 + 190 + 120 + 150 + 200 + 90 + 170 + 52,
+      29 + 160 + 120 + 90 + 100 + 56 + 110 + 80 + 130 + 52,
+      29 + 160 + 160 + 110 + 130 + 100 + 200 + 90 + 150 + 52,
     ],
     [
       "all",
       ["owner", "created"],
-      29 + 160 + 100 + 110 + 120 + 80 + 130 + 52,
-      29 + 160 + 120 + 150 + 200 + 90 + 170 + 52,
+      29 + 160 + 90 + 100 + 56 + 110 + 80 + 130 + 52,
+      29 + 160 + 110 + 130 + 100 + 200 + 90 + 150 + 52,
     ],
     [
       "all",
       ["access", "created"],
-      29 + 160 + 130 + 110 + 120 + 80 + 130 + 52,
-      29 + 160 + 190 + 150 + 200 + 90 + 170 + 52,
+      29 + 160 + 120 + 100 + 56 + 110 + 80 + 130 + 52,
+      29 + 160 + 160 + 130 + 100 + 200 + 90 + 150 + 52,
+    ],
+    [
+      "all",
+      ["shared-with", "created"],
+      29 + 160 + 120 + 90 + 100 + 110 + 80 + 130 + 52,
+      29 + 160 + 160 + 110 + 130 + 200 + 90 + 150 + 52,
     ],
     [
       "trashed",
       [],
-      29 + 160 + 120 + 80 + 110 + 150 + 52,
-      29 + 160 + 200 + 90 + 120 + 200 + 52,
+      29 + 160 + 56 + 110 + 80 + 110 + 150 + 52,
+      29 + 160 + 100 + 200 + 90 + 120 + 200 + 52,
     ],
     [
       "all",
       [],
-      29 + 160 + 130 + 100 + 110 + 120 + 80 + 110 + 130 + 52,
-      29 + 160 + 190 + 120 + 150 + 200 + 90 + 120 + 170 + 52,
+      29 + 160 + 120 + 90 + 100 + 56 + 110 + 80 + 110 + 130 + 52,
+      29 + 160 + 160 + 110 + 130 + 100 + 200 + 90 + 120 + 150 + 52,
     ],
     [
       "archived",
       ["versions", "created", "edited"],
-      29 + 160 + 120 + 52,
-      29 + 160 + 200 + 52,
+      29 + 160 + 56 + 110 + 52,
+      29 + 160 + 100 + 200 + 52,
     ],
     [
       "archived",
-      ["labels", "versions", "created", "edited"],
+      ["shared-with", "labels", "versions", "created", "edited"],
       29 + 160 + 52,
       29 + 160 + 52,
     ],
@@ -727,10 +758,10 @@ describe("DocumentsTable: колонки (document-filters/05)", () => {
       expect(header.style.width).toBe("");
     }
 
-    const [, , , , , , , , edited, actions] =
+    const [, , , , , , , , , edited, actions] =
       screen.getAllByRole("columnheader");
 
-    expect(edited).toHaveClass("w-[110px]", "md:w-[130px]", "2xl:w-[170px]");
+    expect(edited).toHaveClass("w-[110px]", "md:w-[130px]", "2xl:w-[150px]");
     expect(actions).toHaveClass("w-11", "md:w-[52px]");
   });
 });
@@ -988,8 +1019,8 @@ describe("DocumentsTable: колонки Owner и Access, бейдж Shared (ADR
   it("«Last edited» — только время, у своей строки и у чужой, без «· You»", () => {
     renderTable();
 
-    expect(getCell("Document 1", 7)).toHaveTextContent(/^1 hours ago$/);
-    expect(getCell("Document 2", 7)).toHaveTextContent(/^2 hours ago$/);
+    expect(getCell("Document 1", 8)).toHaveTextContent(/^1 hours ago$/);
+    expect(getCell("Document 2", 8)).toHaveTextContent(/^2 hours ago$/);
     expect(screen.queryByText(/· You/)).toBeNull();
   });
 
@@ -1624,16 +1655,19 @@ describe("DocumentsTable: метки (ADR-0031, document-labels/04)", () => {
   const getBar = (): HTMLElement =>
     screen.getByRole("group", { name: "Selected documents" });
 
-  it("колонка Labels после Space: чипы строки в одну линию, у строки без меток ячейка пуста; скрыта до 768px", () => {
+  it("колонка Labels после Space и Shared with: чипы строки в одну линию, у строки без меток ячейка пуста; скрыта до 768px", () => {
     renderLabelled();
 
     const headers = getHeaderNames();
     const labelsIndex = headers.indexOf("Labels");
 
-    expect(headers[labelsIndex - 1]).toBe("Space");
+    expect(headers.slice(labelsIndex - 2, labelsIndex)).toEqual([
+      "Space",
+      "Shared with",
+    ]);
     expect(getHeader("Labels")).toHaveClass("max-md:hidden");
-    // 120px below 1536 px (one chip and "+N"), 200px from there.
-    expect(getHeader("Labels")).toHaveClass("md:w-[120px]", "2xl:w-[200px]");
+    // 110px below 1536 px (one chip and "+N"), 200px from there.
+    expect(getHeader("Labels")).toHaveClass("md:w-[110px]", "2xl:w-[200px]");
 
     const cell = within(getRow("Document 1")).getAllByRole("cell")[labelsIndex];
     const list = within(cell ?? document.body).getByRole("list", {
@@ -1772,4 +1806,228 @@ describe("DocumentsTable: метки (ADR-0031, document-labels/04)", () => {
       ).toEqual(items);
     },
   );
+});
+
+describe("DocumentsTable: Shared with (shared-with-column/01)", () => {
+  const person = (
+    index: number,
+    fullName: string,
+    avatarVersion: null | number = null,
+  ) => ({
+    id: `5e000000-0000-4000-8000-00000000000${String(index)}`,
+    email: `person${String(index)}@example.com`,
+    fullName,
+    avatarVersion,
+  });
+  const ALAN = person(1, "Alan Turing");
+  const GRACE = person(2, "Grace Hopper", 4);
+  const EDSGER = person(3, "Edsger Dijkstra");
+
+  // Document 1 — ни с кем, Document 3 — с двумя, Document 2 (общий) несёт
+  // участников, но ячейка у чужой строки всё равно пуста. На Archive и
+  // Trash все три строки свои: Document 2 там — с пятью.
+  const makeSharedItems = (
+    tab: DocumentsTab = "all",
+    crowd = false,
+  ): DocumentListItem[] =>
+    makeItems(tab).map((item, index) => ({
+      ...item,
+      members:
+        index === 0
+          ? { items: [], total: 0 }
+          : index === 2
+            ? { items: [ALAN, GRACE], total: 2 }
+            : { items: [ALAN, GRACE, EDSGER], total: crowd ? 5 : 3 },
+    }));
+
+  const renderShared = (
+    tab: DocumentsTab = "all",
+    hiddenColumns: readonly DocumentsColumn[] = ["created"],
+    crowd = false,
+  ): void => {
+    renderTable(tab, {}, hiddenColumns, makeSharedItems(tab, crowd));
+  };
+
+  const getRow = (title: string): HTMLElement => {
+    const row = screen.getByRole("link", { name: title }).closest("tr");
+
+    if (row === null) {
+      throw new Error(`no row of ${title}`);
+    }
+
+    return row;
+  };
+
+  const getSharedCell = (title: string): HTMLElement => {
+    const index = getHeaderNames().indexOf("Shared with");
+    const cell = within(getRow(title)).getAllByRole("cell")[index];
+
+    if (cell === undefined) {
+      throw new Error(`no Shared with cell of ${title}`);
+    }
+
+    return cell;
+  };
+
+  // Аватары одной ширины: узкий вариант (ниже 1536px) или широкий.
+  const getAvatars = (cell: HTMLElement, width: "compact" | "wide") => {
+    const group = cell.querySelector(`[data-slot="shared-with-${width}"]`);
+
+    if (group === null) {
+      throw new Error(`no ${width} avatars`);
+    }
+
+    return {
+      group,
+      titles: [...group.querySelectorAll("[data-slot=avatar]")].map((avatar) =>
+        avatar.getAttribute("title"),
+      ),
+      count: group.querySelector("[data-slot=avatar-group-count]"),
+    };
+  };
+
+  it("видна без cookie: после Space, перед Labels; заголовок — иконка, имя скрыто ниже 1536px и есть в title", () => {
+    renderShared();
+
+    const headers = getHeaderNames();
+    const index = headers.indexOf("Shared with");
+
+    expect(headers.slice(index - 1, index + 2)).toEqual([
+      "Space",
+      "Shared with",
+      "Labels",
+    ]);
+
+    const header = getHeader("Shared with");
+
+    expect(header).toHaveAttribute("title", "Shared with");
+    expect(header).toHaveClass("max-md:hidden", "md:w-[56px]", "2xl:w-[100px]");
+    expect(within(header).getByText("Shared with")).toHaveClass(
+      "max-2xl:sr-only",
+    );
+    expect(header.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(within(header).queryByRole("button")).toBeNull();
+    expect(header).not.toHaveAttribute("aria-sort");
+  });
+
+  it("своя строка без участников — «—» с доступным именем и title «Not shared»", () => {
+    renderShared();
+
+    const cell = getSharedCell("Document 1");
+
+    expect(cell).toHaveTextContent(/^—Not shared$/);
+    expect(within(cell).getByText("—")).toHaveAttribute("aria-hidden", "true");
+    expect(within(cell).getByText("Not shared")).toHaveClass("sr-only");
+    expect(cell.querySelector("[title='Not shared']")).not.toBeNull();
+    expect(cell).toHaveClass("max-md:hidden");
+  });
+
+  it("два участника: оба аватара с полным именем в title, без «+N»; узкая колонка — один и «+1»", () => {
+    renderShared();
+
+    const cell = getSharedCell("Document 3");
+    const wide = getAvatars(cell, "wide");
+    const compact = getAvatars(cell, "compact");
+
+    expect(within(cell).getByText("Alan Turing, Grace Hopper")).toHaveClass(
+      "sr-only",
+    );
+    expect(wide.titles).toEqual(["Alan Turing", "Grace Hopper"]);
+    expect(wide.count).toBeNull();
+    expect(wide.group).toHaveClass("max-2xl:hidden");
+    // Аватары скрыты от screen reader: он слышит скрытый текст выше.
+    expect(wide.group.firstElementChild).toHaveAttribute("aria-hidden", "true");
+    expect(compact.titles).toEqual(["Alan Turing"]);
+    expect(compact.count).toHaveTextContent("+1");
+    expect(compact.count).toHaveAttribute("title", "Alan Turing, Grace Hopper");
+    expect(compact.group).toHaveClass("2xl:hidden");
+    // Инициалы, а у Grace Hopper — её картинка по адресу с ?v=.
+    expect(wide.group).toHaveTextContent("ATGH");
+  });
+
+  it("пять участников: три аватара и «+2» с title «… and 2 more»; узкая колонка — один и «+4»", () => {
+    renderShared("archived", ["created"], true);
+
+    const cell = getSharedCell("Document 2");
+    const wide = getAvatars(cell, "wide");
+    const compact = getAvatars(cell, "compact");
+    const text = "Alan Turing, Grace Hopper, Edsger Dijkstra and 2 more";
+
+    expect(within(cell).getByText(text)).toHaveClass("sr-only");
+    expect(wide.titles).toEqual([
+      "Alan Turing",
+      "Grace Hopper",
+      "Edsger Dijkstra",
+    ]);
+    expect(wide.count).toHaveTextContent("+2");
+    expect(wide.count).toHaveAttribute("title", text);
+    expect(compact.titles).toEqual(["Alan Turing"]);
+    expect(compact.count).toHaveTextContent("+4");
+    expect(compact.count).toHaveAttribute("title", text);
+  });
+
+  it("чужая строка — ячейка пуста, даже если участники пришли", () => {
+    renderShared();
+
+    const cell = getSharedCell("Document 2");
+
+    expect(cell).toBeEmptyDOMElement();
+    expect(cell).toHaveClass("max-md:hidden");
+  });
+
+  it("строка с неизвестными участниками (null) — ячейка пуста, не «Not shared»", () => {
+    renderTable(
+      "all",
+      {},
+      ["created"],
+      makeSharedItems().map((item, index) =>
+        index === 0 ? { ...item, members: null } : item,
+      ),
+    );
+
+    expect(getSharedCell("Document 1")).toBeEmptyDOMElement();
+  });
+
+  it("cookie shared-with скрывает колонку в шапке и строках, остальные на месте", () => {
+    renderShared("all", ["created", "shared-with"]);
+
+    expect(getHeaderNames()).toEqual([
+      "",
+      "Name",
+      "Owner",
+      "Access",
+      "Space",
+      "Labels",
+      "Versions",
+      "Last edited",
+      "Actions",
+    ]);
+    expect(screen.queryByText("Not shared")).toBeNull();
+    expect(document.querySelector("[data-slot=shared-with]")).toBeNull();
+  });
+
+  it.each(["archived", "trashed"] as const)(
+    "%s: колонка первой после Name",
+    (tab) => {
+      renderShared(tab);
+
+      expect(getHeaderNames().slice(1, 3)).toEqual(["Name", "Shared with"]);
+      expect(getSharedCell("Document 1")).toHaveTextContent(/^—Not shared$/);
+      expect(
+        getAvatars(getSharedCell("Document 2"), "wide").titles,
+      ).toHaveLength(3);
+    },
+  );
+
+  it("выбранная строка: кольцо аватаров — цвета выбранной строки", () => {
+    renderShared();
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Select Document 3" }),
+    );
+
+    expect(
+      getAvatars(getSharedCell("Document 3"), "wide").group.firstElementChild,
+    ).toHaveClass("*:data-[slot=avatar]:ring-row-selected");
+  });
 });

@@ -2,6 +2,7 @@ import {
   DocumentLabelMatch,
   type DocumentLabelMatchValue,
   DocumentListSort,
+  DocumentValidationRule,
   LABEL_COLORS,
   LabelRule,
 } from "@shared/index";
@@ -30,7 +31,11 @@ import { userModel } from "~/packages/users/user.model";
 // `labels` of 5 ids under `any` (every own document matches: the worst case)
 // and of 3 under `all` (200 match), each with and without `q`; GET /labels
 // with its counts (LabelRepository.findAllOwned); and the page's labels
-// (DocumentRepository.findOwnLabels) for 24 and 240 ids. It prints the
+// (DocumentRepository.findOwnLabels) for 24 and 240 ids. Since ticket
+// shared-with-column/01 the reader's own document g is shared with g mod 6
+// of the other users (0 to 5 members, 5 000 rows), so the list also reads
+// the members of its own rows (DocumentRepository.findOwnMembers, timed
+// alone for 24 and 240 ids too). It prints the
 // EXPLAIN ANALYZE of each query as the repositories send them (captured by
 // a drizzle logger).
 //
@@ -45,6 +50,7 @@ const DOCUMENTS = Number(process.env["LABELS_BENCH_DOCUMENTS"] ?? 100_000);
 const OWN = 2000;
 const SHARED = 500;
 const OTHER_USERS = 50;
+const MEMBERS_MAX = 5;
 const LABELS = LabelRule.LABELS_MAX;
 const LABELS_PER_DOCUMENT = LabelRule.DOCUMENT_LABELS_MAX;
 const BATCH = 10_000;
@@ -112,6 +118,19 @@ const seed = async (reader: string, others: string[]): Promise<string[]> => {
     select id, ${reader}::uuid, 'viewer', 'viewer' from documents
     where owner_id = any(${uuidArray(others)})
       and split_part(title, ' ', 2)::int between ${OWN + 1} and ${OWN + SHARED}
+  `);
+
+  // Who the reader's own documents are shared with (ticket
+  // shared-with-column/01): document g has g mod 6 members, joined a second
+  // apart.
+  await database.client.execute(sql`
+    insert into document_members (document_id, user_id, role, direct_role, created_at)
+    select d.id, (${uuidArray(others)})[1 + (split_part(d.title, ' ', 2)::int + k) % ${OTHER_USERS}],
+      'viewer', 'viewer', now() - make_interval(secs => k)
+    from documents d
+    cross join generate_series(0, ${MEMBERS_MAX - 1}) k
+    where d.owner_id = ${reader}::uuid
+      and k < split_part(d.title, ' ', 2)::int % ${MEMBERS_MAX + 1}
   `);
 
   const labels = await database.client.execute<{ id: string }>(sql`
@@ -260,6 +279,9 @@ const measure = async (reader: string, labelIds: string[]) => {
     console.log(
       `page labels (DocumentRepository.findOwnLabels, ${ids.length} ids, ${LABELS_PER_DOCUMENT} labels each on the own ones) [budget ≤ 5 ms]: ${await time(RUNS, () => loggedDocuments.findOwnLabels({ ids, userId: reader }))}`,
     );
+    console.log(
+      `page members (DocumentRepository.findOwnMembers, ${ids.length} ids, 0 to ${MEMBERS_MAX} members each, first ${DocumentValidationRule.LIST_MEMBERS_MAX}): ${await time(RUNS, () => loggedDocuments.findOwnMembers({ ids, limit: DocumentValidationRule.LIST_MEMBERS_MAX, userId: reader }))}`,
+    );
   }
 
   for (const { labelMatch, labels, what } of filters) {
@@ -308,6 +330,13 @@ const measure = async (reader: string, labelIds: string[]) => {
   await explainLast("page labels, 240 ids", () =>
     loggedDocuments.findOwnLabels({
       ids: page.items.map(({ id }) => id),
+      userId: reader,
+    }),
+  );
+  await explainLast("page members, 240 ids", () =>
+    loggedDocuments.findOwnMembers({
+      ids: page.items.map(({ id }) => id),
+      limit: DocumentValidationRule.LIST_MEMBERS_MAX,
       userId: reader,
     }),
   );

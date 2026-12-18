@@ -21,6 +21,7 @@ const DOCUMENT = {
   },
   access: "owner",
   labels: [],
+  members: { items: [], total: 0 },
   snippet: null,
   space: null,
 } as const satisfies DocumentSummaryDto;

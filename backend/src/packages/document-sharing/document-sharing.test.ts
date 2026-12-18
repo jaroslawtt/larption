@@ -420,6 +420,8 @@ describe("GET /documents?scope=", () => {
           // The place is the owner's alone (ADR-0020, decision 3).
           space: null,
           labels: [],
+          // Who else has it is the owner's to see (shared-with-column/01).
+          members: null,
         },
       ],
       total: 1,

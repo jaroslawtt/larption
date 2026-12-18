@@ -11,6 +11,10 @@ const DocumentValidationRule = {
   // GET /documents: the most characters of the `title`, `owner` and `q`
   // filters, after trim (ADR-0012, decision 1).
   LIST_TEXT_MAX_LENGTH: 200,
+  // GET /documents: the members a row of the caller's own document names
+  // (ticket shared-with-column/01): the table's "Shared with" draws three
+  // avatars and "+N" from the row's `total`.
+  LIST_MEMBERS_MAX: 3,
   // GET /documents: `pageSize` when the query has none, and its largest value.
   // The largest is the card view's after ten "Show more" (240, ADR-0015,
   // «Уточнение 2026-12-13»), asked for in one request; the table's pages stay

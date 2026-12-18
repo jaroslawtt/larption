@@ -295,7 +295,7 @@ Columns (ADR-0012, decision 7; ticket document-filters/05, its «Решено
 при согласовании»): the table's "Columns" button (`DocumentsColumnsMenu`,
 a shadcn `DropdownMenu` of `DropdownMenuCheckboxItem`s, table view only)
 shows and hides "Owner" (on "All documents" only, first after "Name",
-130px, 190px from 1536px, shown by default, not a sort: the owner's avatar and full name,
+120px, 160px from 1536px, shown by default, not a sort: the owner's avatar and full name,
 "You" for the user's own; the email is not drawn, it is in the cell's
 `title` and in the hidden text a screen reader hears, "Ada Lovelace,
 ada@example.com", so two owners of one name differ), "Access" (on "All
@@ -304,18 +304,30 @@ an icon and what the user may do, "Owner" with a crown in `muted-foreground`
 for an own row, "Can edit" with a pencil, "Can view" with an eye in
 `foreground-600`, the icon `foreground-400`, no colour:
 `DOCUMENT_ACCESS_LABELS`, `DOCUMENT_ACCESS_ICONS`; ADR-0015, decision 5),
-"Space" (on "All documents" only, after "Access"; ADR-0020), "Labels"
-(on every tab, after "Space", 120px with one chip and "+N", 200px with
+"Space" (on "All documents" only, after "Access"; ADR-0020), "Shared
+with" (on every tab, after "Space", first on Archive and Trash; ticket
+shared-with-column/01: 56px below 1536px, where its heading is the
+`users` icon alone, the name kept as the heading's hidden text and its
+`title`, 100px with the name from there; shown by default, not a sort:
+`SharedWithAvatars` on the user's own rows, from the row's `members`: the
+avatars of the people it is shared with in the order they joined, one and
+"+N" below 1536px, three and "+N" from there, drawn as an owner's avatar
+of a shared row, `MEDIUM`, or their picture, each with the full name as
+`title`; "+N"'s `title` and the hidden text a screen reader hears, once for
+both widths, say "Alan Turing, Grace Hopper, Edsger Dijkstra and 2 more";
+nobody: "—" read as "Not shared"; a row shared with the user and a row
+whose members are not known, offline, have an empty cell), "Labels"
+(on every tab, after "Shared with", 110px with one chip and "+N", 200px with
 three chips and "+N" from 1536px, shown by default, a tag icon, not a
 sort: the user's own labels of the row as chips in one line, ADR-0031,
 ticket document-labels/04, `labels.md`), "Versions", "Created" and "Last edited" / on Trash "Deleted"
 (`DOCUMENTS_TAB_COLUMNS`); the row selection and the "…" menu always
 show and are not in the menu. The menu is a checklist: the button carries
 a columns icon and a muted count pill "shown/total" that counts "Name"
-too (7/8 on "All documents" with the default choice, 4/5 on Archive and
-Trash), and its accessible name says it in words ("Columns, 7 of 8
-shown"). A cookie written before "Labels" names it not, so the column
-shows for every user until they hide it. Under the label "Show in table" the first row is "Name",
+too (8/9 on "All documents" with the default choice, 5/6 on Archive and
+Trash), and its accessible name says it in words ("Columns, 8 of 9
+shown"). A cookie written before "Labels" or "Shared with" names neither,
+so the column shows for every user until they hide it. Under the label "Show in table" the first row is "Name",
 checked and disabled, with a lock ("Name, always shown"); each column's
 row has the icon its heading has (`DOCUMENTS_COLUMN_ICONS`, "Name"
 `DOCUMENTS_NAME_COLUMN_ICON`, the clock for
@@ -335,7 +347,8 @@ focus returns to the button).
 like every list label; 120px, between "Versions" and "Last edited") is
 hidden by default. The choice is one for every tab, kept in the cookie
 `documents-hidden-columns`: the hidden names (`DOCUMENTS_COLUMNS`:
-`owner`, `access`, `space`, `versions`, `created`, `edited`) joined by commas, written
+`owner`, `access`, `space`, `shared-with`, `labels`, `versions`,
+`created`, `edited`) joined by commas, written
 URL-encoded (`versions%2Ccreated`; Next's `cookies()` decodes it); an
 empty value hides nothing. `documents.tsx` reads it with `cookies()`
 (`getHiddenDocumentColumns`: no cookie, an unknown name, a name twice,
@@ -358,16 +371,21 @@ keeps "Name" at 160px or more, and below that it scrolls sideways in its
 container (ADR-0012, «Уточнение 2026-10-21 (Columns)»). The columns have
 two sets of widths (`COLUMN_WIDTHS` from 768px, `WIDE_COLUMN_WIDTHS` from
 1536px, `2xl`; ticket document-labels/04): the default columns of "All
-documents" take 751px below 1536px, so at 1280px, next to the sidebar,
-the table fits its 968px and "Name" has 217px; from 1536px they take
-1001px of the 1224px there. The `min-width` follows: `--table-min-width`
+documents" take 767px below 1536px, so at 1280px, next to the sidebar,
+the table fits its 968px and "Name" has 201px; from 1536px they take
+1021px of the 1224px there, "Name" 203px. "Shared with" (ticket
+shared-with-column/01) took its room from the others: below 1536px
+"Owner" 130→120, "Access" 100→90, "Space" 110→100 and "Labels" 120→110px,
+from 1536px "Owner" 190→160, "Access" 120→110, "Space" 150→130 and "Last
+edited" 170→150px; before it "Name" had 217px at 1280px and 223px at
+1536px. The `min-width` follows: `--table-min-width`
 and `--table-min-width-wide`. That holds from
 768px (`md`) only: the `min-width` is a CSS variable (`--table-min-width`)
 read by `md:min-w-(--table-min-width)`, and the columns' widths are `md:`
 classes. Below 768px the table is `w-full` with no minimum and shows
 "Name", "Edited" ("Deleted" on Trash, 110px) and the row's "…" (44px, a
 40×40 button) only; every other `th` and `td` (the selection checkbox,
-Owner, Access, Space, Versions, Created) has `max-md:hidden`, so it does
+Owner, Access, Space, Shared with, Labels, Versions, Created) has `max-md:hidden`, so it does
 not scroll sideways. A phone has no multi-row selection and no selection
 bar, and no Columns menu (nothing to choose). The "New document" row's
 link sits in one cell under "Name": a cell spanning every column would, with
@@ -392,8 +410,8 @@ the lines between rows (`border-muted`), and before each column name its
 property icon (`DOCUMENTS_COLUMN_ICONS`: `type` for "Name", `user`, `key`,
 `hash`, `calendar`, `clock`; `aria-hidden` inside the heading's button, so
 a heading is still read as "Name", "Access"). A row is 40px, and 52px on
-Trash, whose "Deleted" holds two lines; "Owner" is 130px, "Access" 100px
-(190px and 120px from 1536px), and `min-width` counts both. A row has three more behaviours (ticket
+Trash, whose "Deleted" holds two lines; "Owner" is 120px, "Access" 90px
+(160px and 110px from 1536px), and `min-width` counts both. A row has three more behaviours (ticket
 documents-redesign/05, ADR-0015, decisions 5 and 6). "Open": after the
 title and its badges a second `Link` to the same document, `ml-auto`, with
 `tabIndex={-1}` and `aria-hidden="true"`, so the title stays the row's one
@@ -800,7 +818,23 @@ two or `null`; `owner` the document's owner, the caller for their own;
 case aside, never anyone else's (`[]` when the key is missing, so an older
 answer parses; read by a second query for the page's ids in the same
 transaction, `findOwnLabels`), in every
-scope; `scope=archived` the caller's own
+scope, and `members` (ticket shared-with-column/01): on the caller's own row
+`{ items, total }`, who the document is shared with, `items` the first
+three (`DocumentValidationRule.LIST_MEMBERS_MAX`) in the owner's shape
+`{ id, email, fullName, avatarVersion }` by the time they joined
+(`document_members.created_at`, then the user id), `total` how many in all,
+`{ items: [], total: 0 }` for nobody; only members with a role of their own
+(`direct_role`, by the link or the owner), never the owner and not a member
+through the document's space alone (ADR-0020: the "Space" column names the
+space); `null` on a row shared with the caller, whom the owner's Share
+dialog is not shown either, and when the key is missing, so an older answer
+parses. It is a third query by the page's own ids in the same transaction
+(`findOwnMembers`): `row_number()` and `count(*)` over the members of each
+document, the first three joined to `users` and `user_avatars`; at 100 000
+rows (`bench:document-labels`, the reader's 2000 own documents shared with
+0 to 5 people each) it takes 1.2 ms (median) for 24 ids and 2.4 ms for 240,
+and the whole list page stayed within the run-to-run spread (24 rows: 7.9
+before, 8.5 ms after; 240 rows: 16.2 and 16.1 ms); `scope=archived` the caller's own
 archived documents not in Trash, in the same order (the index, rows
 of another state skipped); `scope=trashed` the caller's own documents in
 Trash by `trashed_at desc, id desc`, both with `access: "owner"`. The owner is

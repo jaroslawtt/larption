@@ -22,6 +22,7 @@ const row = {
   snippet: null,
   space: null,
   labels: [],
+  members: { items: [], total: 0 },
 };
 
 const page = { total: 1, unfilteredTotal: 1, page: 1, pageSize: 8 };
@@ -106,5 +107,43 @@ describe("a list row's owner avatar", () => {
         false,
       );
     }
+  });
+});
+
+// Who the caller's own row is shared with (ticket shared-with-column/01).
+describe("a list row's members", () => {
+  const member = (index: number) => ({
+    id: `m${String(index)}`,
+    email: `m${String(index)}@example.com`,
+    fullName: `Member ${String(index)}`,
+    avatarVersion: null,
+  });
+  const membersOf = (item: unknown): unknown =>
+    documentListResponseValidationSchema.parse({ items: [item], ...page })
+      .items[0]?.members;
+
+  it("a missing key reads as null, so an older backend still parses", () => {
+    const older = Object.fromEntries(
+      Object.entries(row).filter(([key]) => key !== "members"),
+    );
+
+    expect(membersOf(older)).toBeNull();
+    expect(membersOf({ ...row, members: null })).toBeNull();
+  });
+
+  it("three members at most, in the owner's shape, and the total", () => {
+    const three = { items: [1, 2, 3].map(member), total: 5 };
+
+    expect(membersOf({ ...row, members: three })).toEqual(three);
+    expect(
+      parses({
+        ...row,
+        members: { items: [1, 2, 3, 4].map(member), total: 4 },
+      }),
+    ).toBe(false);
+    expect(parses({ ...row, members: { items: [], total: -1 } })).toBe(false);
+    expect(
+      parses({ ...row, members: { items: [{ id: "m1" }], total: 1 } }),
+    ).toBe(false);
   });
 });

@@ -33,6 +33,7 @@ const LIST = {
       snippet: null,
       space: null,
       labels: [],
+      members: { items: [], total: 0 },
     },
   ],
   total: 9,

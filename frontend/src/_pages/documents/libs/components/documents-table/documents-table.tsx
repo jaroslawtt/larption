@@ -58,18 +58,24 @@ type DocumentId = DocumentListItem["id"];
 // scrolls sideways in its container (shadcn's `Table` wraps it in
 // `overflow-x-auto`) instead of squeezing the titles or cutting the
 // right-hand columns off. The narrower set keeps the default columns of
-// "All documents" (751 px with the selection and the actions) inside the
-// 968 px a 1280 px window leaves next to the sidebar, so "Name" has 217 px
-// there; wider windows get the roomier set. "Owner" holds the owner's 22px
-// avatar, its 8px gap and a name (the email is in the cell's `title`),
-// "Access" an icon and "Can edit", "Labels" one chip and "+N" (three
-// chips and "+N" from 1536 px, `LabelChips`' `isCompact`).
+// "All documents" (767 px with the selection and the actions) inside the
+// 968 px a 1280 px window leaves next to the sidebar, so "Name" has 201 px
+// there; wider windows get the roomier set, where they take 1021 px of the
+// 1224 px a 1536 px window leaves, "Name" 203 px. "Owner" holds the owner's
+// 22px avatar, its 8px gap and a name (the email is in the cell's `title`),
+// "Access" an icon and "Can edit", "Shared with" one avatar and "+N" with
+// an icon for a heading (three avatars and "+N" under "Shared with" from
+// 1536 px, `SharedWithAvatars`), "Labels" one chip and "+N" (three chips
+// and "+N" from 1536 px, `LabelChips`' `isCompact`). "Shared with" (ticket
+// shared-with-column/01) took its room from "Owner", "Access", "Space",
+// "Labels" and, from 1536 px, "Last edited".
 const COLUMN_WIDTHS = {
   selection: 29,
-  owner: 130,
-  access: 100,
-  space: 110,
-  labels: 120,
+  owner: 120,
+  access: 90,
+  space: 100,
+  "shared-with": 56,
+  labels: 110,
   versions: 80,
   created: 110,
   edited: 130,
@@ -79,13 +85,14 @@ const COLUMN_WIDTHS = {
 
 const WIDE_COLUMN_WIDTHS = {
   selection: 29,
-  owner: 190,
-  access: 120,
-  space: 150,
+  owner: 160,
+  access: 110,
+  space: 130,
+  "shared-with": 100,
   labels: 200,
   versions: 90,
   created: 120,
-  edited: 170,
+  edited: 150,
   deleted: 200,
   actions: 52,
 } as const satisfies Record<keyof typeof COLUMN_WIDTHS, number>;
@@ -99,13 +106,14 @@ const NAME_MIN_WIDTH = 160;
 // from the source.
 const COLUMN_WIDTH_CLASSES = {
   selection: "md:w-[29px]",
-  owner: "md:w-[130px] 2xl:w-[190px]",
-  access: "md:w-[100px] 2xl:w-[120px]",
-  space: "md:w-[110px] 2xl:w-[150px]",
-  labels: "md:w-[120px] 2xl:w-[200px]",
+  owner: "md:w-[120px] 2xl:w-[160px]",
+  access: "md:w-[90px] 2xl:w-[110px]",
+  space: "md:w-[100px] 2xl:w-[130px]",
+  "shared-with": "md:w-[56px] 2xl:w-[100px]",
+  labels: "md:w-[110px] 2xl:w-[200px]",
   versions: "md:w-[80px] 2xl:w-[90px]",
   created: "md:w-[110px] 2xl:w-[120px]",
-  edited: "w-[110px] md:w-[130px] 2xl:w-[170px]",
+  edited: "w-[110px] md:w-[130px] 2xl:w-[150px]",
   deleted: "w-[110px] md:w-[150px] 2xl:w-[200px]",
   actions: "w-11 md:w-[52px]",
 } as const;
@@ -136,6 +144,10 @@ type PlainHeadProperties = {
   // The heading's content sits at the end of the cell, over right-aligned
   // numbers.
   isEnd?: boolean;
+  // Below 1536 px the column is too narrow for its name: the icon shows
+  // alone, the name stays the heading's text for a screen reader and is
+  // its `title` for the mouse.
+  isLabelWideOnly?: boolean;
 };
 
 // The heading of a column that does not order the list ("Owner", "Access",
@@ -146,17 +158,23 @@ const PlainHead: FC<PlainHeadProperties> = ({
   label,
   widthClass,
   isEnd = false,
+  isLabelWideOnly = false,
 }) => {
   return (
     <TableHead
       scope="col"
+      title={isLabelWideOnly ? label : undefined}
       className={cn(HEAD_CLASS, PHONE_HIDDEN_CLASS, widthClass)}
     >
       <span
         className={cn("flex items-center gap-[5px]", isEnd && "justify-end")}
       >
         <Icon name={icon} className={HEAD_ICON_CLASS} />
-        {label}
+        {isLabelWideOnly ? (
+          <span className="max-2xl:sr-only">{label}</span>
+        ) : (
+          label
+        )}
       </span>
     </TableHead>
   );
@@ -489,6 +507,14 @@ const DocumentsTable: FC<Properties> = ({
                 icon={DOCUMENTS_COLUMN_ICONS.space}
                 label="Space"
                 widthClass={COLUMN_WIDTH_CLASSES.space}
+              />
+            )}
+            {columns.includes("shared-with") && (
+              <PlainHead
+                icon={DOCUMENTS_COLUMN_ICONS["shared-with"]}
+                label="Shared with"
+                widthClass={COLUMN_WIDTH_CLASSES["shared-with"]}
+                isLabelWideOnly
               />
             )}
             {columns.includes("labels") && (

@@ -43,6 +43,43 @@ describe("CollaboratorAvatars", () => {
     expect(container.textContent).toBe("");
   });
 
+  // Ticket shared-with-column/01: the table's "Shared with".
+  it("gives each named avatar its name and «+N» its hint as a title; two people with the same initials both show", () => {
+    const { container } = render(
+      <CollaboratorAvatars
+        collaborators={[
+          {
+            initials: "AT",
+            tone: AvatarTone.MEDIUM,
+            avatar: null,
+            name: "Alan Turing",
+          },
+          {
+            initials: "AT",
+            tone: AvatarTone.MEDIUM,
+            avatar: null,
+            name: "Ada Thompson",
+          },
+          { initials: "GH", tone: AvatarTone.MEDIUM, avatar: null },
+        ]}
+        overflowCount={2}
+        overflowTitle="Alan Turing, Ada Thompson, Grace Hopper and 2 more"
+      />,
+    );
+    const avatars = [...container.querySelectorAll("[data-slot=avatar]")].map(
+      (avatar) => avatar.getAttribute("title"),
+    );
+
+    expect(avatars).toEqual(["Alan Turing", "Ada Thompson", null]);
+    expect(
+      container.querySelector("[data-slot=avatar-group-count]"),
+    ).toHaveAttribute(
+      "title",
+      "Alan Turing, Ada Thompson, Grace Hopper and 2 more",
+    );
+    expect(container.textContent).toBe("ATATGH+2");
+  });
+
   it("keeps the initials without an avatar and asks for no picture", () => {
     const { container } = render(
       <CollaboratorAvatars

@@ -288,6 +288,7 @@ export {
   DocumentsApiPath,
   type DocumentSharingResponseDto,
   documentSharingResponseValidationSchema,
+  type DocumentMembersDto,
   type DocumentSnippetDto,
   type DocumentSpaceDto,
   documentSpaceValidationSchema,

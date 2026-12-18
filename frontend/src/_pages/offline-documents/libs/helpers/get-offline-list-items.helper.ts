@@ -44,6 +44,9 @@ const getOfflineListItems = (
         // Labels are not in a snapshot (ADR-0031, decision 4): no chips
         // offline.
         labels: [],
+        // Nor who a document is shared with: offline "Shared with" is
+        // empty, not "Not shared".
+        members: null,
         snippet: null,
       }),
     );
