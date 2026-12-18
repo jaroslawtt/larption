@@ -82,6 +82,7 @@ export {
   type DocumentRoleUpdateRequestDto,
   type DocumentRoleValue,
   type DocumentSharingResponseDto,
+  type DocumentMembersDto,
   type DocumentSnippetDto,
   type DocumentSpaceDto,
   type DocumentSummaryDto,

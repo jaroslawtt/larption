@@ -22,6 +22,17 @@ const documentSnippet = z
     { message: "match ranges must lie inside the text" },
   );
 
+// Who the caller's own document is shared with (ticket
+// shared-with-column/01): the members who joined by its link or whom the
+// owner added, never the owner and not a member through the document's
+// space alone (ADR-0020): the "Space" column names the space. The first
+// LIST_MEMBERS_MAX by the time they joined, in the owner's shape, and how
+// many there are in all.
+const documentMembers = z.object({
+  items: z.array(documentOwner).max(DocumentValidationRule.LIST_MEMBERS_MAX),
+  total: z.int().min(0),
+});
+
 const documentSummary = z.object({
   id: z.string(),
   title: z.string(),
@@ -43,6 +54,11 @@ const documentSummary = z.object({
   // The caller's own labels on the row (ADR-0031), read for the page's ids
   // by a second query.
   labels: documentLabels,
+  // On the caller's own rows only, null on a row shared with them: a member
+  // is not shown who else the document is shared with (the Share dialog is
+  // the owner's). A missing key reads as null, so a frontend deployed before
+  // the backend still parses.
+  members: documentMembers.nullable().default(null),
   // null without `q`, and when `q` matched only the title or the excerpt.
   snippet: documentSnippet.nullable(),
 });
@@ -66,4 +82,9 @@ const documentListResponse = z.object({
   ...listPage,
 });
 
-export { documentListResponse, documentSnippet, documentSummary };
+export {
+  documentListResponse,
+  documentMembers,
+  documentSnippet,
+  documentSummary,
+};

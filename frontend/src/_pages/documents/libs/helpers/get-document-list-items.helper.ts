@@ -108,6 +108,7 @@ const toDocumentListItem = (
     trash: getTrashLabels(trashedAt, now),
     space: document.space,
     labels: document.labels,
+    members: document.members,
   };
 };
 

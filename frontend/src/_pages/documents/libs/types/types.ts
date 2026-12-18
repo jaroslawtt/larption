@@ -113,6 +113,10 @@ type DocumentListItem = Pick<
   // The user's own labels on it (ADR-0031), by name case aside: the chips
   // of the tile and of the table's "Labels", and the picker's start.
   labels: DocumentSummaryDto["labels"];
+  // Who the user's own document is shared with (ticket
+  // shared-with-column/01): the table's "Shared with". `null` on a row
+  // shared with the user and offline, where it is not known.
+  members: DocumentSummaryDto["members"];
 };
 
 // The documents an action is called for: their ids go to the backend, the

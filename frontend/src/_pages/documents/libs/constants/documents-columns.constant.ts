@@ -14,11 +14,14 @@ import { type IconName } from "~/libs/components/components";
 // so it reads as before and "Space" shows. `labels` (ADR-0031, ticket
 // document-labels/04) is new, after `space`, and shown by the same rule:
 // a cookie names what is hidden, so every user sees "Labels" until they
-// hide it.
+// hide it. `shared-with` (ticket shared-with-column/01) is new, after
+// `space` as the design draws it, shown by the same rule; it is not
+// `shared-by`, the name "Owner" had before, which still reads as unknown.
 const DOCUMENTS_COLUMNS = [
   "owner",
   "access",
   "space",
+  "shared-with",
   "labels",
   "versions",
   "created",
@@ -38,6 +41,7 @@ type TabColumn = { column: DocumentsColumn; label: string };
 const OWNER = { column: "owner", label: "Owner" } as const;
 const ACCESS = { column: "access", label: "Access" } as const;
 const SPACE = { column: "space", label: "Space" } as const;
+const SHARED_WITH = { column: "shared-with", label: "Shared with" } as const;
 const LABELS = { column: "labels", label: "Labels" } as const;
 const VERSIONS = { column: "versions", label: "Versions" } as const;
 const CREATED = { column: "created", label: "Created" } as const;
@@ -55,6 +59,7 @@ const DOCUMENTS_COLUMN_ICONS = {
   owner: "user",
   access: "key",
   space: "layers",
+  "shared-with": "users",
   labels: "tag",
   versions: "hash",
   created: "calendar",
@@ -68,19 +73,29 @@ const DOCUMENTS_COLUMN_ICONS = {
 // edit, Can view) only on "All documents": the archive and Trash hold only
 // the user's own documents. "Labels" (the user's own labels on each
 // document, ADR-0031) on every tab: the owner sees the chips of their
-// archive and Trash too. One choice covers every tab.
+// archive and Trash too. "Shared with" (who the user's own document is
+// shared with, ticket shared-with-column/01) on every tab too: the archive
+// and Trash are the user's own documents. One choice covers every tab.
 const DOCUMENTS_TAB_COLUMNS = {
   [DocumentListScope.ALL]: [
     OWNER,
     ACCESS,
     SPACE,
+    SHARED_WITH,
     LABELS,
     VERSIONS,
     CREATED,
     LAST_EDITED,
   ],
-  [DocumentListScope.ARCHIVED]: [LABELS, VERSIONS, CREATED, LAST_EDITED],
+  [DocumentListScope.ARCHIVED]: [
+    SHARED_WITH,
+    LABELS,
+    VERSIONS,
+    CREATED,
+    LAST_EDITED,
+  ],
   [DocumentListScope.TRASHED]: [
+    SHARED_WITH,
     LABELS,
     VERSIONS,
     CREATED,

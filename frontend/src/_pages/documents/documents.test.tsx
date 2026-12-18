@@ -171,6 +171,11 @@ type SummaryDocument = {
   };
   access: "editor" | "owner" | "viewer";
   snippet: { text: string; matches: [number, number][] } | null;
+  // Absent in most rows: the schema reads it as null (shared-with-column/01).
+  members?: {
+    items: SummaryDocument["owner"][];
+    total: number;
+  } | null;
 };
 
 // Свой документ: владелец — сам пользователь (ADR-0013, решение 2).
@@ -565,13 +570,14 @@ describe("DocumentsPage", () => {
       return;
     }
 
-    // Колонки «Shared with» нет: GET /documents не отдаёт участников.
+    // «Shared with» (shared-with-column/01) — после Space.
     const headerNames = [
       "Select all documents",
       "Name",
       "Owner",
       "Access",
       "Space",
+      "Shared with",
       "Labels",
       "Versions",
       "Last edited",
@@ -651,7 +657,7 @@ describe("DocumentsPage", () => {
       "aria-disabled",
     );
     expect(
-      screen.getByRole("button", { name: "Columns, 7 of 8 shown" }),
+      screen.getByRole("button", { name: "Columns, 8 of 9 shown" }),
     ).not.toHaveAttribute("aria-disabled");
     // Меню сортировки — в обоих видах (document-filters/03).
     expect(
@@ -662,6 +668,53 @@ describe("DocumentsPage", () => {
       "aria-current",
       "true",
     );
+  });
+
+  // shared-with-column/01: `members` из GET /documents доходит до ячейки;
+  // строка без ключа (бэкенд старее фронтенда) читается как null — пусто.
+  it("?view=table — Shared with: участники из ответа, «Not shared» при total 0, пусто без ключа", async () => {
+    const [first, second, ...rest] = makeDocuments(12);
+
+    if (first === undefined || second === undefined) {
+      return;
+    }
+
+    await renderSignedIn({ view: "table" }, [
+      {
+        ...first,
+        members: {
+          items: [
+            {
+              id: "5e000000-0000-4000-8000-000000000001",
+              email: "alan@example.com",
+              fullName: "Alan Turing",
+              avatarVersion: null,
+            },
+          ],
+          total: 4,
+        },
+      },
+      { ...second, members: { items: [], total: 0 } },
+      ...rest,
+    ]);
+
+    const table = screen.getByRole("table", { name: "All documents" });
+    const index = within(table)
+      .getAllByRole("columnheader")
+      .findIndex((header) => header.textContent === "Shared with");
+    const cellOf = (title: string): HTMLElement | undefined => {
+      const row = within(table)
+        .getByRole("link", { name: title })
+        .closest("tr");
+
+      return row === null ? undefined : within(row).getAllByRole("cell")[index];
+    };
+
+    expect(cellOf("Document 1")).toHaveTextContent(
+      /^Alan Turing and 3 moreAT\+3AT\+3$/,
+    );
+    expect(cellOf("Document 2")).toHaveTextContent(/^—Not shared$/);
+    expect(cellOf("Document 3")).toBeEmptyDOMElement();
   });
 
   it("?view=table&page=2 — последняя страница: строки 11–12, Next и Last disabled", async () => {
@@ -1020,6 +1073,7 @@ describe("DocumentsPage", () => {
         "Owner",
         "Access",
         "Space",
+        "Shared with",
         "Labels",
         "Versions",
         "Last edited",
@@ -1248,7 +1302,15 @@ describe("DocumentsPage", () => {
         within(table)
           .getAllByRole("columnheader")
           .map((header) => header.textContent),
-      ).toEqual(["", "Name", "Labels", "Versions", "Last edited", "Actions"]);
+      ).toEqual([
+        "",
+        "Name",
+        "Shared with",
+        "Labels",
+        "Versions",
+        "Last edited",
+        "Actions",
+      ]);
       expect(within(table).getByText(getEditedLabel(0))).toBeVisible();
       expect(within(table).queryByText(/· You/)).toBeNull();
 
@@ -1460,7 +1522,15 @@ describe("DocumentsPage", () => {
         within(head)
           .getAllByRole("columnheader")
           .map((header) => header.textContent),
-      ).toEqual(["", "Name", "Labels", "Versions", "Deleted", "Actions"]);
+      ).toEqual([
+        "",
+        "Name",
+        "Shared with",
+        "Labels",
+        "Versions",
+        "Deleted",
+        "Actions",
+      ]);
       expect(
         within(head).getByRole("columnheader", { name: "Deleted" }),
       ).toHaveAttribute("aria-sort", "descending");
@@ -4706,6 +4776,7 @@ describe("Columns: показать и скрыть колонки таблиц�
       "Owner",
       "Access",
       "Space",
+      "Shared with",
       "Labels",
       "Versions",
       "Last edited",
@@ -4731,6 +4802,7 @@ describe("Columns: показать и скрыть колонки таблиц�
       "Owner",
       "Access",
       "Space",
+      "Shared with",
       "Labels",
       "Versions",
       "Last edited",
@@ -4760,6 +4832,7 @@ describe("Columns: показать и скрыть колонки таблиц�
       "Owner",
       "Access",
       "Space",
+      "Shared with",
       "Labels",
       "Versions",
       "Created",
@@ -4836,6 +4909,7 @@ describe("Columns: показать и скрыть колонки таблиц�
       "Owner",
       "Access",
       "Space",
+      "Shared with",
       "Labels",
       "Created",
       "Last edited",
@@ -4853,8 +4927,8 @@ describe("Columns: показать и скрыть колонки таблиц�
     await renderList({ view: "table" }, "owner,versions");
 
     expect(
-      screen.getByRole("button", { name: "Columns, 6 of 8 shown" }),
-    ).toHaveTextContent("6/8");
+      screen.getByRole("button", { name: "Columns, 7 of 9 shown" }),
+    ).toHaveTextContent("7/9");
 
     const menu = await openColumnsMenu();
 
@@ -4870,14 +4944,15 @@ describe("Columns: показать и скрыть колонки таблиц�
       "Owner",
       "Access",
       "Space",
+      "Shared with",
       "Labels",
       "Versions",
       "Last edited",
       "Actions",
     ]);
     expect(
-      screen.getByRole("button", { name: "Columns, 7 of 8 shown" }),
-    ).toHaveTextContent("7/8");
+      screen.getByRole("button", { name: "Columns, 8 of 9 shown" }),
+    ).toHaveTextContent("8/9");
 
     const reopened = await openColumnsMenu();
 
@@ -4891,7 +4966,7 @@ describe("Columns: показать и скрыть колонки таблиц�
 
     expect(getHeaderNames()).toContain("Created");
     expect(
-      screen.getByRole("button", { name: "Columns, 8 of 8 shown" }),
+      screen.getByRole("button", { name: "Columns, 9 of 9 shown" }),
     ).toBeVisible();
   });
 
@@ -4903,6 +4978,7 @@ describe("Columns: показать и скрыть колонки таблиц�
       "Name",
       "Access",
       "Space",
+      "Shared with",
       "Labels",
       "Versions",
       "Last edited",
@@ -4926,6 +5002,7 @@ describe("Columns: показать и скрыть колонки таблиц�
     expect(getHeaderNames()).toEqual([
       "",
       "Name",
+      "Shared with",
       "Labels",
       "Versions",
       "Deleted",
@@ -4936,7 +5013,14 @@ describe("Columns: показать и скрыть колонки таблиц�
       within(menu)
         .getAllByRole("menuitemcheckbox")
         .map((item) => item.textContent),
-    ).toEqual(["Name", "Labels", "Versions", "Created", "Deleted"]);
+    ).toEqual([
+      "Name",
+      "Shared with",
+      "Labels",
+      "Versions",
+      "Created",
+      "Deleted",
+    ]);
   });
 
   it("cookie access скрывает Access, Owner на месте; старая cookie versions,created читается как раньше", async () => {
@@ -4947,6 +5031,7 @@ describe("Columns: показать и скрыть колонки таблиц�
       "Name",
       "Owner",
       "Space",
+      "Shared with",
       "Labels",
       "Versions",
       "Last edited",
@@ -4962,6 +5047,7 @@ describe("Columns: показать и скрыть колонки таблиц�
       "Owner",
       "Access",
       "Space",
+      "Shared with",
       "Labels",
       "Last edited",
       "Actions",

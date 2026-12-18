@@ -40,7 +40,12 @@ document is in Trash (`trashed_at is null` in the `INSERT … SELECT` and in
 work again after restore. The owner's sharing routes on a document in
 Trash are 404.
 Deleting or regenerating a link stops new joins only: members keep access
-until the owner removes them. `HttpCode.FORBIDDEN` (403) exists for these
+until the owner removes them. The owner also sees the members in the
+Documents table's "Shared with" (ticket shared-with-column/01;
+`documents.md`, `GET /documents`' `members`): the same rows with a
+`direct_role`, by join order; a member who has only the space's role is
+not there, and a member never sees the column filled on a document shared
+with them, as the sharing routes above are the owner's. `HttpCode.FORBIDDEN` (403) exists for these
 answers.
 
 Roles in the editor (ADR-0008; ticket sharing/03, its «Решения»). The page

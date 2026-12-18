@@ -94,6 +94,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
       ["Owner", "true"],
       ["Access", "true"],
       ["Space", "true"],
+      ["Shared with", "true"],
       ["Labels", "true"],
       ["Versions", "true"],
       ["Created", "false"],
@@ -117,6 +118,25 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
 
     expect(getCookieValues()).toEqual([
       "documents-hidden-columns=owner%2Ccreated",
+      "documents-hidden-columns=created",
+    ]);
+  });
+
+  it("Shared with: клик пишет shared-with в cookie, второй — убирает (shared-with-column/01)", async () => {
+    const menu = await openMenu(renderMenu());
+
+    fireEvent.click(
+      within(menu).getByRole("menuitemcheckbox", { name: "Shared with" }),
+    );
+    expect(
+      within(menu).getByRole("menuitemcheckbox", { name: "Shared with" }),
+    ).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(
+      within(menu).getByRole("menuitemcheckbox", { name: "Shared with" }),
+    );
+
+    expect(getCookieValues()).toEqual([
+      "documents-hidden-columns=shared-with%2Ccreated",
       "documents-hidden-columns=created",
     ]);
   });
@@ -158,6 +178,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
     const menu = await openMenu(renderMenu("archived", []));
 
     expect(getItems(menu)).toEqual([
+      ["Shared with", "true"],
       ["Labels", "true"],
       ["Versions", "true"],
       ["Created", "true"],
@@ -169,6 +190,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
     const menu = await openMenu(renderMenu("trashed", ["edited"]));
 
     expect(getItems(menu)).toEqual([
+      ["Shared with", "true"],
       ["Labels", "true"],
       ["Versions", "true"],
       ["Created", "true"],
@@ -204,6 +226,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
       ["Owner", "true"],
       ["Access", "true"],
       ["Space", "true"],
+      ["Shared with", "true"],
       ["Labels", "true"],
       ["Versions", "true"],
       ["Created", "true"],
@@ -254,6 +277,16 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
 
     fireEvent.keyDown(space, { key: "ArrowDown" });
 
+    const sharedWith = within(menu).getByRole("menuitemcheckbox", {
+      name: "Shared with",
+    });
+
+    await waitFor(() => {
+      expect(sharedWith).toHaveFocus();
+    });
+
+    fireEvent.keyDown(sharedWith, { key: "ArrowDown" });
+
     const labels = within(menu).getByRole("menuitemcheckbox", {
       name: "Labels",
     });
@@ -301,21 +334,21 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
     ]);
   });
 
-  it("счётчик на кнопке считает и Name: 7/8 на All documents по умолчанию, 4/5 на Archive и Trash", () => {
+  it("счётчик на кнопке считает и Name: 8/9 на All documents по умолчанию, 5/6 на Archive и Trash", () => {
     const all = renderMenu("all", ["created"]);
 
-    expect(all).toHaveAccessibleName("Columns, 7 of 8 shown");
-    expect(all).toHaveTextContent("Columns7/8");
+    expect(all).toHaveAccessibleName("Columns, 8 of 9 shown");
+    expect(all).toHaveTextContent("Columns8/9");
     cleanup();
 
     expect(renderMenu("archived", ["created"])).toHaveAccessibleName(
-      "Columns, 4 of 5 shown",
+      "Columns, 5 of 6 shown",
     );
     cleanup();
 
     // Owner скрыта на All documents, на Trash её нет — не считается.
     expect(renderMenu("trashed", ["owner", "created"])).toHaveTextContent(
-      "4/5",
+      "5/6",
     );
   });
 
@@ -323,12 +356,12 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
     const trigger = renderMenu("all", []);
     const menu = await openMenu(trigger);
 
-    expect(trigger).toHaveAccessibleName("Columns, 8 of 8 shown");
+    expect(trigger).toHaveAccessibleName("Columns, 9 of 9 shown");
     fireEvent.click(
       within(menu).getByRole("menuitemcheckbox", { name: "Owner" }),
     );
-    expect(trigger).toHaveAccessibleName("Columns, 7 of 8 shown");
-    expect(trigger).toHaveTextContent("7/8");
+    expect(trigger).toHaveAccessibleName("Columns, 8 of 9 shown");
+    expect(trigger).toHaveTextContent("8/9");
   });
 
   it("подпись Show in table; Name — первая строка, отмечена, недоступна, с замком и объяснением", async () => {
@@ -361,6 +394,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
         ["Owner", "user"],
         ["Access", "key"],
         ["Space", "layers"],
+        ["Shared with", "users"],
         ["Labels", "tag"],
         ["Versions", "hash"],
         ["Created", "calendar"],
@@ -370,6 +404,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
     [
       "archived",
       [
+        ["Shared with", "users"],
         ["Labels", "tag"],
         ["Versions", "hash"],
         ["Created", "calendar"],
@@ -380,6 +415,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
     [
       "trashed",
       [
+        ["Shared with", "users"],
         ["Labels", "tag"],
         ["Versions", "hash"],
         ["Created", "calendar"],
@@ -424,6 +460,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
     expect(getCookieValues()).toEqual(["documents-hidden-columns=owner"]);
     expect(screen.getByRole("menu", { name: /^Columns, / })).toBeVisible();
     expect(getItems(menu)).toEqual([
+      ["Shared with", "true"],
       ["Labels", "true"],
       ["Versions", "true"],
       ["Created", "true"],
@@ -453,7 +490,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
 
     expect(getCookieValues()).toEqual(["documents-hidden-columns=created"]);
     expect(screen.getByRole("menu", { name: /^Columns, / })).toBeVisible();
-    expect(trigger).toHaveAccessibleName("Columns, 7 of 8 shown");
+    expect(trigger).toHaveAccessibleName("Columns, 8 of 9 shown");
     expect(reset).toHaveAttribute("aria-disabled", "true");
   });
 
@@ -471,14 +508,14 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
   it("клавиатура: стрелки доходят до Show all и Reset, Enter срабатывает и меню остаётся", async () => {
     const trigger = renderMenu("archived", ["versions"]);
     const menu = await openMenu(trigger, "ArrowDown");
-    const labels = within(menu).getByRole("menuitemcheckbox", {
-      name: "Labels",
+    const sharedWith = within(menu).getByRole("menuitemcheckbox", {
+      name: "Shared with",
     });
 
     await waitFor(() => {
-      expect(labels).toHaveFocus();
+      expect(sharedWith).toHaveFocus();
     });
-    fireEvent.keyDown(labels, { key: "End" });
+    fireEvent.keyDown(sharedWith, { key: "End" });
 
     const reset = within(menu).getByRole("menuitem", { name: "Reset" });
 
@@ -496,10 +533,10 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
 
     expect(getCookieValues()).toEqual(["documents-hidden-columns="]);
     expect(screen.getByRole("menu", { name: /^Columns, / })).toBeVisible();
-    expect(trigger).toHaveAccessibleName("Columns, 5 of 5 shown");
+    expect(trigger).toHaveAccessibleName("Columns, 6 of 6 shown");
     // Show all is disabled now; focus moves to the first column's row.
     await waitFor(() => {
-      expect(labels).toHaveFocus();
+      expect(sharedWith).toHaveFocus();
     });
   });
 
@@ -510,7 +547,7 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
 
     await waitFor(() => {
       expect(
-        within(menu).getByRole("menuitemcheckbox", { name: "Labels" }),
+        within(menu).getByRole("menuitemcheckbox", { name: "Shared with" }),
       ).toHaveFocus();
     });
     fireEvent.keyDown(document.activeElement ?? menu, { key: "End" });
@@ -522,11 +559,11 @@ describe("DocumentsColumnsMenu (document-filters/05)", () => {
     expect(getCookieValues()).toEqual([
       "documents-hidden-columns=owner%2Ccreated",
     ]);
-    expect(trigger).toHaveAccessibleName("Columns, 4 of 5 shown");
+    expect(trigger).toHaveAccessibleName("Columns, 5 of 6 shown");
     expect(reset).toHaveAttribute("aria-disabled", "true");
     await waitFor(() => {
       expect(
-        within(menu).getByRole("menuitemcheckbox", { name: "Labels" }),
+        within(menu).getByRole("menuitemcheckbox", { name: "Shared with" }),
       ).toHaveFocus();
     });
   });

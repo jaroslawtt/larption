@@ -15,6 +15,7 @@ import {
 import { DocumentRowMenu } from "../document-row-menu/document-row-menu";
 import { LabelChips } from "../label-chips/label-chips";
 import { SharedBadge } from "../shared-badge/shared-badge";
+import { SharedWithAvatars } from "../shared-with-avatars/shared-with-avatars";
 import { UnsentChangesBadge } from "../unsent-changes-badge/unsent-changes-badge";
 import { CollaboratorAvatars, Icon } from "~/libs/components/components";
 import { Checkbox, TableCell, TableRow } from "~/libs/components/ui/ui";
@@ -227,6 +228,21 @@ const DocumentsTableRow: FC<Properties> = ({
                   : `${document.space.name} / ${document.space.folder.name}`}
               </span>
             </Link>
+          )}
+        </TableCell>
+      )}
+      {columns.includes("shared-with") && (
+        <TableCell className={cn(CELL_CLASS, PHONE_HIDDEN_CLASS)}>
+          {/* Who the user's own document is shared with (ticket
+              shared-with-column/01). A row shared with the user has an
+              empty cell: a member is not shown who else has the document,
+              as the owner's Share dialog is not theirs. So does a row
+              whose members are not known (offline). */}
+          {isOwn && document.members !== null && (
+            <SharedWithAvatars
+              members={document.members}
+              isOnSelectedRow={isSelected}
+            />
           )}
         </TableCell>
       )}
