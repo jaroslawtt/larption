@@ -60,9 +60,18 @@ Code: `backend/src/packages/documents/document.service.ts:208-215` · key lines:
 - Requirement: [Decision, "Who sees it"](../issues/01-колонка-shared-with.md#решение-оркестратор)
 - Risks and test gaps: the backend tests cover 0, 2 and 5 members, the join order, a space-only member, a row shared with the caller, Archive and Trash. The editor's `GET /documents/:id` does not carry members; the ticket did not ask for it.
 
-## 4. The cell: avatars, "+N", or "Not shared"
-Code: `frontend/src/_pages/documents/libs/components/shared-with-avatars/shared-with-avatars.tsx:55-90` · key lines: 55, 69, 70, 80
+## 4. The cell: avatars, "+N", "Not shared", or nothing for a space
+Code: `frontend/src/_pages/documents/libs/components/shared-with-avatars/shared-with-avatars.tsx:60-103` · key lines: 60, 69, 83, 84, 94
 ```tsx
+}) => {
+  if (members.total === 0 && isInSpace) {
+    return (
+      <span title="Shared through the space" className="block min-h-5">
+        <span className="sr-only">Shared through the space</span>
+      </span>
+    );
+  }
+
   if (members.total === 0) {
     return (
       <span title="Not shared" className="text-[12.5px] text-muted-foreground">
@@ -98,9 +107,8 @@ Code: `frontend/src/_pages/documents/libs/components/shared-with-avatars/shared-
       </span>
     </span>
   );
-};
 ```
-- What it does: nobody gives "—" with the hidden text "Not shared". Otherwise one hidden text names the people the row carries and how many more ("Alan Turing, Grace Hopper, Edsger Dijkstra and 2 more"). It draws `CollaboratorAvatars` twice: one avatar and "+N" below 1536 px, all three and "+N" from 1536 px. Each avatar has the person's full name as `title`; "+N" has the whole sentence as `title`.
+- What it does: nobody on a document in a space gives an empty cell whose hidden text and `title` say "Shared through the space" (every member of the space can open it; the review of #392 found "Not shared" false there). Nobody elsewhere gives "—" with the hidden text "Not shared". Otherwise one hidden text names the people the row carries and how many more ("Alan Turing, Grace Hopper, Edsger Dijkstra and 2 more"). It draws `CollaboratorAvatars` twice: one avatar and "+N" below 1536 px, all three and "+N" from 1536 px. Each avatar has the person's full name as `title`; "+N" has the whole sentence as `title`.
 - Why here: `CollaboratorAvatars` is hidden from a screen reader on purpose, and callers give names in their own text. Two new optional props of it, `name` and `overflowTitle`, carry the `title`s. Its avatars are now keyed by position, because two people can share initials.
 - Without it: a screen reader would hear nothing in the cell, and the mouse would get no names.
 - Requirement: [Decision, "Look"](../issues/01-колонка-shared-with.md#решение-оркестратор)
@@ -130,7 +138,7 @@ const COLUMN_WIDTHS = {
 - Risks and test gaps: owner and space names are cut sooner. The widths were checked by the table's `min-width` tests, not in a browser; `e2e:document-labels` and `e2e:mobile` were not run.
 
 ## 6. Only the user's own row fills the cell
-Code: `frontend/src/_pages/documents/libs/components/documents-table-row/documents-table-row.tsx:234-248` · key lines: 241
+Code: `frontend/src/_pages/documents/libs/components/documents-table-row/documents-table-row.tsx:234-249` · key lines: 241, 244
 ```tsx
       {columns.includes("shared-with") && (
         <TableCell className={cn(CELL_CLASS, PHONE_HIDDEN_CLASS)}>
@@ -142,6 +150,7 @@ Code: `frontend/src/_pages/documents/libs/components/documents-table-row/documen
           {isOwn && document.members !== null && (
             <SharedWithAvatars
               members={document.members}
+              isInSpace={document.space !== null}
               isOnSelectedRow={isSelected}
             />
           )}
