@@ -1,7 +1,7 @@
 # 01 — Колонка «Shared with» в табличном виде Documents (backend + frontend)
 
 Type: task
-Status: claimed 2026-12-18T16:40Z
+Status: done 2026-12-18T21:46Z
 PR: #392
 Branch: shared-with-column/01
 Blocked by: none
