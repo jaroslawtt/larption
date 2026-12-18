@@ -2,6 +2,7 @@
 
 Type: task
 Status: claimed 2026-12-18T16:40Z
+PR: #392
 Branch: shared-with-column/01
 Blocked by: none
 Source: владелец 2026-12-18; `HANDOFF.md`, «Риски и долги»: «Колонка „Shared with“ из макета не

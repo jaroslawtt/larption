@@ -1,6 +1,6 @@
 # Code story — shared-with-column 01: The "Shared with" column of the Documents table
 
-Kind: pr · Epic: shared-with-column · Ticket: 01 · PR: - · Language: en
+Kind: pr · Epic: shared-with-column · Ticket: 01 · PR: #392 · Language: en
 
 ## 1. What was wrong
 The table view of Documents did not say who a document was shared with. The owner had to open the Share dialog of each document to find out. The design has a "Shared with" column with the people's avatars; it was never built.
