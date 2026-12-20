@@ -564,13 +564,23 @@ test("the Labels dialog: one line per label, the colour popover inside the windo
   expect(box?.x).toBe(0);
   expect(box?.width).toBe(width);
 
-  // Nothing inside the dialog is wider than it: no sideways scroll there.
-  const overflow = await dialog.evaluate((element) =>
-    [element, ...Array.from(element.querySelectorAll("*"))]
-      .filter((node) => node.scrollWidth > node.clientWidth + 1)
-      .filter((node) => getComputedStyle(node).overflowX !== "visible")
-      .map((node) => node.outerHTML.slice(0, 80)),
-  );
+  // Nothing inside the dialog sticks out past its sides, and the dialog
+  // itself does not scroll sideways (a long name scrolls inside its field).
+  const overflow = await dialog.evaluate((element) => {
+    const { left, right } = element.getBoundingClientRect();
+    const outside = Array.from(element.querySelectorAll("*"))
+      .filter((node) => !node.classList.contains("sr-only"))
+      .filter((node) => {
+        const box = node.getBoundingClientRect();
+
+        return box.width > 0 && (box.left < left - 1 || box.right > right + 1);
+      })
+      .map((node) => node.outerHTML.slice(0, 80));
+
+    return element.scrollWidth > element.clientWidth
+      ? ["the dialog scrolls sideways", ...outside]
+      : outside;
+  });
 
   expect(overflow).toEqual([]);
   await expectNoSideScroll(page, "Labels dialog");
