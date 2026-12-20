@@ -514,6 +514,107 @@ test("label chips on a tile and the label picker as a bottom sheet", async ({
   await context.close();
 });
 
+// Ticket labels-dialog/01: the compact Labels dialog with eight labels, opened
+// from the drawer. It takes the whole screen, each label is one line whose
+// controls are 40 px touch targets, nothing in it is wider than the window,
+// and the colour popover (one row of 8, two rows of 4 below 360 px) stays
+// inside the window.
+test("the Labels dialog: one line per label, the colour popover inside the window", async ({
+  browser,
+}) => {
+  const owner = await signUp("Ada Labels Dialog");
+  const names = [
+    "Archive notes",
+    "Errands",
+    "Garden",
+    "Holidays",
+    "Kitchen",
+    "Reading list for the long winter",
+    "Thesis",
+    "Work",
+  ];
+
+  for (const name of names) {
+    const response = await api("POST", "/labels", owner.token, { name });
+
+    expect(response.status).toBe(201);
+  }
+
+  const { context, page } = await openContext(browser, owner);
+  const width = page.viewportSize()?.width ?? 0;
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open navigation" }).tap();
+
+  const drawer = page.getByRole("dialog", { name: "Navigation" });
+
+  await drawer.getByRole("button", { name: "Manage labels" }).tap();
+
+  const dialog = page.getByRole("dialog", { name: "Labels" });
+
+  await expect(dialog.getByRole("textbox", { name: /^Name of / })).toHaveCount(
+    8,
+  );
+  await dialog.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished)),
+  );
+
+  const box = await dialog.boundingBox();
+
+  expect(box?.x).toBe(0);
+  expect(box?.width).toBe(width);
+
+  // Nothing inside the dialog is wider than it: no sideways scroll there.
+  const overflow = await dialog.evaluate((element) =>
+    [element, ...Array.from(element.querySelectorAll("*"))]
+      .filter((node) => node.scrollWidth > node.clientWidth + 1)
+      .filter((node) => getComputedStyle(node).overflowX !== "visible")
+      .map((node) => node.outerHTML.slice(0, 80)),
+  );
+
+  expect(overflow).toEqual([]);
+  await expectNoSideScroll(page, "Labels dialog");
+  await expectInViewport(
+    page,
+    [
+      dialog.getByRole("textbox", { name: "Find or create a label" }),
+      dialog.getByRole("button", { name: "Color of the new label: Auto" }),
+      dialog.getByRole("button", { name: /^Color of Errands: / }),
+      dialog.getByRole("textbox", { name: "Name of Errands" }),
+      dialog.getByRole("button", { name: "Delete Errands" }),
+    ],
+    { minTouchSize: true },
+  );
+  await shot(page, "labels-dialog");
+
+  await dialog.getByRole("button", { name: /^Color of Errands: / }).tap();
+
+  const colors = page.getByRole("radiogroup", { name: "Color of Errands" });
+  const radios = colors.getByRole("radio");
+
+  await expect(radios).toHaveCount(8);
+  // Measured once the popover has zoomed in: mid-animation it is smaller.
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every((animation) => animation.playState !== "running"),
+  );
+  await expectInViewport(page, await radios.all(), { minTouchSize: true });
+
+  const rows = new Set(
+    await Promise.all(
+      (await radios.all()).map(
+        async (radio) => (await radio.boundingBox())?.y ?? -1,
+      ),
+    ),
+  );
+
+  expect(rows.size).toBe(width < 360 ? 2 : 1);
+  await shot(page, "labels-dialog-colors");
+
+  await context.close();
+});
+
 // Ticket document-labels/06 (a risk of the epic's spec): 100 labels in the
 // drawer. The sidebar's middle part scrolls inside itself, the footer stays in
 // the window, the last label is reachable as a 40 px touch target, and

@@ -124,7 +124,7 @@ describe("LabelsNav (ticket document-labels/03)", () => {
     ).toBeNull();
   });
 
-  it("an empty set (or a failed read) is a “New label” row that opens the dialog with the name field ready", async () => {
+  it("an empty set (or a failed read) is a “New label” row that opens the dialog with its find-or-create field ready", async () => {
     render(<LabelsNav labels={[]} currentLabelId={null} refreshesPage />);
 
     expect(within(getSection()).queryByRole("link")).toBeNull();
@@ -135,7 +135,7 @@ describe("LabelsNav (ticket document-labels/03)", () => {
     const dialog = await screen.findByRole("dialog", { name: "Labels" });
 
     expect(
-      within(dialog).getByRole("textbox", { name: "New label name" }),
+      within(dialog).getByRole("textbox", { name: "Find or create a label" }),
     ).toHaveFocus();
   });
 
@@ -154,13 +154,14 @@ describe("LabelsNav (ticket document-labels/03)", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Labels" });
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "New label" }));
     fireEvent.change(
-      within(dialog).getByRole("textbox", { name: "New label name" }),
+      within(dialog).getByRole("textbox", { name: "Find or create a label" }),
       { target: { value: "Thesis" } },
     );
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "Create “Thesis”" }),
+      );
     });
 
     expect(labelCreateAction).toHaveBeenCalledWith("Thesis");
@@ -172,9 +173,7 @@ describe("LabelsNav (ticket document-labels/03)", () => {
     ).toEqual(["Thesis0", "Work3"]);
     expect(router.refresh).not.toHaveBeenCalled();
 
-    fireEvent.keyDown(document.activeElement ?? document.body, {
-      key: "Escape",
-    });
+    // The find field is empty again: Escape there closes the dialog.
     fireEvent.keyDown(document.activeElement ?? document.body, {
       key: "Escape",
     });

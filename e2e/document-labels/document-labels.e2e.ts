@@ -210,28 +210,56 @@ test("create, rename, recolour and delete labels; the sidebar follows", async ({
   await section(page).getByRole("button", { name: "New label" }).click();
 
   const dialog = labelsDialog(page);
-  const newName = dialog.getByRole("textbox", { name: "New label name" });
+  const find = dialog.getByRole("textbox", { name: "Find or create a label" });
 
-  await expect(newName).toBeFocused();
+  await expect(find).toBeFocused();
 
   for (const name of ["Work", "Thesis", "Personal"]) {
-    await newName.fill(name);
-    await newName.press("Enter");
+    if (name === "Personal") {
+      // A colour chosen for the new label is sent with it; then Auto again.
+      await dialog
+        .getByRole("button", { name: "Color of the new label: Auto" })
+        .click();
+      await page
+        .getByRole("radiogroup", { name: "Color of the new label" })
+        .getByRole("radio", { name: "Purple" })
+        .click();
+      await expect(
+        dialog.getByRole("button", { name: "Color of the new label: Purple" }),
+      ).toBeFocused();
+    }
+
+    await find.fill(name);
+    await expect(
+      dialog.getByRole("button", { name: `Create “${name}”` }),
+    ).toBeVisible();
+    await find.press("Enter");
     await expect(
       dialog.getByRole("textbox", { name: `Name of ${name}` }),
     ).toBeVisible();
-    await expect(newName).toHaveValue("");
+    await expect(find).toHaveValue("");
   }
 
-  // The name is unique case aside: the second is refused at its field.
-  await newName.fill("work");
-  await newName.press("Enter");
-  await expect(newName).toHaveAccessibleDescription(
-    "You already have a label named “work”",
+  await expect(
+    dialog.getByRole("button", { name: "Color of the new label: Auto" }),
+  ).toBeVisible();
+
+  // The name is unique case aside: "work" finds Work and offers no create.
+  await find.fill("work");
+  await expect(dialog.getByRole("textbox", { name: /^Name of / })).toHaveCount(
+    1,
   );
-  // Escape closes the form, not the dialog.
-  await newName.press("Escape");
+  await expect(dialog.getByRole("button", { name: /^Create “/ })).toHaveCount(
+    0,
+  );
+  await find.press("Enter");
+  // Escape clears the text, not the dialog.
+  await find.press("Escape");
+  await expect(find).toHaveValue("");
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: /^Name of / })).toHaveCount(
+    3,
+  );
   expect(await sectionItems(page)).toEqual(["Personal0", "Thesis0", "Work0"]);
 
   // Rename: Enter saves; Escape in an edited field puts the old name back.
@@ -247,11 +275,23 @@ test("create, rename, recolour and delete labels; the sidebar follows", async ({
     dialog.getByRole("textbox", { name: "Name of Home" }),
   ).toHaveValue("Home");
 
-  // Recolour: the dot in the sidebar follows.
-  const workColor = dialog.getByRole("radiogroup", { name: "Color of Work" });
+  // Recolour from the colour button's popover: a click picks and closes it,
+  // focus back on the button; the dot in the sidebar follows.
+  await dialog.getByRole("button", { name: /^Color of Work: / }).click();
+
+  const workColor = page.getByRole("radiogroup", { name: "Color of Work" });
 
   await workColor.getByRole("radio", { name: "Teal" }).click();
-  await expect(workColor.getByRole("radio", { name: "Teal" })).toBeChecked();
+  await expect(workColor).toBeHidden();
+  await expect(
+    dialog.getByRole("button", { name: "Color of Work: Teal" }),
+  ).toBeFocused();
+  // Escape in the popover closes the popover only.
+  await dialog.getByRole("button", { name: "Color of Work: Teal" }).click();
+  await expect(workColor).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(workColor).toBeHidden();
+  await expect(dialog).toBeVisible();
   await expect(
     section(page)
       .getByRole("link", { name: "Work, 0", includeHidden: true })
@@ -291,7 +331,7 @@ test("create, rename, recolour and delete labels; the sidebar follows", async ({
   };
 
   expect(items.map(({ name, color }) => `${name}:${color}`)).toEqual([
-    expect.stringMatching(/^Home:/),
+    "Home:purple",
     "Work:teal",
   ]);
 
@@ -352,12 +392,24 @@ test("the counts, a label's link filters the list, deleting a used label keeps i
   await expect(main.getByText(titles.planA).first()).toBeVisible();
   await expect(main.getByText(titles.notes)).toHaveCount(0);
 
+  // The dialog's count is a link to the same list, the view kept, and
+  // following it closes the dialog.
+  await page.goto("/?view=table");
+  await section(page).getByRole("button", { name: "Manage labels" }).click();
+
+  const dialog = labelsDialog(page);
+
+  await dialog
+    .getByRole("link", { name: "Show the 2 documents labelled Work" })
+    .click();
+  await expect(page).toHaveURL(`${FRONTEND}/?view=table&labels=${work}`);
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("2 of 4 documents")).toBeVisible();
+
   // Deleting a label on a document: the question counts it, the document
   // stays.
   await page.goto("/");
   await section(page).getByRole("button", { name: "Manage labels" }).click();
-
-  const dialog = labelsDialog(page);
 
   await dialog.getByRole("button", { name: "Delete Home" }).click();
 
@@ -460,14 +512,36 @@ for (const theme of ["light", "dark"] as const) {
     await expectInViewport(
       page,
       [
-        dialog.getByRole("button", { name: "New label" }),
-        dialog.getByRole("radio", { name: "Purple" }),
+        dialog.getByRole("textbox", { name: "Find or create a label" }),
+        dialog.getByRole("button", { name: "Color of the new label: Auto" }),
+        dialog.getByRole("button", { name: /^Color of Work: / }),
+        dialog.getByRole("textbox", { name: "Name of Work" }),
+        dialog.getByRole("link", {
+          name: "Show the 2 documents labelled Work",
+        }),
         dialog.getByRole("button", { name: "Delete Work" }),
       ],
       { minTouchSize: true },
     );
     await expectNoContrastFailures(page, `dialog, ${theme}`);
     await shot(page, `dialog-phone-${theme}`);
+
+    // The colour popover: one row of 8, 40 px targets, inside the window.
+    await dialog.getByRole("button", { name: /^Color of Work: / }).click();
+
+    const colors = page.getByRole("radiogroup", { name: "Color of Work" });
+
+    await expect(colors).toBeVisible();
+    // Measured once the popover has zoomed in: mid-animation it is smaller.
+    await page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every((animation) => animation.playState !== "running"),
+    );
+    await expectInViewport(page, await colors.getByRole("radio").all(), {
+      minTouchSize: true,
+    });
+    await shot(page, `dialog-phone-colors-${theme}`);
 
     await context.close();
   });
@@ -974,8 +1048,9 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.getByRole("table")).toBeVisible();
       await shot(page, `labels-table-${suffix}`);
 
-      // The picker from the tile's "…".
-      await page.goto("/");
+      // The picker from the tile's "…". The cards by name: since
+      // demo-content/05 a bare "/" opens the table visited just above.
+      await page.goto("/?view=cards");
       await tileOf(page, "Many labels")
         .getByRole("button", { name: "More options for Many labels" })
         .click();
