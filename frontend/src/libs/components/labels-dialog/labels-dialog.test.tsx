@@ -23,6 +23,10 @@ const toast = vi.hoisted(() =>
 
 vi.mock("sonner", () => ({ toast }));
 
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+
+vi.mock("next/navigation", () => ({ useRouter: vi.fn(() => router) }));
+
 vi.mock("~/packages/labels/labels", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/packages/labels/labels")>()),
   labelCreateAction: vi.fn(),
@@ -49,9 +53,9 @@ type UpdateResult = Awaited<ReturnType<typeof labelUpdateAction>>;
 const onClose = vi.fn();
 
 // The dialog with the state LabelsNav keeps for it.
-const Harness: FC<{ initial: LabelDto[]; isCreatingAtStart?: boolean }> = ({
+const Harness: FC<{ initial: LabelDto[]; view?: "table" }> = ({
   initial,
-  isCreatingAtStart = false,
+  view,
 }) => {
   const [labels, setLabels] = useState(initial);
 
@@ -59,7 +63,7 @@ const Harness: FC<{ initial: LabelDto[]; isCreatingAtStart?: boolean }> = ({
     <LabelsDialog
       labels={labels}
       setLabels={setLabels}
-      isCreatingAtStart={isCreatingAtStart}
+      view={view}
       onClose={onClose}
       onCloseAutoFocus={() => {}}
     />
@@ -71,6 +75,43 @@ const getDialog = (): HTMLElement =>
 
 const getName = (name: string): HTMLElement =>
   within(getDialog()).getByRole("textbox", { name: `Name of ${name}` });
+
+const getFind = (): HTMLElement =>
+  within(getDialog()).getByRole("textbox", { name: "Find or create a label" });
+
+// The names of the rows on screen, in their order.
+const getRowNames = (): (string | null)[] =>
+  within(getDialog())
+    .queryAllByRole("textbox", { name: /^Name of / })
+    .map((input) => input.getAttribute("aria-label"));
+
+// Opens a label's colour popover and gives its radio group.
+const openColor = async (name: string): Promise<HTMLElement> => {
+  fireEvent.click(
+    within(getDialog()).getByRole("button", {
+      name: new RegExp(`^Color of ${name}: `),
+    }),
+  );
+
+  return await screen.findByRole("radiogroup", { name: `Color of ${name}` });
+};
+
+// A pointer's click: detail 1, as a browser gives it (a click of detail 0 is
+// what the radio group's arrow keys make).
+const pointerClick = (element: HTMLElement): void => {
+  fireEvent.click(element, { detail: 1 });
+};
+
+const makeLabels = (count: number): LabelDto[] =>
+  Array.from(
+    { length: count },
+    (_, index): LabelDto => ({
+      id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      name: `Label ${String(index).padStart(3, "0")}`,
+      color: "gray",
+      documentCount: 0,
+    }),
+  );
 
 afterEach(() => {
   cleanup();
@@ -186,9 +227,19 @@ describe("LabelsDialog (ticket document-labels/03)", () => {
   it("Delete asks first, with the number of documents; Cancel deletes nothing", async () => {
     render(<Harness initial={[WORK]} />);
 
-    fireEvent.click(
-      within(getDialog()).getByRole("button", { name: "Delete Work" }),
+    const button = within(getDialog()).getByRole("button", {
+      name: "Delete Work",
+    });
+
+    // An icon alone: its tooltip names the action.
+    expect(button).not.toHaveTextContent("Delete");
+    act(() => {
+      button.focus();
+    });
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Delete label",
     );
+    fireEvent.click(button);
 
     const confirm = await screen.findByRole("alertdialog", {
       name: "Delete “Work”?",
@@ -249,9 +300,11 @@ describe("LabelsDialog (ticket document-labels/03)", () => {
       });
     render(<Harness initial={[WORK]} />);
 
-    const group = within(getDialog()).getByRole("radiogroup", {
-      name: "Color of Work",
-    });
+    expect(
+      within(getDialog()).getByRole("button", { name: "Color of Work: Red" }),
+    ).toBeInTheDocument();
+
+    let group = await openColor("Work");
 
     expect(
       within(group)
@@ -270,89 +323,423 @@ describe("LabelsDialog (ticket document-labels/03)", () => {
     expect(within(group).getByRole("radio", { name: "Red" })).toBeChecked();
 
     await act(async () => {
-      fireEvent.click(within(group).getByRole("radio", { name: "Teal" }));
+      pointerClick(within(group).getByRole("radio", { name: "Teal" }));
     });
 
     expect(labelUpdateAction).toHaveBeenCalledWith(WORK.id, { color: "teal" });
+    expect(
+      within(getDialog()).getByRole("button", { name: "Color of Work: Teal" }),
+    ).toBeInTheDocument();
+
+    group = await openColor("Work");
     expect(within(group).getByRole("radio", { name: "Teal" })).toBeChecked();
 
     await act(async () => {
-      fireEvent.click(within(group).getByRole("radio", { name: "Blue" }));
+      pointerClick(within(group).getByRole("radio", { name: "Blue" }));
     });
 
-    expect(within(group).getByRole("radio", { name: "Teal" })).toBeChecked();
+    expect(
+      within(getDialog()).getByRole("button", { name: "Color of Work: Teal" }),
+    ).toBeInTheDocument();
     expect(toast.error).toHaveBeenCalledWith("Boom");
   });
 
-  it("New label: Enter creates it; the field is ready for the next one", async () => {
+  it("the colour popover: a click picks, closes it and puts focus back on the colour button", async () => {
+    vi.mocked(labelUpdateAction).mockResolvedValue({
+      status: "success",
+      data: { ...WORK, color: "green" },
+    });
+    render(<Harness initial={[WORK]} />);
+
+    const group = await openColor("Work");
+
+    // No name inside: the popover holds the colours only.
+    expect(screen.queryByText("Work")).toBeNull();
+    await act(async () => {
+      pointerClick(within(group).getByRole("radio", { name: "Green" }));
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("radiogroup")).toBeNull();
+    });
+    expect(
+      within(getDialog()).getByRole("button", { name: "Color of Work: Green" }),
+    ).toHaveFocus();
+    expect(labelUpdateAction).toHaveBeenCalledOnce();
+  });
+
+  it("the colour popover: arrow keys save each step and keep it open", async () => {
+    vi.mocked(labelUpdateAction)
+      .mockResolvedValueOnce({
+        status: "success",
+        data: { ...WORK, color: "orange" },
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        data: { ...WORK, color: "yellow" },
+      });
+    render(<Harness initial={[WORK]} />);
+
+    const group = await openColor("Work");
+    const red = within(group).getByRole("radio", { name: "Red" });
+
+    act(() => {
+      red.focus();
+    });
+    fireEvent.keyDown(red, { key: "ArrowRight" });
+    await waitFor(() => {
+      expect(labelUpdateAction).toHaveBeenCalledWith(WORK.id, {
+        color: "orange",
+      });
+    });
+
+    const orange = within(group).getByRole("radio", { name: "Orange" });
+
+    fireEvent.keyDown(orange, { key: "ArrowRight" });
+    await waitFor(() => {
+      expect(labelUpdateAction).toHaveBeenLastCalledWith(WORK.id, {
+        color: "yellow",
+      });
+    });
+
+    expect(labelUpdateAction).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("radiogroup", { name: "Color of Work" })).toBe(
+      group,
+    );
+    expect(within(group).getByRole("radio", { name: "Yellow" })).toBeChecked();
+  });
+
+  it("the colour popover is named by its group; Enter or Space on a swatch picks, closes it and puts focus back", async () => {
+    vi.mocked(labelUpdateAction)
+      .mockResolvedValueOnce({
+        status: "success",
+        data: { ...WORK, color: "blue" },
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        data: { ...WORK, color: "green" },
+      });
+    render(<Harness initial={[WORK]} />);
+
+    for (const [key, color] of [
+      ["Enter", "Blue"],
+      [" ", "Green"],
+    ] as const) {
+      const group = await openColor("Work");
+
+      expect(
+        screen.getByRole("dialog", { name: "Color of Work" }),
+      ).toContainElement(group);
+      await act(async () => {
+        fireEvent.keyDown(within(group).getByRole("radio", { name: color }), {
+          key,
+        });
+      });
+      await waitFor(() => {
+        expect(screen.queryByRole("radiogroup")).toBeNull();
+      });
+      expect(
+        within(getDialog()).getByRole("button", {
+          name: `Color of Work: ${color}`,
+        }),
+      ).toHaveFocus();
+    }
+
+    expect(labelUpdateAction).toHaveBeenNthCalledWith(1, WORK.id, {
+      color: "blue",
+    });
+    expect(labelUpdateAction).toHaveBeenNthCalledWith(2, WORK.id, {
+      color: "green",
+    });
+  });
+
+  it("the count's link waits for a rename sent as it took focus; a refused one keeps the dialog open", async () => {
+    let refuse: (value: UpdateResult) => void = () => {};
+
+    vi.mocked(labelUpdateAction).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          refuse = resolve;
+        }),
+    );
+    render(<Harness initial={[WORK]} />);
+
+    fireEvent.change(getName("Work"), { target: { value: "Thesis" } });
+    // The link takes focus: the field saves on blur.
+    await act(async () => {
+      fireEvent.blur(getName("Work"));
+    });
+    fireEvent.click(
+      within(getDialog()).getByRole("link", {
+        name: "Show the 3 documents labelled Work",
+      }),
+    );
+    await act(async () => {});
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => {
+      refuse({ status: "error", reason: "label-name-taken", message: "Taken" });
+    });
+
+    expect(getName("Work")).toHaveAccessibleDescription(
+      "You already have a label named “Thesis”",
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("one Escape closes Delete's tooltip and the dialog", async () => {
+    render(<Harness initial={[WORK]} />);
+
+    const button = within(getDialog()).getByRole("button", {
+      name: "Delete Work",
+    });
+
+    act(() => {
+      button.focus();
+    });
+    await screen.findByRole("tooltip");
+    fireEvent.keyDown(button, { key: "Escape" });
+
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("a rename with Enter that the find text no longer matches puts focus in the find field", async () => {
+    vi.mocked(labelUpdateAction).mockResolvedValue({
+      status: "success",
+      data: { ...WORK, name: "Job" },
+    });
+    render(<Harness initial={[THESIS, WORK]} />);
+
+    fireEvent.change(getFind(), { target: { value: "wor" } });
+
+    const field = getName("Work");
+
+    act(() => {
+      field.focus();
+    });
+    fireEvent.change(field, { target: { value: "Job" } });
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" });
+    });
+
+    expect(getRowNames()).toEqual([]);
+    expect(getFind()).toHaveFocus();
+  });
+
+  it("the colour popover: Escape closes it, not the dialog", async () => {
+    render(<Harness initial={[WORK]} />);
+
+    const group = await openColor("Work");
+
+    fireEvent.keyDown(within(group).getByRole("radio", { name: "Red" }), {
+      key: "Escape",
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("radiogroup")).toBeNull();
+    });
+    expect(getDialog()).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("the find field has focus when the dialog opens and narrows the list by name, case aside", () => {
+    render(<Harness initial={[THESIS, WORK]} />);
+
+    expect(getFind()).toHaveFocus();
+    expect(getRowNames()).toEqual(["Name of Thesis", "Name of Work"]);
+
+    fireEvent.change(getFind(), { target: { value: "OR" } });
+    expect(getRowNames()).toEqual(["Name of Work"]);
+
+    // NFC: a decomposed "é" finds the composed one.
+    cleanup();
+    render(<Harness initial={[{ ...WORK, name: "Café" }, THESIS]} />);
+    fireEvent.change(getFind(), { target: { value: "café" } });
+    expect(getRowNames()).toEqual(["Name of Café"]);
+
+    fireEvent.change(getFind(), { target: { value: "" } });
+    expect(getRowNames()).toHaveLength(2);
+  });
+
+  it("the create row comes first for a new name and hides on an exact match", () => {
+    render(<Harness initial={[THESIS, WORK]} />);
+
+    fireEvent.change(getFind(), { target: { value: "Wor" } });
+
+    const create = within(getDialog()).getByRole("button", {
+      name: "Create “Wor”",
+    });
+
+    expect(getRowNames()).toEqual(["Name of Work"]);
+    // Before the matches.
+    expect(
+      create.compareDocumentPosition(getName("Work")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.change(getFind(), { target: { value: "  work " } });
+    expect(
+      within(getDialog()).queryByRole("button", { name: /^Create/ }),
+    ).toBeNull();
+  });
+
+  it("Enter on an exact match does nothing", async () => {
+    render(<Harness initial={[WORK]} />);
+
+    fireEvent.change(getFind(), { target: { value: "WORK" } });
+    await act(async () => {
+      fireEvent.keyDown(getFind(), { key: "Enter" });
+    });
+
+    expect(labelCreateAction).not.toHaveBeenCalled();
+  });
+
+  it("a name too long is the name message in place of the create row", async () => {
+    render(<Harness initial={[WORK]} />);
+
+    fireEvent.change(getFind(), {
+      target: { value: "x".repeat(LabelRule.NAME_MAX_CODE_POINTS + 1) },
+    });
+
+    expect(
+      within(getDialog()).queryByRole("button", { name: /^Create/ }),
+    ).toBeNull();
+    expect(within(getDialog()).getByRole("status")).toHaveTextContent(
+      `A label's name is 1 to ${String(LabelRule.NAME_MAX_CODE_POINTS)} characters`,
+    );
+    expect(getFind()).toHaveAccessibleDescription(
+      `A label's name is 1 to ${String(LabelRule.NAME_MAX_CODE_POINTS)} characters`,
+    );
+    await act(async () => {
+      fireEvent.keyDown(getFind(), { key: "Enter" });
+    });
+    expect(labelCreateAction).not.toHaveBeenCalled();
+  });
+
+  it("Enter creates with Auto: no colour sent; the field is cleared and the new row lit up", async () => {
     vi.mocked(labelCreateAction).mockResolvedValue({
       status: "success",
       data: { ...THESIS },
     });
-    render(<Harness initial={[WORK]} isCreatingAtStart />);
+    render(<Harness initial={[WORK]} />);
 
-    const field = within(getDialog()).getByRole("textbox", {
-      name: "New label name",
-    });
-
-    expect(field).toHaveFocus();
-    fireEvent.change(field, { target: { value: "Thesis" } });
+    expect(
+      within(getDialog()).getByRole("button", {
+        name: "Color of the new label: Auto",
+      }),
+    ).toBeInTheDocument();
+    fireEvent.change(getFind(), { target: { value: " Thesis " } });
     await act(async () => {
-      fireEvent.submit(field);
+      fireEvent.keyDown(getFind(), { key: "Enter" });
     });
 
     expect(labelCreateAction).toHaveBeenCalledWith("Thesis");
-    expect(field).toHaveValue("");
-    expect(getName("Thesis")).toBeInTheDocument();
+    expect(getFind()).toHaveValue("");
+    expect(getFind()).toHaveFocus();
+    expect(getRowNames()).toEqual(["Name of Thesis", "Name of Work"]);
+    expect(toast.success).toHaveBeenCalledWith("Label “Thesis” created");
+    expect(
+      getName("Thesis")
+        .closest("li")
+        ?.className.includes("motion-safe:bg-accent"),
+    ).toBe(true);
   });
 
-  it("New label: a taken name is said at the field", async () => {
+  it("a chosen colour is sent with the name, then the button is back on Auto", async () => {
+    vi.mocked(labelCreateAction).mockResolvedValue({
+      status: "success",
+      data: { ...THESIS, color: "purple" },
+    });
+    render(<Harness initial={[WORK]} />);
+
+    fireEvent.click(
+      within(getDialog()).getByRole("button", {
+        name: "Color of the new label: Auto",
+      }),
+    );
+
+    const group = await screen.findByRole("radiogroup", {
+      name: "Color of the new label",
+    });
+
+    expect(within(group).getByRole("radio", { name: "Auto" })).toBeChecked();
+    pointerClick(within(group).getByRole("radio", { name: "Purple" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("radiogroup")).toBeNull();
+    });
+    fireEvent.change(getFind(), { target: { value: "Thesis" } });
+    await act(async () => {
+      fireEvent.click(
+        within(getDialog()).getByRole("button", { name: "Create “Thesis”" }),
+      );
+    });
+
+    expect(labelCreateAction).toHaveBeenCalledWith("Thesis", "purple");
+    expect(
+      within(getDialog()).getByRole("button", {
+        name: "Color of the new label: Auto",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("a taken name (409) is said under the find field", async () => {
     vi.mocked(labelCreateAction).mockResolvedValue({
       status: "error",
       reason: "label-name-taken",
       message: "Taken",
     });
-    render(<Harness initial={[WORK]} isCreatingAtStart />);
+    render(<Harness initial={[WORK]} />);
 
-    const field = within(getDialog()).getByRole("textbox", {
-      name: "New label name",
-    });
-
-    fireEvent.change(field, { target: { value: "work" } });
+    fireEvent.change(getFind(), { target: { value: "Thesis" } });
     await act(async () => {
-      fireEvent.submit(field);
+      fireEvent.keyDown(getFind(), { key: "Enter" });
     });
 
-    expect(field).toHaveAccessibleDescription(
-      "You already have a label named “work”",
+    expect(getFind()).toHaveAccessibleDescription(
+      "You already have a label named “Thesis”",
     );
+    expect(getFind()).toHaveValue("Thesis");
   });
 
-  it("at 100 labels “New label” is unavailable and says why; a 409 label-limit says the same", async () => {
-    const full = Array.from(
-      { length: LabelRule.LABELS_MAX },
-      (_, index): LabelDto => ({
-        id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-        name: `Label ${String(index)}`,
-        color: "gray",
-        documentCount: 0,
-      }),
-    );
+  it("Escape in the find field clears its text first, then closes the dialog", () => {
+    render(<Harness initial={[WORK]} />);
 
-    render(<Harness initial={full} />);
+    fireEvent.change(getFind(), { target: { value: "zz" } });
+    fireEvent.keyDown(getFind(), { key: "Escape" });
 
-    const button = within(getDialog()).getByRole("button", {
-      name: "New label",
-    });
+    expect(getFind()).toHaveValue("");
+    expect(onClose).not.toHaveBeenCalled();
 
-    expect(button).toHaveAttribute("aria-disabled", "true");
-    expect(button).toHaveAccessibleDescription(
+    fireEvent.keyDown(getFind(), { key: "Escape" });
+
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("at 100 labels: no create row, the limit under the field, the filter still works; a 409 label-limit says the same", async () => {
+    render(<Harness initial={makeLabels(LabelRule.LABELS_MAX)} />);
+
+    expect(getFind()).toHaveAccessibleDescription(
       "You have 100 labels, the most there can be",
     );
-    fireEvent.click(button);
+    expect(within(getDialog()).getByText("100 of 100")).toBeInTheDocument();
+
+    fireEvent.change(getFind(), { target: { value: "Label 042" } });
+    expect(getRowNames()).toEqual(["Name of Label 042"]);
+    fireEvent.change(getFind(), { target: { value: "Brand new" } });
     expect(
-      within(getDialog()).queryByRole("textbox", { name: "New label name" }),
+      within(getDialog()).queryByRole("button", { name: /^Create/ }),
     ).toBeNull();
+    expect(within(getDialog()).getByRole("status")).toHaveTextContent(
+      "No labels match “Brand new”",
+    );
+    expect(getFind()).toHaveAccessibleDescription(
+      "You have 100 labels, the most there can be No labels match “Brand new”",
+    );
+    await act(async () => {
+      fireEvent.keyDown(getFind(), { key: "Enter" });
+    });
+    expect(labelCreateAction).not.toHaveBeenCalled();
 
     cleanup();
     vi.mocked(labelCreateAction).mockResolvedValue({
@@ -360,20 +747,69 @@ describe("LabelsDialog (ticket document-labels/03)", () => {
       reason: "label-limit",
       message: "Limit",
     });
-    render(<Harness initial={[WORK]} isCreatingAtStart />);
-
-    const field = within(getDialog()).getByRole("textbox", {
-      name: "New label name",
-    });
-
-    fireEvent.change(field, { target: { value: "One more" } });
+    render(<Harness initial={[WORK]} />);
+    fireEvent.change(getFind(), { target: { value: "One more" } });
     await act(async () => {
-      fireEvent.submit(field);
+      fireEvent.keyDown(getFind(), { key: "Enter" });
     });
 
-    expect(field).toHaveAccessibleDescription(
+    expect(getFind()).toHaveAccessibleDescription(
       "You have 100 labels, the most there can be",
     );
+  });
+
+  it("the header counts from 80 labels; an empty set says how to start", () => {
+    render(<Harness initial={makeLabels(79)} />);
+
+    expect(within(getDialog()).queryByText(/ of 100$/)).toBeNull();
+
+    cleanup();
+    render(<Harness initial={makeLabels(80)} />);
+    expect(within(getDialog()).getByText("80 of 100")).toBeInTheDocument();
+
+    cleanup();
+    render(<Harness initial={[]} />);
+    expect(
+      within(getDialog()).getByText(
+        "Labels sort your documents. Type a name above to make the first one.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("the count links to the label's documents and closes the dialog; 0 is text", async () => {
+    render(<Harness initial={[{ ...THESIS, documentCount: 0 }, WORK]} />);
+
+    const link = within(getDialog()).getByRole("link", {
+      name: "Show the 3 documents labelled Work",
+    });
+
+    expect(link).toHaveTextContent("3 docs");
+    expect(link).toHaveAttribute("href", `/?labels=${WORK.id}`);
+    expect(within(getDialog()).getAllByRole("link")).toHaveLength(1);
+    expect(within(getDialog()).getByText("No docs")).toBeInTheDocument();
+
+    // A click with a modifier is the browser's (a new tab): the dialog stays.
+    fireEvent.click(link, { metaKey: true });
+    fireEvent.click(link, { ctrlKey: true });
+    fireEvent.click(link, { shiftKey: true });
+    await act(async () => {});
+    expect(onClose).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+
+    fireEvent.click(link);
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalledOnce();
+    });
+    expect(router.push).toHaveBeenCalledWith(`/?labels=${WORK.id}`);
+
+    cleanup();
+    render(<Harness initial={[{ ...WORK, documentCount: 1 }]} view="table" />);
+    expect(
+      within(getDialog()).getByRole("link", {
+        name: "Show the 1 document labelled Work",
+      }),
+    ).toHaveAttribute("href", `/?view=table&labels=${WORK.id}`);
+    expect(within(getDialog()).getByText("1 doc")).toBeInTheDocument();
   });
 
   it("Delete answered 404: the label is gone already, the row leaves without an error", async () => {
@@ -426,8 +862,10 @@ describe("LabelsDialog (ticket document-labels/03)", () => {
     await act(async () => {
       fireEvent.keyDown(field, { key: "Enter" });
     });
+    const group = await openColor("Work");
+
     await act(async () => {
-      fireEvent.click(within(getDialog()).getByRole("radio", { name: "Teal" }));
+      pointerClick(within(group).getByRole("radio", { name: "Teal" }));
     });
 
     expect(labelUpdateAction).toHaveBeenCalledTimes(1);
@@ -463,9 +901,9 @@ describe("LabelsDialog (ticket document-labels/03)", () => {
       });
     render(<Harness initial={[WORK]} />);
 
-    const group = within(getDialog()).getByRole("radiogroup", {
-      name: "Color of Work",
-    });
+    // Two steps in a row, as arrow keys make them: clicks of detail 0 keep
+    // the popover open.
+    const group = await openColor("Work");
 
     await act(async () => {
       fireEvent.click(within(group).getByRole("radio", { name: "Teal" }));
@@ -501,9 +939,9 @@ describe("LabelsDialog (ticket document-labels/03)", () => {
       });
     render(<Harness initial={[WORK]} />);
 
-    const group = within(getDialog()).getByRole("radiogroup", {
-      name: "Color of Work",
-    });
+    // Two steps in a row, as arrow keys make them: clicks of detail 0 keep
+    // the popover open.
+    const group = await openColor("Work");
 
     await act(async () => {
       fireEvent.click(within(group).getByRole("radio", { name: "Teal" }));

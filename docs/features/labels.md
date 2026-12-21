@@ -214,25 +214,59 @@ counts and an URL id of a deleted label follow), in the editor it does not
 draft).
 
 **The Labels dialog** (`LabelsDialog`,
-`frontend/src/libs/components/labels-dialog/`), the one place to create,
-rename, recolour and delete. "New label" opens a name field: Enter or
-"Create" creates (the backend picks the colour) and the field stays ready
-for the next; Escape or Cancel closes the form, not the dialog. Each label
-has its name field (saved on Enter and when focus leaves; Escape in an
-edited field puts the saved name back and keeps the dialog open, Escape in
-a clean one closes it; a taken name is the field's error "You already have
-a label named “X”", a blank or over-long one "A label's name is 1 to 40
-characters"), a `RadioGroup` "Color of <name>" of the 8 colours, each
-named by its colour (the checked one also has a ring and a centre dot,
-not colour alone; a choice is shown at once; a refusal says so in a toast
-and, unless a later choice already replaced it, puts back the colour the
-backend last accepted), and "Delete" ("Delete <name>"), which asks "Delete “Work”? It
-comes off N documents. The documents stay." first. At 100 labels "New
-label" is `aria-disabled` and described by "You have 100 labels, the most
-there can be", which a 409 `label-limit` shows too. A renamed label moves
-to its place in the order. A delete answered 404 counts as done. Requests
-go one after another in the order they were made. Below 768 px the dialog takes the
-whole screen, its controls are 40 px high, and the list scrolls inside it.
+`frontend/src/libs/components/labels-dialog/`; compact since ticket
+labels-dialog/01), the one place to create, rename, recolour and delete.
+The header is "Labels", "Only you see your labels." and, from 80 labels, a
+muted "N of 100". Below it one field, "Find or create a label", which has
+focus whenever the dialog opens (from "Manage labels" or the empty
+section's "New label"). Typing narrows the list by name (NFC, case aside,
+a substring; empty shows all). When the trimmed text is a valid name no
+label has (case aside), a row "Create “text”" comes before the matches;
+Enter or a click creates the label, the field empties, a toast says so and
+the new row is lit up with `bg-accent` for 1.5 s (not under
+`prefers-reduced-motion`). An exact match offers no create and Enter does
+nothing; a name over 40 characters shows "A label's name is 1 to 40
+characters" in place of the create row; a refusal (a taken name, the
+limit) is said under the field. Left of the field a colour button picks
+the new label's colour: "Auto" (a dashed ring; POST /labels without
+`color`, the backend picks) or one of the 8, sent as `color`; it is back on
+Auto after each create. Escape in the field with text clears the text, in
+an empty field it closes the dialog. At 100 labels there is no create row,
+the field is described by "You have 100 labels, the most there can be"
+(which a 409 `label-limit` shows too), filtering still works, and text
+matching nothing is "No labels match “text”". With no labels and an empty
+field: "Labels sort your documents. Type a name above to make the first
+one."
+
+Each label is one line, 40 px high (44 px below 768 px), rows set apart by
+a hover fill: a **colour button** ("Color of Work: Red", a 20 px dot) whose
+popover holds the `RadioGroup` "Color of Work" of the 8 colours, each named
+by its colour, as 24 px swatches in one row (two rows of four below
+360 px); the checked one has a ring and a check (`--primary-foreground`:
+white in light, near black on the dark theme's lighter swatches), not colour alone. A click (or
+Enter/Space) picks, closes the popover and puts focus back on the button;
+arrow keys move the choice and save each step; Escape closes the popover
+only. A choice is shown at once; a refusal says so in a toast and, unless
+a later choice already replaced it, puts back the colour the backend last
+accepted. Then the **name field**, text at rest and a field on hover and
+focus (saved on Enter and when focus leaves; Escape in an edited field
+puts the saved name back and keeps the dialog open, Escape in a clean one
+closes it; a taken name is the field's error "You already have a label
+named “X”", a blank or over-long one "A label's name is 1 to 40
+characters"). Then the **count**, "12 docs" / "1 doc" / "No docs": above 0
+a link "Show the 12 documents labelled Work" to the list filtered by the
+label (`getLabelPath`, the view kept, as the sidebar's). A plain click
+waits for the requests already made (a rename sent as the link took
+focus), then closes the dialog and opens the list; if one was refused, the
+dialog stays with the refusal shown. A click with a modifier is left to the
+browser and the dialog stays. Last an icon-only **Delete** ("Delete Work", tooltip "Delete
+label", which one Escape closes together with the dialog; red only on
+hover and focus), which asks "Delete “Work”? It comes
+off N documents. The documents stay." first. A renamed label moves to its
+place in the order. A delete answered 404 counts as done. Requests go one
+after another in the order they were made. The dialog is `md:max-w-md`
+with its top fixed at 12% of the window (it does not move as the filter
+changes its height); below 768 px it takes the whole screen and the list scrolls inside it.
 
 **Colours.** Theme tokens in `globals.css` (`:root`, `.dark` and the print
 block), each with a Tailwind colour: `--label-<color>` (the dot) and the
@@ -284,16 +318,20 @@ otherwise, `next dev`, `driftless_test` migrated first, users
 `e2e-document-labels-<tag>-…` deleted at the end by
 `backend/src/scripts/e2e-document-labels-database.ts`; screenshots in
 `e2e/document-labels/results/screenshots/`). It creates three labels from
-the empty section, sees "work" refused next to "Work", renames one (Escape
-first puts the old name back), recolours one (the sidebar's dot follows),
-deletes one after the question; puts labels on documents through the API
+the empty section's "Find or create a label" (the third with a colour
+picked, the button back on Auto after), sees "work" find "Work" with no
+create row and Escape clear the text, renames one (Escape first puts the
+old name back), recolours one from its popover (focus back on the colour
+button, Escape closes the popover only, the sidebar's dot follows),
+deletes one after the question; follows a count's link out of the
+dialog; puts labels on documents through the API
 and checks the counts; follows a label's link to `/?labels=<id>` (the
 list filtered, "2 of 3 documents", the item current, the table view kept);
 deletes a label on a document (the document stays) and opens a link to it
 (the whole list); sees the section in the editor; runs the contrast walk of
 `e2e/dark-theme/contrast.ts` over the sidebar and the dialog in the dark
-theme, and at 390 px in both themes checks the 40×40 controls and the
-dialog's full width. Ticket 04 adds, with two browsers: a reader labels a
+theme, and at 390 px in both themes checks the dialog's full width and its
+40×40 controls, the colour popover's swatches included. Ticket 04 adds, with two browsers: a reader labels a
 shared document from its tile's "…" and from the editor, and the owner sees
 no chip on the tile or in the table; the selection bar creates "Batch" on
 three rows, one is taken off, and the next opening shows it `mixed`;
@@ -314,7 +352,10 @@ box for it); and the panel, the chip row and the list in both themes at
 1280 and 390 px (no sideways scroll, the chip row whole in the window, the
 contrast walk in dark). `e2e/mobile/documents.e2e.ts` opens the panel with
 twelve labels at 390 and 320 px: the panel inside the window, the rows,
-"Match" and "Find a label" 40 px touch targets. Ticket 06 adds the drawer
+"Match" and "Find a label" 40 px touch targets. `e2e/mobile/documents.e2e.ts` also opens the
+Labels dialog with eight labels at 390 and 320 px (ticket labels-dialog/01):
+the whole width, nothing in it wider than the window, 40 px targets, the
+colour popover in one row of 8 at 390 and two of 4 at 320. Ticket 06 adds the drawer
 of a user with 100 labels at 390 and 320 px: the sidebar's middle part
 scrolls inside itself, the footer stays inside the window, the last label
 is a 40 px target and nothing scrolls sideways.
@@ -345,8 +386,10 @@ keyboard, the three states, the requests and their order, Create and the
 100th label, the rollback, focus and the refresh on close, the phone
 sheet), `label-chips.test.tsx`, `documents-table.test.tsx` (the column, the
 shared row's menu), `document-tile.test.tsx`, `labels-dialog.test.tsx` (Escape, Enter and
-leaving the field, the 409s, the colours, Delete's question, the 100th
-label), `get-documents-query.helper.test.ts` and
+leaving the field, the 409s, the colour popover: a click, arrow keys,
+Escape; find and create: the filter, the create row and when it hides, Auto
+and a chosen colour, Escape in the find field, the 100th label and the
+counter; the count's link, Delete's icon, tooltip and question), `get-documents-query.helper.test.ts` and
 `get-documents-path.helper.test.ts` (the URL keys), `documents.test.tsx`
 and `document-editor.test.tsx` (the section on both pages, unknown ids
 dropped, a failed GET /labels) and `app/theme-contrast.test.ts` (the

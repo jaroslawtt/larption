@@ -6,7 +6,7 @@ import { type FC, useRef, useState } from "react";
 import { Icon } from "../icon/icon";
 import { LabelsDialog } from "../labels-dialog/labels-dialog";
 import { Button } from "../ui/ui";
-import { AppRoute } from "~/libs/enums/enums";
+import { getLabelPath } from "./libs/helpers/helpers";
 import { cn } from "~/libs/helpers/helpers";
 import { LABEL_COLOR_STYLES } from "~/packages/labels/labels";
 
@@ -32,31 +32,13 @@ const LABEL_ID = "labels-nav-label";
 const ITEM_CLASS =
   "flex h-[30px] items-center gap-[9px] rounded-lg px-2.5 text-[13px] outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-10";
 
-// A label's link: "All documents" filtered by it (`/?labels=<id>`), the
-// view kept, every other filter, the search and the place left behind, as a
-// tab's link does (ADR-0012, decision 5). The order of the keys is
-// getDocumentsPath's: `view` before `labels`.
-const getLabelPath = (id: string, view: "table" | undefined): string => {
-  const search = new URLSearchParams();
-
-  if (view !== undefined) {
-    search.set("view", view);
-  }
-
-  search.set("labels", id);
-
-  return `${AppRoute.ROOT}?${search.toString()}`;
-};
-
-type DialogState = { isCreatingAtStart: boolean };
-
 // The sidebar's "Labels" section (ticket document-labels/03; spec, decision
 // 7), under "Spaces" on the Documents screen and in the editor: the user's
 // own labels, each a colour dot (hidden from screen readers: the name is
 // always beside it), its name and how many documents of "All documents"
 // carry it, a link to that list. The list on screen is `aria-current`.
 // "Manage labels" opens the Labels dialog; with no labels a "New label" row
-// opens it with the name field ready. The section keeps its own copy of the
+// opens it too (its "Find or create a label" field has focus either way). The section keeps its own copy of the
 // labels, which the dialog changes as the backend accepts each change, and
 // takes the page's again whenever the page gives new ones.
 const LabelsNav: FC<Properties> = ({
@@ -68,10 +50,14 @@ const LabelsNav: FC<Properties> = ({
   const router = useRouter();
   const [items, setItems] = useState<LabelDto[]>(() => [...labels]);
   const [seenLabels, setSeenLabels] = useState(labels);
-  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
   const returnFocusTo = useRef<HTMLElement | null>(null);
   const manageRef = useRef<HTMLButtonElement>(null);
-  const itemsAtOpen = useRef<readonly LabelDto[]>(items);
+  // Whether the dialog wrote to the copy since it opened. A ref, written as
+  // the change is made: the dialog may close from a handler of an earlier
+  // render (a count's link waits for its requests first), whose `items`
+  // would not show the change yet.
+  const hasChanged = useRef(false);
 
   // During render, as React advises for state that follows a prop: a new
   // read of the page replaces the copy.
@@ -80,16 +66,16 @@ const LabelsNav: FC<Properties> = ({
     setItems([...labels]);
   }
 
-  const open = (isCreatingAtStart: boolean, trigger: HTMLElement): void => {
+  const open = (trigger: HTMLElement): void => {
     returnFocusTo.current = trigger;
-    itemsAtOpen.current = items;
-    setDialog({ isCreatingAtStart });
+    hasChanged.current = false;
+    setIsDialogOpen(true);
   };
 
   const close = (): void => {
-    setDialog(null);
+    setIsDialogOpen(false);
 
-    if (refreshesPage && items !== itemsAtOpen.current) {
+    if (refreshesPage && hasChanged.current) {
       router.refresh();
     }
   };
@@ -111,7 +97,7 @@ const LabelsNav: FC<Properties> = ({
           aria-label="Manage labels"
           className="size-6 shrink-0 rounded-md text-muted-foreground max-md:size-10"
           onClick={(event) => {
-            open(false, event.currentTarget);
+            open(event.currentTarget);
           }}
         >
           <Icon name="settings" strokeWidth={1.8} className="size-3.5" />
@@ -125,7 +111,7 @@ const LabelsNav: FC<Properties> = ({
             "w-full text-foreground-700 hover:bg-sidebar-accent hover:text-foreground",
           )}
           onClick={(event) => {
-            open(true, event.currentTarget);
+            open(event.currentTarget);
           }}
         >
           <Icon
@@ -174,11 +160,14 @@ const LabelsNav: FC<Properties> = ({
           })}
         </ul>
       )}
-      {dialog !== null && (
+      {isDialogOpen && (
         <LabelsDialog
           labels={items}
-          setLabels={setItems}
-          isCreatingAtStart={dialog.isCreatingAtStart}
+          setLabels={(update) => {
+            hasChanged.current = true;
+            setItems(update);
+          }}
+          view={view}
           onClose={close}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
