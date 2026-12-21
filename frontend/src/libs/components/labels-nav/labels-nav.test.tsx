@@ -11,7 +11,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LabelsNav } from "./labels-nav";
 import { getDocumentsPath } from "~/_pages/documents/libs/helpers/helpers";
-import { labelCreateAction } from "~/packages/labels/labels";
+import { labelCreateAction, labelUpdateAction } from "~/packages/labels/labels";
 
 const router = vi.hoisted(() => ({
   refresh: vi.fn(),
@@ -183,6 +183,43 @@ describe("LabelsNav (ticket document-labels/03)", () => {
     });
     expect(router.refresh).toHaveBeenCalledOnce();
     expect(manage).toHaveFocus();
+  });
+
+  it("an edited name, then a count's link: the rename goes first, then the dialog closes, the page refreshes and the list opens", async () => {
+    vi.mocked(labelUpdateAction).mockResolvedValue({
+      status: "success",
+      data: { ...WORK, name: "Job" },
+    });
+    render(<LabelsNav labels={[WORK]} currentLabelId={null} refreshesPage />);
+
+    fireEvent.click(
+      within(getSection()).getByRole("button", { name: "Manage labels" }),
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Labels" });
+    const field = within(dialog).getByRole("textbox", { name: "Name of Work" });
+
+    fireEvent.change(field, { target: { value: "Job" } });
+    // The link takes focus: the field saves on blur, before the click.
+    fireEvent.blur(field);
+    fireEvent.click(
+      within(dialog).getByRole("link", {
+        name: "Show the 3 documents labelled Work",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(labelUpdateAction).toHaveBeenCalledWith(WORK.id, { name: "Job" });
+    expect(router.refresh).toHaveBeenCalledOnce();
+    expect(router.push).toHaveBeenCalledWith(`/?labels=${WORK.id}`);
+    expect(
+      vi.mocked(labelUpdateAction).mock.invocationCallOrder[0] ?? Infinity,
+    ).toBeLessThan(router.refresh.mock.invocationCallOrder[0] ?? 0);
+    expect(
+      within(getSection()).getByRole("link", { name: "Job, 3", hidden: true }),
+    ).toBeInTheDocument();
   });
 
   it("the editor's section never refreshes the page", async () => {

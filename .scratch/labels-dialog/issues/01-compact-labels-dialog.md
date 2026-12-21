@@ -131,3 +131,20 @@ chips and the label picker in a document do not change. Drag to reorder is out: 
 - **The dialog's top is fixed from 768 px** (`top: 12svh`, at most `76svh` high), not
   centred: a centred dialog moved up and down with every letter typed in the find field,
   since filtering changes its height. Below 768 px it stays full-screen.
+- **Review of PR #395.** A count's link no longer leaves through `next/link`'s own
+  navigation. A plain click waits for the dialog's request queue (a rename sent when the link
+  took focus from its field). If one of those requests was refused, the dialog stays open with
+  the refusal on screen. Otherwise it closes and goes with `router.push`. A click with
+  Cmd/Ctrl/Shift/Alt, or with another button, is left to the browser, and the dialog stays.
+  `LabelsNav` now decides on `router.refresh()` from a ref set at the moment the dialog writes
+  to the labels. Its old check compared `items` from the render that made the handler, which
+  could miss a rename that had just landed.
+- One Escape closes Delete's tooltip and the dialog (`TooltipContent` `onEscapeKeyDown`). An
+  Escape that belongs to a field (an unsaved edit, text in the find field) still stays in the
+  field.
+- A rename with Enter to a name that no longer matches the find text moves focus to the find
+  field.
+- The name message and "No labels match" are `role="status"`, and the find field's
+  `aria-describedby` points to them. The colour popover is named by its group ("Color of
+  Work").
+

@@ -255,9 +255,13 @@ closes it; a taken name is the field's error "You already have a label
 named “X”", a blank or over-long one "A label's name is 1 to 40
 characters"). Then the **count**, "12 docs" / "1 doc" / "No docs": above 0
 a link "Show the 12 documents labelled Work" to the list filtered by the
-label (`getLabelPath`, the view kept, as the sidebar's), which closes the
-dialog. Last an icon-only **Delete** ("Delete Work", tooltip "Delete
-label", red only on hover and focus), which asks "Delete “Work”? It comes
+label (`getLabelPath`, the view kept, as the sidebar's). A plain click
+waits for the requests already made (a rename sent as the link took
+focus), then closes the dialog and opens the list; if one was refused, the
+dialog stays with the refusal shown. A click with a modifier is left to the
+browser and the dialog stays. Last an icon-only **Delete** ("Delete Work", tooltip "Delete
+label", which one Escape closes together with the dialog; red only on
+hover and focus), which asks "Delete “Work”? It comes
 off N documents. The documents stay." first. A renamed label moves to its
 place in the order. A delete answered 404 counts as done. Requests go one
 after another in the order they were made. The dialog is `md:max-w-md`

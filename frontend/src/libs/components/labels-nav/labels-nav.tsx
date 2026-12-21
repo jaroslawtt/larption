@@ -53,7 +53,11 @@ const LabelsNav: FC<Properties> = ({
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const returnFocusTo = useRef<HTMLElement | null>(null);
   const manageRef = useRef<HTMLButtonElement>(null);
-  const itemsAtOpen = useRef<readonly LabelDto[]>(items);
+  // Whether the dialog wrote to the copy since it opened. A ref, written as
+  // the change is made: the dialog may close from a handler of an earlier
+  // render (a count's link waits for its requests first), whose `items`
+  // would not show the change yet.
+  const hasChanged = useRef(false);
 
   // During render, as React advises for state that follows a prop: a new
   // read of the page replaces the copy.
@@ -64,14 +68,14 @@ const LabelsNav: FC<Properties> = ({
 
   const open = (trigger: HTMLElement): void => {
     returnFocusTo.current = trigger;
-    itemsAtOpen.current = items;
+    hasChanged.current = false;
     setIsDialogOpen(true);
   };
 
   const close = (): void => {
     setIsDialogOpen(false);
 
-    if (refreshesPage && items !== itemsAtOpen.current) {
+    if (refreshesPage && hasChanged.current) {
       router.refresh();
     }
   };
@@ -159,7 +163,10 @@ const LabelsNav: FC<Properties> = ({
       {isDialogOpen && (
         <LabelsDialog
           labels={items}
-          setLabels={setItems}
+          setLabels={(update) => {
+            hasChanged.current = true;
+            setItems(update);
+          }}
           view={view}
           onClose={close}
           onCloseAutoFocus={(event) => {

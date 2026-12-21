@@ -8,10 +8,12 @@ import {
 } from "@shared/index";
 import { CheckIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   type Dispatch,
   type FC,
   type KeyboardEvent,
+  type MouseEvent,
   type SetStateAction,
   useEffect,
   useId,
@@ -131,6 +133,10 @@ const compareLabels = (first: LabelDto, second: LabelDto): number => {
 // closing the dialog.
 const DIRTY_ATTRIBUTE = "data-dirty";
 
+const isDirtyTarget = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement &&
+  target.getAttribute(DIRTY_ATTRIBUTE) === "true";
+
 const getDocumentCountText = (count: number): string =>
   count === 1 ? "1 document" : `${String(count)} documents`;
 
@@ -211,7 +217,11 @@ const ColorPopover: FC<ColorPopoverProperties> = ({
           <ColorDot choice={value} className="size-5" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-1.5">
+      <PopoverContent
+        align="start"
+        aria-label={groupLabel}
+        className="w-auto p-1.5"
+      >
         <RadioGroup
           value={value}
           aria-label={groupLabel}
@@ -302,7 +312,12 @@ type RowProperties = {
   send: Send;
   setLabels: Dispatch<SetStateAction<LabelDto[]>>;
   onDelete: (label: LabelDto, trigger: HTMLElement) => void;
-  onNavigate: () => void;
+  // A count's link was followed: the dialog closes once its requests are in.
+  onNavigate: (event: MouseEvent<HTMLAnchorElement>, href: string) => void;
+  // A rename went through while its field had focus (Enter).
+  onRenamedInPlace: (name: string) => void;
+  // Escape while Delete's tooltip is open: the tooltip and the dialog close.
+  onEscape: (event: globalThis.KeyboardEvent) => void;
 };
 
 // One label of the dialog, one line: its colour button, its name (saved on
@@ -316,8 +331,11 @@ const LabelRow: FC<RowProperties> = ({
   setLabels,
   onDelete,
   onNavigate,
+  onRenamedInPlace,
+  onEscape,
 }) => {
   const errorId = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(label.name);
   const [seenName, setSeenName] = useState(label.name);
   const [error, setError] = useState<string | null>(null);
@@ -374,6 +392,10 @@ const LabelRow: FC<RowProperties> = ({
           )
           .toSorted(compareLabels),
       );
+
+      if (document.activeElement === nameRef.current) {
+        onRenamedInPlace(result.data.name);
+      }
     } finally {
       isSaving.current = false;
     }
@@ -439,6 +461,7 @@ const LabelRow: FC<RowProperties> = ({
           }}
         />
         <Input
+          ref={nameRef}
           value={draft}
           autoComplete="off"
           aria-label={`Name of ${label.name}`}
@@ -460,7 +483,9 @@ const LabelRow: FC<RowProperties> = ({
             href={getLabelPath(label.id, view)}
             aria-label={`Show the ${getDocumentCountText(label.documentCount)} labelled ${label.name}`}
             className="flex h-8 shrink-0 items-center rounded-md px-1.5 text-xs text-muted-foreground tabular-nums outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-11"
-            onClick={onNavigate}
+            onClick={(event) => {
+              onNavigate(event, getLabelPath(label.id, view));
+            }}
           >
             {countText}
           </Link>
@@ -484,7 +509,9 @@ const LabelRow: FC<RowProperties> = ({
               <Icon name="trash" strokeWidth={1.8} className="size-4" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="left">Delete label</TooltipContent>
+          <TooltipContent side="left" onEscapeKeyDown={onEscape}>
+            Delete label
+          </TooltipContent>
         </Tooltip>
       </div>
       {error !== null && (
@@ -525,8 +552,11 @@ const LabelsDialog: FC<Properties> = ({
   onClose,
   onCloseAutoFocus,
 }) => {
+  const router = useRouter();
   const limitId = useId();
   const createErrorId = useId();
+  const nameMessageId = useId();
+  const noMatchId = useId();
   const [query, setQuery] = useState("");
   const [newColor, setNewColor] = useState<ColorChoice>(AUTO_COLOR);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -536,6 +566,9 @@ const LabelsDialog: FC<Properties> = ({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // How many requests the backend refused: a count's link stays put when a
+  // request still running at the click is refused.
+  const refusals = useRef(0);
   const deleteTrigger = useRef<HTMLElement | null>(null);
   const findRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -581,15 +614,20 @@ const LabelsDialog: FC<Properties> = ({
   // on a swatch of another label never overtake each other.
   const send: Send = (request) => {
     const result = queue.current.then(async () => {
-      try {
-        return await request();
-      } catch {
-        return {
-          status: "error",
-          reason: "error",
-          message: GENERIC_ERROR_MESSAGE,
-        } as const;
+      const answer = await request().catch(
+        () =>
+          ({
+            status: "error",
+            reason: "error",
+            message: GENERIC_ERROR_MESSAGE,
+          }) as const,
+      );
+
+      if (answer.status === "error") {
+        refusals.current += 1;
       }
+
+      return answer;
     });
 
     queue.current = result;
@@ -642,6 +680,47 @@ const LabelsDialog: FC<Properties> = ({
     }
   };
 
+  // A count's link. A plain click waits for the requests already made (a
+  // rename sent as the link took focus from its field), then closes the
+  // dialog and opens the list; if one of them was refused, the dialog stays
+  // with the refusal on screen. A click with a modifier is the browser's
+  // (a new tab or window) and leaves the dialog open.
+  const navigate = (
+    event: MouseEvent<HTMLAnchorElement>,
+    href: string,
+  ): void => {
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const refusalsBefore = refusals.current;
+
+    void queue.current.then(() => {
+      if (refusals.current === refusalsBefore) {
+        onClose();
+        router.push(href);
+      }
+    });
+  };
+
+  // A row renamed with Enter to a name the find text no longer matches
+  // leaves the list with focus in it: focus goes to the find field.
+  const handleRenamedInPlace = (name: string): void => {
+    const key = getNameKey((findRef.current?.value ?? "").trim());
+
+    if (!getNameKey(name).includes(key)) {
+      findRef.current?.focus();
+    }
+  };
+
   const confirmDelete = async (label: LabelDto): Promise<void> => {
     if (isDeleting) {
       return;
@@ -670,8 +749,19 @@ const LabelsDialog: FC<Properties> = ({
     }
   };
 
+  const isNoMatchShown =
+    shown.length === 0 &&
+    trimmed !== "" &&
+    !isCreateShown &&
+    !isNameMessageShown;
+
   const findDescribedBy =
-    [isFull ? limitId : null, createError === null ? null : createErrorId]
+    [
+      isFull ? limitId : null,
+      createError === null ? null : createErrorId,
+      isNameMessageShown ? nameMessageId : null,
+      isNoMatchShown ? noMatchId : null,
+    ]
       .filter((id) => id !== null)
       .join(" ") || undefined;
 
@@ -695,10 +785,7 @@ const LabelsDialog: FC<Properties> = ({
           // Escape in a field with an unsaved edit puts the old value back,
           // in the find field with text it clears the text (the fields' own
           // handlers); only a clean one closes the dialog.
-          if (
-            event.target instanceof HTMLElement &&
-            event.target.getAttribute(DIRTY_ATTRIBUTE) === "true"
-          ) {
+          if (isDirtyTarget(event.target)) {
             event.preventDefault();
           }
         }}
@@ -781,7 +868,11 @@ const LabelsDialog: FC<Properties> = ({
             </button>
           )}
           {isNameMessageShown && (
-            <p className="px-2 py-2.5 text-[13px] text-destructive">
+            <p
+              id={nameMessageId}
+              role="status"
+              className="px-2 py-2.5 text-[13px] text-destructive"
+            >
               {NAME_MESSAGE}
             </p>
           )}
@@ -791,14 +882,15 @@ const LabelsDialog: FC<Properties> = ({
               one.
             </p>
           )}
-          {shown.length === 0 &&
-            trimmed !== "" &&
-            !isCreateShown &&
-            !isNameMessageShown && (
-              <p className="px-1 text-[13px] text-muted-foreground">
-                No labels match “{trimmed}”
-              </p>
-            )}
+          {isNoMatchShown && (
+            <p
+              id={noMatchId}
+              role="status"
+              className="px-1 text-[13px] text-muted-foreground"
+            >
+              No labels match “{trimmed}”
+            </p>
+          )}
           {shown.length > 0 && (
             <TooltipProvider delayDuration={300}>
               <ul
@@ -819,7 +911,15 @@ const LabelsDialog: FC<Properties> = ({
                       setDeleteError(null);
                       setDeleting(item);
                     }}
-                    onNavigate={onClose}
+                    onNavigate={navigate}
+                    onRenamedInPlace={handleRenamedInPlace}
+                    onEscape={(event) => {
+                      // One Escape for the tooltip and the dialog, unless
+                      // it is a field's own Escape (an edit to put back).
+                      if (!isDirtyTarget(event.target)) {
+                        onClose();
+                      }
+                    }}
                   />
                 ))}
               </ul>
